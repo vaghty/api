@@ -1,0 +1,133 @@
+export interface Config {
+  app: {
+    nodeEnv: string;
+    port: number;
+    isDev: boolean;
+    isProd: boolean;
+  };
+  database: {
+    url: string;
+  };
+  redis: {
+    url: string;
+  };
+  jwt: {
+    accessSecret: string;
+    accessTtl: string;
+    refreshSecret: string;
+    refreshTtl: string;
+  };
+  otp: {
+    ttlSeconds: number;
+    length: number;
+    maxAttempts: number;
+  };
+  sms: {
+    provider: 'kavenegar' | 'mock';
+    kavenegarApiKey?: string;
+    kavenegarSender?: string;
+  };
+  payment: {
+    provider: 'zarinpal' | 'mock';
+    zarinpalMerchantId?: string;
+    zarinpalSandbox: boolean;
+    zarinpalCallbackBaseUrl?: string;
+  };
+  currency: {
+    unit: 'IRR' | 'TMN';
+  };
+  hold: {
+    ttlSeconds: number;
+  };
+  cancel: {
+    windowMinutes: number;
+  };
+  booking: {
+    minLeadTimeMinutes: number;
+    maxBookingHorizonDays: number;
+    bufferMinutesDefault: number;
+  };
+  outcome: {
+    windowHours: number;
+  };
+  payout: {
+    cron: string;
+  };
+  throttle: {
+    otpPerPhonePerHour: number;
+    otpPerIpPerHour: number;
+  };
+}
+
+export default (): Config => ({
+  app: {
+    nodeEnv: process.env.NODE_ENV || 'development',
+    port: parseInt(process.env.PORT || '3000', 10),
+    isDev: process.env.NODE_ENV !== 'production',
+    isProd: process.env.NODE_ENV === 'production',
+  },
+  database: {
+    url: process.env.DATABASE_URL || '',
+  },
+  redis: {
+    url: process.env.REDIS_URL || '',
+  },
+  jwt: {
+    accessSecret: process.env.JWT_ACCESS_SECRET || '',
+    accessTtl: process.env.JWT_ACCESS_TTL || '15m',
+    refreshSecret: process.env.JWT_REFRESH_SECRET || '',
+    refreshTtl: process.env.JWT_REFRESH_TTL || '30d',
+  },
+  otp: {
+    ttlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '120', 10),
+    length: parseInt(process.env.OTP_LENGTH || '5', 10),
+    maxAttempts: parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10),
+  },
+  sms: {
+    provider: (process.env.SMS_PROVIDER || 'mock') as 'kavenegar' | 'mock',
+    kavenegarApiKey: process.env.KAVENEGAR_API_KEY,
+    kavenegarSender: process.env.KAVENEGAR_SENDER,
+  },
+  payment: {
+    provider: (process.env.PAYMENT_PROVIDER || 'mock') as 'zarinpal' | 'mock',
+    zarinpalMerchantId: process.env.ZARINPAL_MERCHANT_ID,
+    zarinpalSandbox: process.env.ZARINPAL_SANDBOX === 'true',
+    zarinpalCallbackBaseUrl: process.env.ZARINPAL_CALLBACK_BASE_URL,
+  },
+  currency: {
+    unit: (process.env.CURRENCY_UNIT || 'IRR') as 'IRR' | 'TMN',
+  },
+  hold: {
+    ttlSeconds: parseInt(process.env.HOLD_TTL_SECONDS || '600', 10),
+  },
+  cancel: {
+    windowMinutes: parseInt(process.env.CANCEL_WINDOW_MINUTES || '180', 10),
+  },
+  booking: {
+    minLeadTimeMinutes: parseInt(process.env.MIN_LEAD_TIME_MINUTES || '60', 10),
+    maxBookingHorizonDays: parseInt(
+      process.env.MAX_BOOKING_HORIZON_DAYS || '60',
+      10,
+    ),
+    bufferMinutesDefault: parseInt(
+      process.env.BUFFER_MINUTES_DEFAULT || '0',
+      10,
+    ),
+  },
+  outcome: {
+    windowHours: parseInt(process.env.OUTCOME_WINDOW_HOURS || '48', 10),
+  },
+  payout: {
+    cron: process.env.PAYOUT_CRON || '0 3 1,15 * *',
+  },
+  throttle: {
+    otpPerPhonePerHour: parseInt(
+      process.env.THROTTLE_OTP_PER_PHONE_PER_HOUR || '5',
+      10,
+    ),
+    otpPerIpPerHour: parseInt(
+      process.env.THROTTLE_OTP_PER_IP_PER_HOUR || '20',
+      10,
+    ),
+  },
+});

@@ -1,0 +1,48 @@
+import { Entity, Column, OneToOne, JoinColumn, Index, Check } from 'typeorm';
+import { BaseEntity } from '../../../common/entities/base.entity';
+import { Reservation } from '../../reservations/entities/reservation.entity';
+import { PaymentGateway, PaymentStatus } from '../../../common/enums';
+import { bigintNumberTransformer } from '../../../common/transformers/bigint-number.transformer';
+
+/**
+ * One payment per reservation in v1 (enforced by the unique index on
+ * reservationId) — no partial payments or multiple attempts represented as
+ * separate rows. A retried checkout after a failed attempt reuses this same
+ * row rather than creating a second one, since a reservation only ever needs
+ * one successful payment.
+ */
+@Entity('payments')
+@Check(`"amount_rial" >= 0`)
+export class Payment extends BaseEntity {
+  @OneToOne(() => Reservation, (reservation) => reservation.payment, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'reservation_id' })
+  reservation: Reservation;
+
+  @Index({ unique: true })
+  @Column({ type: 'uuid' })
+  reservationId: string;
+
+  @Column({ type: 'enum', enum: PaymentGateway })
+  gateway: PaymentGateway;
+
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer })
+  amountRial: number;
+
+  /**
+   * The gateway's own transaction identifier (Zarinpal calls this the
+   * "Authority"). Used both to call the gateway's server-to-server verify
+   * endpoint and to guarantee the webhook/callback handler is idempotent if
+   * the gateway calls back more than once for the same transaction.
+   */
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 100 })
+  gatewayReference: string;
+
+  @Index()
+  @Column({ type: 'enum', enum: PaymentStatus, default: PaymentStatus.PENDING })
+  status: PaymentStatus;
+
+  /** Set only after the server-to-server verify call succeeds — never from the client-side redirect alone. */
+  @Column({ type: 'timestamptz', nullable: true })
+  verifiedAt: Date | null;
+}

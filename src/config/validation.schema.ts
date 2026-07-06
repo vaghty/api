@@ -1,0 +1,38 @@
+import * as Joi from 'joi';
+
+export const configValidationSchema = Joi.object({
+  NODE_ENV: Joi.string()
+    .valid('development', 'production', 'test')
+    .default('development'),
+  PORT: Joi.number().default(3000),
+  DATABASE_URL: Joi.string().required(),
+  REDIS_URL: Joi.string().required(),
+  JWT_ACCESS_SECRET: Joi.string().required(),
+  JWT_ACCESS_TTL: Joi.string().default('15m'),
+  JWT_REFRESH_SECRET: Joi.string().required(),
+  JWT_REFRESH_TTL: Joi.string().default('30d'),
+  OTP_TTL_SECONDS: Joi.number().default(120),
+  OTP_LENGTH: Joi.number().default(5),
+  OTP_MAX_ATTEMPTS: Joi.number().default(5),
+  SMS_PROVIDER: Joi.string().valid('kavenegar', 'mock').default('mock'),
+  KAVENEGAR_API_KEY: Joi.string().optional().allow(''),
+  KAVENEGAR_SENDER: Joi.string().optional().allow(''),
+  PAYMENT_PROVIDER: Joi.string().valid('zarinpal', 'mock').default('mock'),
+  ZARINPAL_MERCHANT_ID: Joi.string().optional().allow(''),
+  ZARINPAL_SANDBOX: Joi.string().valid('true', 'false').default('false'),
+  ZARINPAL_CALLBACK_BASE_URL: Joi.string().when('PAYMENT_PROVIDER', {
+    is: 'zarinpal',
+    then: Joi.required(),
+    otherwise: Joi.optional(),
+  }),
+  CURRENCY_UNIT: Joi.string().valid('IRR', 'TMN').default('IRR'),
+  HOLD_TTL_SECONDS: Joi.number().default(600),
+  CANCEL_WINDOW_MINUTES: Joi.number().default(180),
+  MIN_LEAD_TIME_MINUTES: Joi.number().default(60),
+  MAX_BOOKING_HORIZON_DAYS: Joi.number().default(60),
+  BUFFER_MINUTES_DEFAULT: Joi.number().default(0),
+  OUTCOME_WINDOW_HOURS: Joi.number().default(48),
+  PAYOUT_CRON: Joi.string().default('0 3 1,15 * *'),
+  THROTTLE_OTP_PER_PHONE_PER_HOUR: Joi.number().default(5),
+  THROTTLE_OTP_PER_IP_PER_HOUR: Joi.number().default(20),
+});
