@@ -8,7 +8,7 @@
 
 ## 0. Global Conventions (apply to every file you write)
 
-- **Language/runtime & toolchain:** TypeScript (strict mode), NestJS 10+ on the **Fastify** adapter. **Bun is the package manager and script runner for everything** (`bun install`, `bun add`, `bun run`, `bunx`) — commit `bun.lockb`, never a `package-lock.json`. **Runtime recommendation:** run the compiled app on Node ≥ 20 LTS in dev and production (`bun run start:dev` still works — Nest's scripts invoke node/ts under the hood). Do NOT execute the server or the test suite with the Bun runtime (`bun src/main.ts`, `bun test`): BullMQ/ioredis and parts of the Nest/Fastify + Jest ecosystem are validated against Node, and a queue-heavy payments system is the wrong place to absorb runtime-compat risk. Bun-as-PM gives you the install/script speed with zero compatibility cost.
+- **Language/runtime & toolchain:** TypeScript (strict mode), NestJS 10+ on the **Fastify** adapter. **Yarn (Berry) is the package manager and script runner for everything** (`yarn install`, `yarn add`, `yarn <script>`, `yarn dlx`) — commit `yarn.lock` and `.yarnrc.yml`, never a `package-lock.json` or `bun.lockb`. Run the app and the test suite on Node ≥ 20 LTS in dev and production (`yarn start:dev`, `yarn test`, etc. — Nest's scripts invoke node/ts under the hood). Yarn is purely a package manager/script runner here, not an alternate JS runtime, so there's no runtime-compat risk to manage the way there would be with Bun.
 - **Style:** ESLint + Prettier, no `any` unless justified with a comment, no non-null assertions in business logic.
 - **SOLID enforcement, concretely:**
   - Controllers contain **zero** business logic — they validate (via DTO), delegate to a service, and shape the response.
@@ -54,28 +54,27 @@ THROTTLE_OTP_PER_PHONE_PER_HOUR (5), THROTTLE_OTP_PER_IP_PER_HOUR (20)
 
 ```bash
 # 0.1 Scaffold
-bun add -g @nestjs/cli
-nest new uranium-api --strict     # if prompted for a package manager and bun isn't listed, pick npm,
-cd uranium-api                    # then: rm -rf node_modules package-lock.json && bun install
+yarn dlx @nestjs/cli new uranium-api --strict     # if prompted for a package manager, pick yarn (berry)
+cd uranium-api                    # then: rm -rf node_modules package-lock.json && yarn install
 
 # 0.2 Swap to Fastify + core deps
-bun add @nestjs/platform-fastify fastify @fastify/helmet @fastify/cors @fastify/multipart
-bun add @nestjs/config joi
-bun add @nestjs/typeorm typeorm pg
-bun add @nestjs/jwt @nestjs/passport passport passport-jwt
-bun add @nestjs/swagger
-bun add @nestjs/throttler
-bun add @nestjs/bullmq bullmq ioredis
-bun add class-validator class-transformer
-bun add luxon uuid
-bun add -d @types/luxon @types/passport-jwt @types/node
+yarn add @nestjs/platform-fastify fastify @fastify/helmet @fastify/cors @fastify/multipart
+yarn add @nestjs/config joi
+yarn add @nestjs/typeorm typeorm pg
+yarn add @nestjs/jwt @nestjs/passport passport passport-jwt
+yarn add @nestjs/swagger
+yarn add @nestjs/throttler
+yarn add @nestjs/bullmq bullmq ioredis
+yarn add class-validator class-transformer
+yarn add luxon uuid
+yarn add -D @types/luxon @types/passport-jwt @types/node
 
 # 0.3 Tooling
-bun add -d eslint prettier eslint-config-prettier husky lint-staged
-bunx husky init   # pre-commit: lint-staged (eslint --fix + prettier)
+yarn add -D eslint prettier eslint-config-prettier husky lint-staged
+yarn dlx husky init   # pre-commit: lint-staged (eslint --fix + prettier)
 
 # 0.4 Test deps (Jest, executed via package scripts — see runtime note in §0 Global Conventions)
-bun add -d jest ts-jest @types/jest supertest @types/supertest @testcontainers/postgresql testcontainers
+yarn add -D jest ts-jest @types/jest supertest @types/supertest @testcontainers/postgresql testcontainers
 ```
 
 ### Files to create
@@ -118,7 +117,7 @@ uranium-api/
 ### ✅ Phase 0 Definition of Done
 
 - [ ] `docker compose up` brings up postgres + redis healthy
-- [ ] `bun run start:dev` boots on Fastify, `/v1/health` placeholder returns 200 (temporary inline controller)
+- [ ] `yarn start:dev` boots on Fastify, `/v1/health` placeholder returns 200 (temporary inline controller)
 - [ ] `GET /docs` shows Swagger UI
 - [ ] Boot fails loudly with a missing env var (test by removing one)
 - [ ] Lint + prettier pass; husky pre-commit hook fires
@@ -173,7 +172,7 @@ Write `test/db/exclusion-constraint.spec.ts` now: insert one `held` row, attempt
 
 ### ✅ Phase 1 Definition of Done
 
-- [ ] `bun run migration:run` from empty DB succeeds; `migration:revert` cleanly reverts each step
+- [ ] `yarn migration:run` from empty DB succeeds; `yarn migration:revert` cleanly reverts each step
 - [ ] Exclusion-constraint spec passes (overlap rejected with 23P01, adjacency allowed, cancelled ignored)
 - [ ] All entities load; `data-source.ts` works for both app runtime and CLI
 - [ ] No `synchronize: true` anywhere
@@ -565,7 +564,7 @@ Structure already accumulated per phase; this phase closes gaps and adds the hea
 
 ### ✅ Phase 15 Definition of Done
 
-- [ ] `bun run test` (unit) + `bun run test:int` + `bun run test:e2e` all green (package scripts invoke Jest under Node), deterministic (no sleeps except queue-timing tests with tight fake timers/short TTLs)
+- [ ] `yarn test` (unit) + `yarn test:int` + `yarn test:e2e` all green (package scripts invoke Jest under Node), deterministic (no sleeps except queue-timing tests with tight fake timers/short TTLs)
 - [ ] Race test green 10 runs in a row
 - [ ] Coverage thresholds enforced in jest config (fail CI below them)
 
@@ -573,16 +572,16 @@ Structure already accumulated per phase; this phase closes gaps and adds the hea
 
 ## Phase 16 — CI/CD & Deployment Readiness
 
-- **`.gitlab-ci.yml` stages:** `lint` → `unit` → `integration+e2e` (services: postgres, redis) → `build` → `deploy` (manual gate). Base image `oven/bun` for install/lint/test stages; `bun install --frozen-lockfile` everywhere (fail the pipeline on a lockfile drift). Cache `~/.bun/install/cache` keyed on `bun.lockb`.
-- **Dockerfile (multi-stage):** stage 1 `oven/bun` → `bun install --frozen-lockfile` + `bun run build` (tsc via Nest); stage 2 `node:20-slim` → copy `dist/` + production deps (`bun install --frozen-lockfile --production` in a bun stage, copy `node_modules` across), non-root user, `NODE_ENV=production`, entrypoint `node dist/main.js`. Bun builds it, Node runs it — matching the runtime policy in §0.
-- Migrations run as a release step (`bun run migration:run`) before the new container serves traffic; never auto-sync.
+- **`.gitlab-ci.yml` stages:** `lint` → `unit` → `integration+e2e` (services: postgres, redis) → `build` → `deploy` (manual gate). Base image `node:20-slim` (Corepack enabled for Yarn) for install/lint/test stages; `yarn install --immutable` everywhere (fail the pipeline on a lockfile drift). Cache `.yarn/cache` keyed on `yarn.lock`.
+- **Dockerfile (multi-stage):** stage 1 `node:20-slim` (Corepack + Yarn Berry enabled) → `yarn install --immutable` + `yarn build` (tsc via Nest); stage 2 `node:20-slim` → copy `dist/` + production deps (`yarn install --immutable` with `NODE_ENV=production` in a builder stage, copy `node_modules` across), non-root user, `NODE_ENV=production`, entrypoint `node dist/main.js`.
+- Migrations run as a release step (`yarn migration:run`) before the new container serves traffic; never auto-sync.
 - `.env.example` complete and documented; secrets via CI variables only.
 - Production compose/host notes: Fastify behind a TLS-terminating reverse proxy (Caddy/Nginx), uploads volume persisted and backed up, Postgres daily dump job, Redis persistence (AOF) enabled because BullMQ delayed jobs (reminders, hold expiry) must survive a restart.
 - Runbook `docs/runbook.md`: how to re-run a stuck payout, replay a failed payment verification, resolve a dispute, restore from backup.
 
 ### ✅ Phase 16 Definition of Done
 
-- [ ] Fresh clone → `docker compose up` + `bun install` + `bun run migration:run` + seed → demo-able system with mock providers, zero external accounts needed
+- [ ] Fresh clone → `docker compose up` + `yarn install` + `yarn migration:run` + seed → demo-able system with mock providers, zero external accounts needed
 - [ ] CI pipeline green end to end on a merge request
 - [ ] Switching `PAYMENT_PROVIDER=zarinpal` + `SMS_PROVIDER=kavenegar` with real sandbox keys requires zero code changes
 

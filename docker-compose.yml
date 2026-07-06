@@ -1,5 +1,3 @@
-version: '3.9'
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -35,30 +33,27 @@ services:
     networks:
       - uranium
 
+  # Not started by a plain `docker compose up` (Phase 0 only requires
+  # postgres+redis). Use `docker compose --profile full up --build` to also
+  # run the API in a container, e.g. for a Phase 16 deployment smoke test.
   api:
+    profiles: ['full']
     build:
       context: .
       dockerfile: Dockerfile
     container_name: uranium-api
     ports:
       - '3000:3000'
+    env_file:
+      - .env
     environment:
-      NODE_ENV: development
       DATABASE_URL: postgresql://uranium:uranium@postgres:5432/uranium
       REDIS_URL: redis://redis:6379
-      JWT_ACCESS_SECRET: dev-access-secret-key-change-in-prod
-      JWT_REFRESH_SECRET: dev-refresh-secret-key-change-in-prod
-      SMS_PROVIDER: mock
-      PAYMENT_PROVIDER: mock
-      CURRENCY_UNIT: IRR
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    volumes:
-      - ./src:/app/src
-      - /app/node_modules
     networks:
       - uranium
 
