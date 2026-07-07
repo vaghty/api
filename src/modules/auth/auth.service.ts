@@ -15,8 +15,7 @@ import { RefreshToken } from './entities/refresh-token.entity';
 import { RefreshTokenRepository } from './repositories/refresh-token.repository';
 import { ClientRepository } from '../clients/repositories/client.repository';
 import { ProviderRepository } from '../providers/repositories/provider.repository';
-import { ServiceRepository } from '../providers/repositories/service.repository';
-import { WorkingHoursRepository } from '../providers/repositories/working-hours.repository';
+import { ProvidersService } from '../providers/providers.service';
 import { AdminRepository } from '../admin/repositories/admin.repository';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthSubjectType, Language, OtpPurpose } from '../../common/enums';
@@ -71,8 +70,7 @@ export class AuthService {
     private readonly refreshTokenRepository: RefreshTokenRepository,
     private readonly clientRepository: ClientRepository,
     private readonly providerRepository: ProviderRepository,
-    private readonly serviceRepository: ServiceRepository,
-    private readonly workingHoursRepository: WorkingHoursRepository,
+    private readonly providersService: ProvidersService,
     private readonly adminRepository: AdminRepository,
     private readonly notificationsService: NotificationsService,
     private readonly jwtService: JwtService,
@@ -324,10 +322,12 @@ export class AuthService {
 
   /**
    * Whether the frontend should skip onboarding. Clients and admins have none,
-   * so they are always complete. A provider is complete only once it has at
-   * least one active service AND at least one working-hours row — the two
-   * things that make it actually bookable. (displayName/username always exist
-   * as signup placeholders, so they carry no completion signal.)
+   * so they are always complete. A provider's completeness rule (at least one
+   * active service AND at least one working-hours row) is computed by
+   * ProvidersService — the same method GET /providers/me calls — so this
+   * check and that endpoint can never drift apart into two different
+   * definitions of "bookable". (displayName/username always exist as signup
+   * placeholders, so they carry no completion signal.)
    */
   private async computeProfileComplete(
     subjectType: AuthSubjectType,
@@ -336,11 +336,7 @@ export class AuthService {
     if (subjectType !== AuthSubjectType.PROVIDER) {
       return true;
     }
-    const [serviceCount, workingHoursCount] = await Promise.all([
-      this.serviceRepository.countActiveByProvider(subjectId),
-      this.workingHoursRepository.countByProvider(subjectId),
-    ]);
-    return serviceCount > 0 && workingHoursCount > 0;
+    return this.providersService.computeProfileComplete(subjectId);
   }
 
   /** Request language string → the stored preferredLang enum (fa is the fallback). */

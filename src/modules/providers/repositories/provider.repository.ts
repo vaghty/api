@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Provider } from '../entities/provider.entity';
 import { Language, ProviderStatus } from '../../../common/enums';
+import { derivePlaceholderUsername } from '../utils/username-placeholder.util';
 
 /**
  * The ONLY class allowed to touch TypeORM for the providers table.
@@ -76,7 +77,10 @@ export class ProviderRepository {
    * inserted without one — it's seeded from the phone's own digits (phone is
    * itself unique, so this placeholder can never collide) until the
    * provider sets their real, human-chosen username via the set-once
-   * POST /providers/me/username endpoint (Phase 7).
+   * POST /providers/me/username endpoint (Phase 7). The formula itself lives
+   * in derivePlaceholderUsername so Phase 7's set-once check can recompute
+   * and compare against it, since a plain null-check can't detect "already
+   * set" on a NOT NULL column.
    */
   createVerified(
     phone: string,
@@ -84,7 +88,7 @@ export class ProviderRepository {
     em?: EntityManager,
   ): Promise<Provider> {
     const placeholderName = `User ${phone.slice(-4)}`;
-    const placeholderUsername = `provider-${phone.replace(/\D/g, '')}`;
+    const placeholderUsername = derivePlaceholderUsername(phone);
     const provider = this.scoped(em).create({
       phone,
       username: placeholderUsername,

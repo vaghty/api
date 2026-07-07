@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, EntityManager, Repository } from 'typeorm';
+import {
+  Between,
+  EntityManager,
+  FindOptionsWhere,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { Reservation } from '../entities/reservation.entity';
 import {
   DisputeResolution,
@@ -123,22 +130,40 @@ export class ReservationRepository {
       .getMany();
   }
 
+  /**
+   * The provider-facing calendar list (GET /providers/me/reservations).
+   * `from`/`to` are independently optional — an omitted bound means "no
+   * limit on that side", so a provider can ask for "everything up to today"
+   * or "everything from today onward" without a synthetic epoch/far-future
+   * placeholder date at the call site. Loads `client` so the response DTO can
+   * apply the contact-exchange rule (client name always shown, phone only
+   * once canExposeCounterpartyPhone(status) is true).
+   */
   listForProviderCalendar(
     providerId: string,
     opts: {
-      from: Date;
-      to: Date;
+      from?: Date;
+      to?: Date;
       status?: ReservationStatus;
       page: number;
       limit: number;
     },
   ): Promise<[Reservation[], number]> {
+    const where: FindOptionsWhere<Reservation> = { providerId };
+    if (opts.from && opts.to) {
+      where.startTime = Between(opts.from, opts.to);
+    } else if (opts.from) {
+      where.startTime = MoreThanOrEqual(opts.from);
+    } else if (opts.to) {
+      where.startTime = LessThanOrEqual(opts.to);
+    }
+    if (opts.status) {
+      where.status = opts.status;
+    }
+
     return this.repo.findAndCount({
-      where: {
-        providerId,
-        startTime: Between(opts.from, opts.to),
-        ...(opts.status ? { status: opts.status } : {}),
-      },
+      where,
+      relations: { client: true },
       order: { startTime: 'ASC' },
       skip: (opts.page - 1) * opts.limit,
       take: opts.limit,

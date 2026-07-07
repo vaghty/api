@@ -9,5 +9,6 @@
   "max": "{property} باید حداکثر {constraints.0} باشد.",
   "isoDate": "{property} باید تاریخی معتبر با قالب ISO 8601 باشد.",
   "futureDate": "{property} باید تاریخی در آینده باشد.",
-  "enum": "مقدار {property} نامعتبر است."
+  "enum": "مقدار {property} نامعتبر است.",
+  "pattern": "قالب {property} نامعتبر است."
 }

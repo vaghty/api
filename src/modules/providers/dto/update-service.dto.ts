@@ -1,0 +1,38 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { i18nValidationMessage } from 'nestjs-i18n';
+
+/**
+ * Body for PATCH /providers/me/services/:id. Same bounds as creation, all
+ * optional (a caller may update just the name, just the price, or any
+ * combination). Editing never touches historical reservations — line-item
+ * snapshots at booking time make that structurally true regardless of what
+ * changes here (see ReservationLineItem).
+ */
+export class UpdateServiceDto {
+  @ApiPropertyOptional({ maxLength: 120, example: "Men's Haircut" })
+  @IsOptional()
+  @IsString({ message: i18nValidationMessage('validation.string') })
+  @MaxLength(120, { message: i18nValidationMessage('validation.maxLength') })
+  name?: string;
+
+  @ApiPropertyOptional({ minimum: 5, maximum: 480, example: 30 })
+  @IsOptional()
+  @IsInt({ message: i18nValidationMessage('validation.positiveInt') })
+  @Min(5, { message: i18nValidationMessage('validation.min') })
+  @Max(480, { message: i18nValidationMessage('validation.max') })
+  durationMin?: number;
+
+  @ApiPropertyOptional({ minimum: 0, example: 500000 })
+  @IsOptional()
+  @IsInt({ message: i18nValidationMessage('validation.positiveInt') })
+  @Min(0, { message: i18nValidationMessage('validation.min') })
+  priceRial?: number;
+}
