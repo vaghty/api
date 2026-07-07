@@ -7,6 +7,14 @@ import configuration from './config/configuration';
 import { configValidationSchema } from './config/validation.schema';
 import { dataSourceOptions } from './database/data-source';
 import { HealthController } from './health.controller';
+import { ClientsModule } from './modules/clients/clients.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { ProvidersModule } from './modules/providers/providers.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { ReservationsModule } from './modules/reservations/reservations.module';
+import { PaymentsModule } from './modules/payments/payments.module';
+import { PayoutsModule } from './modules/payouts/payouts.module';
 
 @Module({
   imports: [
@@ -33,6 +41,16 @@ import { HealthController } from './health.controller';
         },
       }),
     }),
+    // Phase 2: repository-only feature modules — no controllers/services
+    // exist in these yet (those land in their own later phases).
+    ClientsModule,
+    AdminModule,
+    NotificationsModule,
+    ProvidersModule,
+    AuthModule,
+    ReservationsModule,
+    PaymentsModule,
+    PayoutsModule,
   ],
   controllers: [HealthController],
 })

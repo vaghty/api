@@ -1,0 +1,230 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Between, EntityManager, Repository } from 'typeorm';
+import { Reservation } from '../entities/reservation.entity';
+import {
+  DisputeResolution,
+  DisputeStatus,
+  ReservationStatus,
+} from '../../../common/enums';
+
+type HoldInsertData = Pick<
+  Reservation,
+  | 'providerId'
+  | 'clientId'
+  | 'startTime'
+  | 'endTime'
+  | 'totalPriceRial'
+  | 'totalDurationMin'
+  | 'holdExpiresAt'
+>;
+
+export interface ReservationMetrics {
+  byStatus: Partial<Record<ReservationStatus, number>>;
+  totalCreated: number;
+}
+
+/**
+ * The ONLY class allowed to touch TypeORM for the reservations table — the
+ * one table with a database-level guarantee beyond what any repository
+ * method can express: the `no_overlapping_reservations` EXCLUDE constraint
+ * (see the entity's own header). Every write path here that could produce a
+ * held/confirmed row must let a Postgres 23P01 propagate UNCAUGHT — that
+ * error IS the concurrency backstop working as designed, and a later
+ * phase's exception filter translates it into SLOT_UNAVAILABLE by
+ * constraint name.
+ */
+@Injectable()
+export class ReservationRepository {
+  constructor(
+    @InjectRepository(Reservation)
+    private readonly repo: Repository<Reservation>,
+  ) {}
+
+  private scoped(em?: EntityManager): Repository<Reservation> {
+    return em ? em.getRepository(Reservation) : this.repo;
+  }
+
+  findById(id: string): Promise<Reservation | null> {
+    return this.repo.findOne({ where: { id } });
+  }
+
+  /** relations: lineItems, payment, dispute, provider, client — the detail endpoint + ownership guard's data source. */
+  findByIdWithDetails(id: string): Promise<Reservation | null> {
+    return this.repo.findOne({
+      where: { id },
+      relations: {
+        lineItems: true,
+        payment: true,
+        dispute: true,
+        provider: true,
+        client: true,
+      },
+    });
+  }
+
+  /**
+   * findOne with a pessimistic write lock. MUST be called with an `em` that
+   * is already inside `dataSource.transaction(...)` — Postgres has nothing
+   * to hold a row lock in otherwise. Every status-mutating flow (confirm,
+   * cancel, reschedule, outcome, hold-expiry) loads its row through this so
+   * two concurrent writers can never interleave on the same reservation.
+   */
+  lockById(id: string, em: EntityManager): Promise<Reservation | null> {
+    return this.scoped(em).findOne({
+      where: { id },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
+  /**
+   * Inserts a HELD row. Status is hardcoded here — never accepted as input —
+   * because this method's entire reason to exist is "the one true way a
+   * hold is born". `em` is REQUIRED: this is always composed with
+   * ReservationLineItemRepository.insertMany inside one transaction. Zero
+   * try/catch around the write — see the class header.
+   */
+  insertHold(data: HoldInsertData, em: EntityManager): Promise<Reservation> {
+    const repo = this.scoped(em);
+    const reservation = repo.create({
+      ...data,
+      status: ReservationStatus.HELD,
+    });
+    return repo.save(reservation);
+  }
+
+  /** Persists state-machine output (status/cancelledBy/cancelledAt/outcomeRecordedAt/etc). */
+  save(reservation: Reservation, em?: EntityManager): Promise<Reservation> {
+    return this.scoped(em).save(reservation);
+  }
+
+  /**
+   * tstzrange overlap: start_time < endUtc AND end_time > startUtc, for the
+   * given statuses. Defaults to [HELD, CONFIRMED] — deliberately the exact
+   * same set the `no_overlapping_reservations` constraint's WHERE clause
+   * considers "occupying" a slot, so this method and the DB constraint can
+   * never disagree about what counts as a conflict.
+   */
+  findManyOverlapping(
+    providerId: string,
+    startUtc: Date,
+    endUtc: Date,
+    statuses: ReservationStatus[] = [
+      ReservationStatus.HELD,
+      ReservationStatus.CONFIRMED,
+    ],
+  ): Promise<Reservation[]> {
+    return this.repo
+      .createQueryBuilder('r')
+      .where('r.provider_id = :providerId', { providerId })
+      .andWhere('r.status IN (:...statuses)', { statuses })
+      .andWhere('r.start_time < :endUtc', { endUtc })
+      .andWhere('r.end_time > :startUtc', { startUtc })
+      .getMany();
+  }
+
+  listForProviderCalendar(
+    providerId: string,
+    opts: {
+      from: Date;
+      to: Date;
+      status?: ReservationStatus;
+      page: number;
+      limit: number;
+    },
+  ): Promise<[Reservation[], number]> {
+    return this.repo.findAndCount({
+      where: {
+        providerId,
+        startTime: Between(opts.from, opts.to),
+        ...(opts.status ? { status: opts.status } : {}),
+      },
+      order: { startTime: 'ASC' },
+      skip: (opts.page - 1) * opts.limit,
+      take: opts.limit,
+    });
+  }
+
+  /** relations: provider, lineItems. Order: startTime DESC (most recent booking first). */
+  listForClient(
+    clientId: string,
+    opts: { status?: ReservationStatus; page: number; limit: number },
+  ): Promise<[Reservation[], number]> {
+    return this.repo.findAndCount({
+      where: { clientId, ...(opts.status ? { status: opts.status } : {}) },
+      relations: { provider: true, lineItems: true },
+      order: { startTime: 'DESC' },
+      skip: (opts.page - 1) * opts.limit,
+      take: opts.limit,
+    });
+  }
+
+  /**
+   * The payout aggregation input query. Business rules it encodes:
+   * `completed` and `no_show_client` both pay (the provider keeps 100% on a
+   * client no-show — the product's core guarantee); a reservation already
+   * paid out (present in payout_line_items) never appears again; an open
+   * dispute excludes a reservation from THIS run (it can pay in a later run
+   * once resolved); an `overturned` dispute excludes it forever. Built with
+   * the query builder (not raw SQL) so bigint/rial columns still pass
+   * through bigintNumberTransformer and the result is a properly-hydrated
+   * Reservation[], not a snake_case row dump.
+   */
+  findPayableInPeriod(
+    periodStartIso: string,
+    periodEndIso: string,
+  ): Promise<Reservation[]> {
+    return this.repo
+      .createQueryBuilder('r')
+      .leftJoin('r.dispute', 'd')
+      .where('r.status IN (:...statuses)', {
+        statuses: [
+          ReservationStatus.COMPLETED,
+          ReservationStatus.NO_SHOW_CLIENT,
+        ],
+      })
+      .andWhere('r.end_time >= :periodStart', { periodStart: periodStartIso })
+      .andWhere('r.end_time < :periodEnd', { periodEnd: periodEndIso })
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM payout_line_items pli WHERE pli.reservation_id = r.id)',
+      )
+      .andWhere(
+        '(d.id IS NULL OR (d.status = :resolvedStatus AND d.resolution = :upheldResolution))',
+        {
+          resolvedStatus: DisputeStatus.RESOLVED,
+          upheldResolution: DisputeResolution.UPHELD,
+        },
+      )
+      .orderBy('r.provider_id', 'ASC')
+      .addOrderBy('r.end_time', 'ASC')
+      .getMany();
+  }
+
+  /**
+   * One grouped query: COUNT(*) GROUP BY status for reservations CREATED in
+   * [from, to). byStatus is the per-status breakdown; totalCreated is their
+   * sum, computed from the same result set rather than a second query.
+   */
+  async getMetrics(range: {
+    from: Date;
+    to: Date;
+  }): Promise<ReservationMetrics> {
+    const rows = await this.repo
+      .createQueryBuilder('r')
+      .select('r.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .where('r.created_at >= :from', { from: range.from })
+      .andWhere('r.created_at < :to', { to: range.to })
+      .groupBy('r.status')
+      .getRawMany<{ status: ReservationStatus; count: string }>();
+
+    const byStatus: Partial<Record<ReservationStatus, number>> = {};
+    let totalCreated = 0;
+    for (const row of rows) {
+      const count = Number(row.count);
+      byStatus[row.status] = count;
+      totalCreated += count;
+    }
+    return { byStatus, totalCreated };
+  }
+}
