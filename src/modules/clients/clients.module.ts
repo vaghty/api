@@ -2,16 +2,27 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Client } from './entities/client.entity';
 import { ClientRepository } from './repositories/client.repository';
+import { ClientsController } from './clients.controller';
+import { ClientsService } from './clients.service';
+import { ReservationsModule } from '../reservations/reservations.module';
 
 /**
  * Owns the clients table. Exports ClientRepository so other modules (e.g.
  * auth, reservations) can depend on it without ever re-registering the
  * Client entity in their own forFeature — that would split ownership of one
  * table across two modules.
+ *
+ * Imports ReservationsModule to read reservation history via its exported
+ * ReservationRepository. Safe today: ReservationsModule has zero cross-module
+ * imports of its own, so this is a one-directional edge, not a cycle. If a
+ * later phase's ReservationsService needs Client/Provider data, it should
+ * read it off already-loaded relations rather than importing ClientsModule
+ * back — that would turn this into a real circular dependency.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([Client])],
-  providers: [ClientRepository],
+  imports: [TypeOrmModule.forFeature([Client]), ReservationsModule],
+  controllers: [ClientsController],
+  providers: [ClientRepository, ClientsService],
   exports: [ClientRepository],
 })
 export class ClientsModule {}
