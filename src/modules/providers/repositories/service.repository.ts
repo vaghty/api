@@ -43,6 +43,16 @@ export class ServiceRepository {
   }
 
   /**
+   * COUNT of a provider's still-active services. Used by the auth verify flow
+   * to derive `profileComplete` (a provider isn't bookable — hasn't finished
+   * onboarding — until they have at least one active service). A count, not a
+   * fetch, so no rows cross the wire just to check emptiness.
+   */
+  countActiveByProvider(providerId: string): Promise<number> {
+    return this.repo.countBy({ providerId, active: true });
+  }
+
+  /**
    * Returns rows only for ids that are both active and owned by this
    * provider. Does NOT throw on a partial match — the caller must compare
    * `result.length === ids.length` and treat any shortfall as

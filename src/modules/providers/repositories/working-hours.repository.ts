@@ -42,6 +42,16 @@ export class WorkingHoursRepository {
   }
 
   /**
+   * COUNT of a provider's working-hours rows. Used by the auth verify flow to
+   * derive `profileComplete`: with zero rows a provider is "closed every day"
+   * and cannot take a booking, so onboarding isn't finished. A count, not a
+   * fetch — emptiness is all the caller needs.
+   */
+  countByProvider(providerId: string): Promise<number> {
+    return this.repo.countBy({ providerId });
+  }
+
+  /**
    * Bulk replace of a provider's entire weekly template: delete every
    * existing row, then insert the new set, both inside the ONE transaction
    * the caller opened. `em` is REQUIRED (not optional) so this method can

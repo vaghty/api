@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { SMS_PROVIDER } from '../../common/interfaces/sms-provider.interface';
 import { Notification } from './entities/notification.entity';
 import { NotificationRepository } from './repositories/notification.repository';
+import { NotificationsService } from './notifications.service';
 import { MockSmsProvider } from './adapters/mock-sms.provider';
 
 /**
@@ -20,8 +21,9 @@ import { MockSmsProvider } from './adapters/mock-sms.provider';
   imports: [TypeOrmModule.forFeature([Notification])],
   providers: [
     NotificationRepository,
+    NotificationsService,
     { provide: SMS_PROVIDER, useClass: MockSmsProvider },
   ],
-  exports: [NotificationRepository, SMS_PROVIDER],
+  exports: [NotificationRepository, NotificationsService, SMS_PROVIDER],
 })
 export class NotificationsModule {}

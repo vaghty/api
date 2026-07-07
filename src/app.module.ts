@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { ThrottlerModule } from '@nestjs/throttler';
 import {
   AcceptLanguageResolver,
   HeaderResolver,
@@ -59,6 +60,23 @@ import { PayoutsModule } from './modules/payouts/payouts.module';
       useFactory: async (configService: ConfigService) => ({
         ...dataSourceOptions,
         url: configService.get('database.url'),
+      }),
+    }),
+    // ThrottlerModule is global: it registers the storage/options that
+    // OtpThrottlerGuard (attached to the /auth/otp/* routes) consumes. A single
+    // throttler sized for the per-IP OTP cap (an hourly window). Only the OTP
+    // routes attach a throttler guard for now, so no other route is limited
+    // yet — a generic app-wide default is deferred to the §G hardening pass so
+    // it can be tuned without touching auth.
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        throttlers: [
+          {
+            ttl: 3_600_000,
+            limit: config.get<number>('throttle.otpPerIpPerHour', 20),
+          },
+        ],
       }),
     }),
     PassportModule,
