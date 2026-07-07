@@ -19,10 +19,11 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:int": "jest --config ./test/jest-int.json --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
-    "migration:generate": "typeorm migration:generate -d ./dist/database/data-source.js",
-    "migration:run": "typeorm migration:run -d ./dist/database/data-source.js",
-    "migration:revert": "typeorm migration:revert -d ./dist/database/data-source.js",
-    "seed:admin": "node dist/database/seeds/seed-admin.js"
+    "test:db": "jest --config ./test/jest-db.json --runInBand",
+    "migration:generate": "dotenv -e .env -- typeorm migration:generate -d ./dist/database/data-source.js",
+    "migration:run": "dotenv -e .env -- typeorm migration:run -d ./dist/database/data-source.js",
+    "migration:revert": "dotenv -e .env -- typeorm migration:revert -d ./dist/database/data-source.js",
+    "seed:admin": "dotenv -e .env -- node dist/database/seeds/seed-admin.js"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",
@@ -66,6 +67,7 @@
     "@types/supertest": "^6.0.2",
     "@typescript-eslint/eslint-plugin": "^6.17.0",
     "@typescript-eslint/parser": "^6.17.0",
+    "dotenv-cli": "^11.0.0",
     "eslint": "^8.56.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.1.2",
