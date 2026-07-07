@@ -6,6 +6,11 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "strict": true,
+    // TypeORM populates entity properties via reflection (decorators), never
+    // through a constructor — strictPropertyInitialization would otherwise
+    // flag every single column as "not definitely assigned". Every other
+    // strict check (strictNullChecks, noImplicitAny, ...) stays on.
+    "strictPropertyInitialization": false,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
