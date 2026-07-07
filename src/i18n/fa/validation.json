@@ -5,6 +5,8 @@
   "minLength": "{property} باید حداقل {constraints.0} کاراکتر باشد.",
   "maxLength": "{property} باید حداکثر {constraints.0} کاراکتر باشد.",
   "positiveInt": "{property} باید عدد صحیح مثبت باشد.",
+  "min": "{property} باید حداقل {constraints.0} باشد.",
+  "max": "{property} باید حداکثر {constraints.0} باشد.",
   "isoDate": "{property} باید تاریخی معتبر با قالب ISO 8601 باشد.",
   "futureDate": "{property} باید تاریخی در آینده باشد.",
   "enum": "مقدار {property} نامعتبر است."

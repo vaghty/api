@@ -22,7 +22,9 @@ async function seedAdmin(): Promise<void> {
     const existing = await repo.findOne({ where: { phone } });
 
     if (existing) {
-      console.log(`[seed:admin] already exists — phone=${phone} id=${existing.id}`);
+      console.log(
+        `[seed:admin] already exists — phone=${phone} id=${existing.id}`,
+      );
       return;
     }
 

@@ -21,7 +21,9 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
 @Check(`"duration_min_snapshot" > 0`)
 @Check(`"price_rial_snapshot" >= 0`)
 export class ReservationLineItem extends BaseEntity {
-  @ManyToOne(() => Reservation, (reservation) => reservation.lineItems, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Reservation, (reservation) => reservation.lineItems, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'reservation_id' })
   reservation: Reservation;
 

@@ -14,7 +14,9 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
 @Entity('payments')
 @Check(`"amount_rial" >= 0`)
 export class Payment extends BaseEntity {
-  @OneToOne(() => Reservation, (reservation) => reservation.payment, { onDelete: 'RESTRICT' })
+  @OneToOne(() => Reservation, (reservation) => reservation.payment, {
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'reservation_id' })
   reservation: Reservation;
 

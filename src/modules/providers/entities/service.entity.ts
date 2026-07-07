@@ -7,7 +7,9 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
 @Check(`"duration_min" > 0`)
 @Check(`"price_rial" >= 0`)
 export class Service extends BaseEntity {
-  @ManyToOne(() => Provider, (provider) => provider.services, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Provider, (provider) => provider.services, {
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'provider_id' })
   provider: Provider;
 

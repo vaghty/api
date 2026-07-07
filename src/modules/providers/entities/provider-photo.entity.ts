@@ -5,7 +5,9 @@ import { Provider } from './provider.entity';
 @Entity('provider_photos')
 @Index(['providerId', 'sortOrder'])
 export class ProviderPhoto extends BaseEntity {
-  @ManyToOne(() => Provider, (provider) => provider.photos, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Provider, (provider) => provider.photos, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'provider_id' })
   provider: Provider;
 

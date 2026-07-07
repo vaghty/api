@@ -14,7 +14,9 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
  */
 @Entity('payout_line_items')
 export class PayoutLineItem extends BaseEntity {
-  @ManyToOne(() => Payout, (payout) => payout.lineItems, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Payout, (payout) => payout.lineItems, {
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'payout_id' })
   payout: Payout;
 

@@ -1,4 +1,12 @@
-import { Entity, Column, ManyToOne, JoinColumn, OneToMany, Index, Check } from 'typeorm';
+import {
+  Entity,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  OneToMany,
+  Index,
+  Check,
+} from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Provider } from '../../providers/entities/provider.entity';
 import { PayoutLineItem } from './payout-line-item.entity';
@@ -10,7 +18,9 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
 @Check(`"period_end" > "period_start"`)
 @Check(`"total_amount_rial" >= 0`)
 export class Payout extends BaseEntity {
-  @ManyToOne(() => Provider, (provider) => provider.payouts, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => Provider, (provider) => provider.payouts, {
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'provider_id' })
   provider: Provider;
 
@@ -33,6 +43,8 @@ export class Payout extends BaseEntity {
   @Column({ type: 'timestamptz', nullable: true })
   paidAt: Date | null;
 
-  @OneToMany(() => PayoutLineItem, (lineItem) => lineItem.payout, { cascade: true })
+  @OneToMany(() => PayoutLineItem, (lineItem) => lineItem.payout, {
+    cascade: true,
+  })
   lineItems: PayoutLineItem[];
 }

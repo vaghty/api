@@ -16,7 +16,9 @@ import { Provider } from './provider.entity';
 @Index(['providerId', 'dayOfWeek'])
 @Check(`"end_time" > "start_time"`)
 export class WorkingHours extends BaseEntity {
-  @ManyToOne(() => Provider, (provider) => provider.workingHours, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Provider, (provider) => provider.workingHours, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'provider_id' })
   provider: Provider;
 

@@ -55,8 +55,12 @@ export class AddExclusionConstraints1783387953601 implements MigrationInterface 
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`ALTER TABLE working_hours DROP CONSTRAINT no_overlapping_working_hours;`);
-    await queryRunner.query(`ALTER TABLE reservations DROP CONSTRAINT no_overlapping_reservations;`);
+    await queryRunner.query(
+      `ALTER TABLE working_hours DROP CONSTRAINT no_overlapping_working_hours;`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE reservations DROP CONSTRAINT no_overlapping_reservations;`,
+    );
     await queryRunner.query(`DROP TYPE IF EXISTS timerange;`);
     // Deliberately not dropping btree_gist — other constraints or later
     // migrations may depend on it, and dropping an extension is rarely what

@@ -5,6 +5,8 @@
   "minLength": "{property} must be at least {constraints.0} characters.",
   "maxLength": "{property} must be at most {constraints.0} characters.",
   "positiveInt": "{property} must be a positive integer.",
+  "min": "{property} must be at least {constraints.0}.",
+  "max": "{property} must be at most {constraints.0}.",
   "isoDate": "{property} must be a valid ISO 8601 date.",
   "futureDate": "{property} must be a date in the future.",
   "enum": "{property} has an invalid value."

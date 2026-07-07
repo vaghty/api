@@ -26,7 +26,11 @@ export class Notification extends BaseEntity {
   @Column({ type: 'uuid' })
   recipientId: string;
 
-  @Column({ type: 'enum', enum: NotificationChannel, default: NotificationChannel.SMS })
+  @Column({
+    type: 'enum',
+    enum: NotificationChannel,
+    default: NotificationChannel.SMS,
+  })
   channel: NotificationChannel;
 
   @Column({ type: 'enum', enum: NotificationTemplate })
@@ -36,7 +40,11 @@ export class Notification extends BaseEntity {
   payload: Record<string, unknown>;
 
   @Index()
-  @Column({ type: 'enum', enum: NotificationStatus, default: NotificationStatus.PENDING })
+  @Column({
+    type: 'enum',
+    enum: NotificationStatus,
+    default: NotificationStatus.PENDING,
+  })
   status: NotificationStatus;
 
   @Column({ type: 'timestamptz', nullable: true })

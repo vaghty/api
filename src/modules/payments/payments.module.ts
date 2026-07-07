@@ -1,16 +1,26 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { PAYMENT_PROVIDER } from '../../common/interfaces/payment-provider.interface';
 import { Payment } from './entities/payment.entity';
 import { PaymentRepository } from './repositories/payment.repository';
+import { MockPaymentProvider } from './adapters/mock-payment.provider';
 
 /**
- * Owns the payments table. Exports PaymentRepository so the reservations
- * flow (confirm/callback/reschedule) and admin oversight can depend on it
- * without re-registering the entity themselves.
+ * Owns the payments table and the bound PAYMENT_PROVIDER gateway adapter.
+ * Exports PaymentRepository and PAYMENT_PROVIDER so the reservations flow
+ * (confirm/callback/reschedule) and admin oversight can depend on them
+ * without re-registering the entity or choosing a gateway themselves.
+ *
+ * Phase 12 replaces this fixed useClass with a config-driven binding (Zarinpal
+ * when PAYMENT_PROVIDER=zarinpal, mock otherwise) — no consumer changes, since
+ * everyone depends on the PAYMENT_PROVIDER token, not the class.
  */
 @Module({
   imports: [TypeOrmModule.forFeature([Payment])],
-  providers: [PaymentRepository],
-  exports: [PaymentRepository],
+  providers: [
+    PaymentRepository,
+    { provide: PAYMENT_PROVIDER, useClass: MockPaymentProvider },
+  ],
+  exports: [PaymentRepository, PAYMENT_PROVIDER],
 })
 export class PaymentsModule {}

@@ -1,4 +1,11 @@
-import { Entity, Column, OneToOne, JoinColumn, ManyToOne, Index } from 'typeorm';
+import {
+  Entity,
+  Column,
+  OneToOne,
+  JoinColumn,
+  ManyToOne,
+  Index,
+} from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Reservation } from './reservation.entity';
 import { Client } from '../../clients/entities/client.entity';
@@ -14,7 +21,9 @@ import { DisputeStatus, DisputeResolution } from '../../../common/enums';
  */
 @Entity('disputes')
 export class Dispute extends BaseEntity {
-  @OneToOne(() => Reservation, (reservation) => reservation.dispute, { onDelete: 'RESTRICT' })
+  @OneToOne(() => Reservation, (reservation) => reservation.dispute, {
+    onDelete: 'RESTRICT',
+  })
   @JoinColumn({ name: 'reservation_id' })
   reservation: Reservation;
 

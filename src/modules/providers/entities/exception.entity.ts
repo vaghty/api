@@ -14,9 +14,13 @@ import { ExceptionType } from '../../../common/enums';
  */
 @Entity('exceptions')
 @Index(['providerId', 'date'])
-@Check(`("start_time" IS NULL AND "end_time" IS NULL) OR ("end_time" > "start_time")`)
+@Check(
+  `("start_time" IS NULL AND "end_time" IS NULL) OR ("end_time" > "start_time")`,
+)
 export class Exception extends BaseEntity {
-  @ManyToOne(() => Provider, (provider) => provider.exceptions, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Provider, (provider) => provider.exceptions, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'provider_id' })
   provider: Provider;
 
@@ -32,7 +36,11 @@ export class Exception extends BaseEntity {
   @Column({ type: 'time', nullable: true })
   endTime: string | null;
 
-  @Column({ type: 'enum', enum: ExceptionType, default: ExceptionType.CUSTOM_BLOCK })
+  @Column({
+    type: 'enum',
+    enum: ExceptionType,
+    default: ExceptionType.CUSTOM_BLOCK,
+  })
   type: ExceptionType;
 
   @Column({ type: 'varchar', length: 255, nullable: true })

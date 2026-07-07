@@ -1,6 +1,11 @@
 import { Entity, Column, Index, OneToMany, Check } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
-import { ProviderStatus, SubscriptionStatus, ProviderCategory, Language } from '../../../common/enums';
+import {
+  ProviderStatus,
+  SubscriptionStatus,
+  ProviderCategory,
+  Language,
+} from '../../../common/enums';
 import { ProviderPhoto } from './provider-photo.entity';
 import { Service } from './service.entity';
 import { WorkingHours } from './working-hours.entity';
@@ -38,10 +43,18 @@ export class Provider extends BaseEntity {
 
   /** Gates public visibility — profile is only served at /public/providers/:username once 'approved'. */
   @Index()
-  @Column({ type: 'enum', enum: ProviderStatus, default: ProviderStatus.PENDING })
+  @Column({
+    type: 'enum',
+    enum: ProviderStatus,
+    default: ProviderStatus.PENDING,
+  })
   status: ProviderStatus;
 
-  @Column({ type: 'enum', enum: SubscriptionStatus, default: SubscriptionStatus.TRIALING })
+  @Column({
+    type: 'enum',
+    enum: SubscriptionStatus,
+    default: SubscriptionStatus.TRIALING,
+  })
   subscriptionStatus: SubscriptionStatus;
 
   /**

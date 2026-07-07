@@ -14,6 +14,8 @@ import configuration from './config/configuration';
 import { configValidationSchema } from './config/validation.schema';
 import { dataSourceOptions } from './database/data-source';
 import { HealthController } from './health.controller';
+import { CommonAuthModule } from './common/common-auth.module';
+import { StorageModule } from './common/storage/storage.module';
 import { ClientsModule } from './modules/clients/clients.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -70,6 +72,11 @@ import { PayoutsModule } from './modules/payouts/payouts.module';
         },
       }),
     }),
+    // Phase 4: cross-cutting infrastructure. CommonAuthModule registers the
+    // passport-jwt strategy the JwtAuthGuard needs; StorageModule binds the
+    // photo StoragePort (local disk in v1, S3-swappable later).
+    CommonAuthModule,
+    StorageModule,
     // Phase 2: repository-only feature modules — no controllers/services
     // exist in these yet (those land in their own later phases).
     ClientsModule,
