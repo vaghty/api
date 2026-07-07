@@ -35,4 +35,18 @@ export const configValidationSchema = Joi.object({
   PAYOUT_CRON: Joi.string().default('0 3 1,15 * *'),
   THROTTLE_OTP_PER_PHONE_PER_HOUR: Joi.number().default(5),
   THROTTLE_OTP_PER_IP_PER_HOUR: Joi.number().default(20),
+  DEFAULT_LANG: Joi.string().valid('en', 'fa').default('fa'),
+  OTP_PEPPER: Joi.string().min(16).required(),
+  UPLOAD_DIR: Joi.string().default('./uploads'),
+  UPLOAD_MAX_PHOTOS: Joi.number().default(12),
+  PUBLIC_BASE_URL: Joi.string().uri().default('http://localhost:3000'),
+  ADMIN_SEED_PHONE: Joi.string().default('+989000000000'),
+  ADMIN_SEED_NAME: Joi.string().default('Uranium Admin'),
+  FRONTEND_PAYMENT_SUCCESS_URL: Joi.string()
+    .uri()
+    .default('http://localhost:5173/payment/success'),
+  FRONTEND_PAYMENT_FAILURE_URL: Joi.string()
+    .uri()
+    .default('http://localhost:5173/payment/failure'),
+  CORS_ORIGIN: Joi.string().optional().allow(''),
 });

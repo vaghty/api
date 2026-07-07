@@ -21,6 +21,7 @@ export interface Config {
     ttlSeconds: number;
     length: number;
     maxAttempts: number;
+    pepper: string;
   };
   sms: {
     provider: 'kavenegar' | 'mock';
@@ -57,6 +58,22 @@ export interface Config {
     otpPerPhonePerHour: number;
     otpPerIpPerHour: number;
   };
+  i18n: {
+    defaultLang: 'en' | 'fa';
+  };
+  uploads: {
+    dir: string;
+    maxPhotos: number;
+    publicBaseUrl: string;
+  };
+  frontend: {
+    paymentSuccessUrl: string;
+    paymentFailureUrl: string;
+  };
+  adminSeed: {
+    phone: string;
+    name: string;
+  };
 }
 
 export default (): Config => ({
@@ -82,6 +99,7 @@ export default (): Config => ({
     ttlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '120', 10),
     length: parseInt(process.env.OTP_LENGTH || '5', 10),
     maxAttempts: parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10),
+    pepper: process.env.OTP_PEPPER || '',
   },
   sms: {
     provider: (process.env.SMS_PROVIDER || 'mock') as 'kavenegar' | 'mock',
@@ -129,5 +147,25 @@ export default (): Config => ({
       process.env.THROTTLE_OTP_PER_IP_PER_HOUR || '20',
       10,
     ),
+  },
+  i18n: {
+    defaultLang: (process.env.DEFAULT_LANG || 'fa') as 'en' | 'fa',
+  },
+  uploads: {
+    dir: process.env.UPLOAD_DIR || './uploads',
+    maxPhotos: parseInt(process.env.UPLOAD_MAX_PHOTOS || '12', 10),
+    publicBaseUrl: process.env.PUBLIC_BASE_URL || 'http://localhost:3000',
+  },
+  frontend: {
+    paymentSuccessUrl:
+      process.env.FRONTEND_PAYMENT_SUCCESS_URL ||
+      'http://localhost:5173/payment/success',
+    paymentFailureUrl:
+      process.env.FRONTEND_PAYMENT_FAILURE_URL ||
+      'http://localhost:5173/payment/failure',
+  },
+  adminSeed: {
+    phone: process.env.ADMIN_SEED_PHONE || '+989000000000',
+    name: process.env.ADMIN_SEED_NAME || 'Uranium Admin',
   },
 });

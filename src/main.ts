@@ -9,6 +9,9 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from '@fastify/helmet';
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { mkdirSync } from 'node:fs';
+import { join, isAbsolute } from 'node:path';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -48,6 +51,23 @@ async function bootstrap() {
     limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   });
 
+  // Portfolio photos are stored on local disk (StoragePort's v1 adapter) and
+  // served as immutable static files. Filenames are UUIDs, so aggressive
+  // caching is safe — a "changed" photo is always a new file, never an
+  // overwrite of an existing URL.
+  const uploadDir = process.env.UPLOAD_DIR ?? './uploads';
+  const uploadRoot = isAbsolute(uploadDir)
+    ? uploadDir
+    : join(process.cwd(), uploadDir);
+  mkdirSync(uploadRoot, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: uploadRoot,
+    prefix: '/uploads/',
+    decorateReply: false,
+    immutable: true,
+    maxAge: '30d',
+  });
+
   // Global pipes
   app.useGlobalPipes(
     new ValidationPipe({
@@ -85,7 +105,12 @@ async function bootstrap() {
 
   await app.listen(port, '0.0.0.0');
   Logger.log(
-    `Application is running on: http://localhost:${port}`,
+    `Application is running on: http://localhost:${port}/api/v1/health`,
+    'Bootstrap',
+  );
+
+  Logger.log(
+    `Application is running on: http://localhost:${port}/api/docs`,
     'Bootstrap',
   );
 }
