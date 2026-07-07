@@ -1,0 +1,11 @@
+{
+  "otp_code": "کد تأیید اورانیوم: {code}",
+  "reservation_confirmed": "رزرو شما برای {providerName} در {time} تأیید شد. تلفن: {counterpartPhone}",
+  "reservation_cancelled": "رزرو {time} لغو شد. {detail}",
+  "reminder_24h": "یادآوری: فردا ساعت {time} نوبت دارید ({providerName}).",
+  "reminder_2h": "یادآوری: امروز ساعت {time} نوبت دارید ({providerName}).",
+  "payout_sent": "تسویه دوره {periodStart} تا {periodEnd} به مبلغ {amount} ریال انجام شد.",
+  "provider_approved": "پروفایل شما تأیید شد! صفحه شما فعال است: {profileUrl}",
+  "no_show_recorded": "برای رزرو {time} عدم حضور ثبت شد. در صورت اعتراض از داشبورد اقدام کنید.",
+  "payment_issue_apology": "پرداخت شما دریافت شد اما رزرو به مشکل خورد. تیم پشتیبانی به‌زودی با شما تماس می‌گیرد."
+}

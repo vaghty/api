@@ -4,7 +4,8 @@ import {
   FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import { ValidationPipe, VersioningType, Logger } from '@nestjs/common';
+import { VersioningType, Logger } from '@nestjs/common';
+import { I18nValidationPipe } from 'nestjs-i18n';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from '@fastify/helmet';
 import cors from '@fastify/cors';
@@ -68,9 +69,12 @@ async function bootstrap() {
     maxAge: '30d',
   });
 
-  // Global pipes
+  // Global pipes — I18nValidationPipe throws I18nValidationException instead
+  // of BadRequestException; AllExceptionsFilter below owns turning that into
+  // the { error: { code, message, details } } envelope. Do NOT also register
+  // I18nValidationExceptionFilter — that would double-handle it.
   app.useGlobalPipes(
-    new ValidationPipe({
+    new I18nValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,

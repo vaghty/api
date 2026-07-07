@@ -1,0 +1,11 @@
+{
+  "required": "{property} is required.",
+  "string": "{property} must be a string.",
+  "phone": "{property} must be a valid Iranian phone number.",
+  "minLength": "{property} must be at least {constraints.0} characters.",
+  "maxLength": "{property} must be at most {constraints.0} characters.",
+  "positiveInt": "{property} must be a positive integer.",
+  "isoDate": "{property} must be a valid ISO 8601 date.",
+  "futureDate": "{property} must be a date in the future.",
+  "enum": "{property} has an invalid value."
+}

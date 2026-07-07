@@ -3,6 +3,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import {
+  AcceptLanguageResolver,
+  HeaderResolver,
+  I18nModule,
+  QueryResolver,
+} from 'nestjs-i18n';
+import { join } from 'node:path';
 import configuration from './config/configuration';
 import { configValidationSchema } from './config/validation.schema';
 import { dataSourceOptions } from './database/data-source';
@@ -22,6 +29,28 @@ import { PayoutsModule } from './modules/payouts/payouts.module';
       isGlobal: true,
       load: [configuration],
       validationSchema: configValidationSchema,
+    }),
+    // Phase 3: installs I18nMiddleware globally (I18nModule is itself
+    // @Global()), which populates I18nContext for the rest of a request's
+    // lifetime — guards/pipes/AllExceptionsFilter read the resolved
+    // language via I18nContext.current() with no DI wiring of their own.
+    I18nModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        fallbackLanguage: config.get('i18n.defaultLang', 'fa'),
+        loaderOptions: {
+          // __dirname is dist/ at runtime — nest-cli.json's asset rule
+          // copies src/i18n/**/*.json to the same relative dist/ path.
+          path: join(__dirname, 'i18n'),
+          watch: config.get('app.isDev'),
+        },
+      }),
+      resolvers: [
+        // Priority order — first resolver to return a supported lang wins:
+        new QueryResolver(['lang']), // ?lang=en — explicit, easiest to test/curl
+        new HeaderResolver(['x-lang']), // our own frontend's header
+        AcceptLanguageResolver, // browser Accept-Language fallback
+      ],
     }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],

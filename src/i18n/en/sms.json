@@ -1,0 +1,11 @@
+{
+  "otp_code": "Your Uranium verification code: {code}",
+  "reservation_confirmed": "Your booking with {providerName} at {time} is confirmed. Phone: {counterpartPhone}",
+  "reservation_cancelled": "Your {time} booking was cancelled. {detail}",
+  "reminder_24h": "Reminder: you have an appointment tomorrow at {time} ({providerName}).",
+  "reminder_2h": "Reminder: you have an appointment today at {time} ({providerName}).",
+  "payout_sent": "Your payout for {periodStart} to {periodEnd} of {amount} Rial has been sent.",
+  "provider_approved": "Your profile has been approved! Your page is live: {profileUrl}",
+  "no_show_recorded": "A no-show was recorded for your {time} booking. Contact support from your dashboard if you'd like to dispute it.",
+  "payment_issue_apology": "Your payment was received but the booking ran into a problem. Our support team will contact you shortly."
+}
