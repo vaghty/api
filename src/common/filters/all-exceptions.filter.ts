@@ -13,6 +13,7 @@ import { I18nContext, I18nValidationException } from 'nestjs-i18n';
 import { ErrorResponse } from '../interfaces/error-response.interface';
 import { DomainException } from '../exceptions/domain.exception';
 import { ErrorCode, ErrorCodes } from '../exceptions/error-codes';
+import { isPostgresErrorCode } from '../utils/postgres-error.util';
 
 interface Rendered {
   status: number;
@@ -46,11 +47,7 @@ function isPostgresError(
   exception: unknown,
   sqlstate: string,
 ): exception is PostgresError {
-  return (
-    typeof exception === 'object' &&
-    exception !== null &&
-    (exception as { code?: unknown }).code === sqlstate
-  );
+  return isPostgresErrorCode(exception, sqlstate);
 }
 
 /**

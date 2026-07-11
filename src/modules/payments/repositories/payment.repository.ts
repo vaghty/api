@@ -39,6 +39,14 @@ export class PaymentRepository {
     return this.repo.findOne({ where: { reservationId } });
   }
 
+  /** Loads the reservation relation too — the GET /payments/:id lookup's ownership check compares clientId/providerId off the reservation, since Payment itself carries neither column directly. */
+  findByIdWithReservation(id: string): Promise<Payment | null> {
+    return this.repo.findOne({
+      where: { id },
+      relations: { reservation: true },
+    });
+  }
+
   /** The callback/webhook's idempotency lookup — gatewayReference (the pre-payment Authority) is unique. */
   findByGatewayReference(authority: string): Promise<Payment | null> {
     return this.repo.findOne({ where: { gatewayReference: authority } });

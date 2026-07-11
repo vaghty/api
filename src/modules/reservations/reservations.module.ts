@@ -36,11 +36,18 @@ import { NotificationsModule } from '../notifications/notifications.module';
  * (AvailabilityService.validateSlot, ProviderRepository/ServiceRepository,
  * and the queue producers). Resolved with NestJS's sanctioned forwardRef()
  * on both sides of each edge — see those three modules' own imports.
- * PaymentsModule/NotificationsModule need no forwardRef: neither imports
- * ReservationsModule, so this stays a one-directional edge for both (client
- * data needed for notifications is read off Reservation.client, an
- * already-loaded relation, never a separate ClientRepository call — see
- * ClientsModule's own header comment on why that matters).
+ * NotificationsModule needs no forwardRef: it never imports
+ * ReservationsModule, so this stays a one-directional edge (client data
+ * needed for notifications is read off Reservation.client, an already-loaded
+ * relation, never a separate ClientRepository call — see ClientsModule's own
+ * header comment on why that matters).
+ *
+ * Phase 12 turns PaymentsModule into a fourth two-way edge: this module
+ * already called PaymentsService.createSession (Phase 11); now
+ * PaymentsService also calls back into ReservationsService.confirmPayment
+ * (the shared "confirm routine", docs/roadmap.md §12.5) once a gateway
+ * payment verifies, so ReservationsService is exported here and both sides
+ * of the edge use forwardRef().
  */
 @Module({
   imports: [
@@ -48,7 +55,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     forwardRef(() => ProvidersModule),
     forwardRef(() => AvailabilityModule),
     forwardRef(() => QueueModule),
-    PaymentsModule,
+    forwardRef(() => PaymentsModule),
     NotificationsModule,
   ],
   controllers: [ReservationsController],
@@ -67,6 +74,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     DisputeRepository,
     ReservationStateMachine,
     SlotLockService,
+    ReservationsService,
   ],
 })
 export class ReservationsModule {}

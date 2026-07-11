@@ -13,7 +13,11 @@ import {
   SMS_PROVIDER,
   SmsProvider,
 } from '../../../common/interfaces/sms-provider.interface';
-import { AuthSubjectType, Language, NotificationStatus } from '../../../common/enums';
+import {
+  AuthSubjectType,
+  Language,
+  NotificationStatus,
+} from '../../../common/enums';
 
 interface SmsJobData {
   notificationId: string;
@@ -148,7 +152,9 @@ export class SmsProcessor extends WorkerHost {
         // Exhaustiveness guard: a new AuthSubjectType member must update this
         // switch, not silently fall through to an unresolved recipient.
         const exhaustiveCheck: never = notification.recipientType;
-        throw new Error(`Unsupported recipientType: ${String(exhaustiveCheck)}`);
+        throw new Error(
+          `Unsupported recipientType: ${String(exhaustiveCheck)}`,
+        );
       }
     }
   }

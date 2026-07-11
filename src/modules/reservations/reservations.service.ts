@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { ReservationRepository } from './repositories/reservation.repository';
@@ -25,6 +25,7 @@ import { ReservationOutcome } from './dto/record-outcome.dto';
 import { DisputeResponse } from './dto/dispute.response';
 import { ReservationDetailResponse } from './dto/reservation-detail.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
+import { isPostgresErrorCode } from '../../common/utils/postgres-error.util';
 import {
   AuthSubjectType,
   CancelledBy,
@@ -56,6 +57,7 @@ export class ReservationsService {
     private readonly providerRepository: ProviderRepository,
     private readonly serviceRepository: ServiceRepository,
     private readonly availabilityService: AvailabilityService,
+    @Inject(forwardRef(() => PaymentsService))
     private readonly paymentsService: PaymentsService,
     private readonly notifier: ReservationNotifier,
     private readonly holdExpiryProducer: HoldExpiryProducer,
@@ -196,6 +198,147 @@ export class ReservationsService {
     }
     const session = await this.paymentsService.createSession(reservation);
     return { redirectUrl: session.redirectUrl };
+  }
+
+  /**
+   * Phase 12.5's "confirm routine" (docs/roadmap.md §12.5) — the ONE place a
+   * server-to-server verified payment turns into a confirmed reservation.
+   * Called identically from PaymentsService.handleCallback (the gateway
+   * redirect) and PaymentVerificationProcessor (the retry queue), so the two
+   * paths can never drift out of sync. Idempotent: locking the row first and
+   * returning immediately for an already-CONFIRMED reservation is what stops
+   * a callback racing a retry job (or a duplicate callback) from sending a
+   * second confirmation SMS or double-scheduling reminders — Notification
+   * rows are NOT deduped the way queue jobIds are, so re-entering the
+   * post-commit side effects below would double-message a real person.
+   *
+   * markSucceeded + the held/cancelled_client -> confirmed transition run in
+   * ONE transaction (true atomicity: either both happen or neither does,
+   * which is what keeps the retry queue's own "still PENDING?" idempotency
+   * check correct). The only way this can fail is the one documented edge
+   * case: a hold expired (cancelled_client) before the gateway's verify
+   * call came back, and another booking took the slot in the meantime — the
+   * exclusion constraint fires on the status-flip UPDATE. A `held` row can
+   * never hit this: it already occupies the constraint's active set
+   * continuously from creation, so held -> confirmed cannot newly collide.
+   */
+  async confirmPayment(input: {
+    reservationId: string;
+    paymentId: string;
+    refId: string;
+  }): Promise<Reservation> {
+    let outcome: 'already_resolved' | 'confirmed' | 'slot_lost';
+    let reservation: Reservation;
+
+    try {
+      reservation = await this.dataSource.transaction(async (em) => {
+        const r = await this.reservationRepository.lockById(
+          input.reservationId,
+          em,
+        );
+        if (!r) {
+          throw new DomainException('NOT_FOUND');
+        }
+        // Any status other than the two transitionable ones is either
+        // already-confirmed (the common idempotent re-entry case) or a rare
+        // terminal state a very-late retry landed on after the reservation
+        // was independently resolved elsewhere — both are a safe no-op here,
+        // never a reason to fail a payment that has, in fact, verified.
+        if (
+          r.status !== ReservationStatus.HELD &&
+          r.status !== ReservationStatus.CANCELLED_CLIENT
+        ) {
+          outcome = 'already_resolved';
+          return r;
+        }
+
+        await this.paymentRepository.markSucceeded(
+          input.paymentId,
+          input.refId,
+          em,
+        );
+        this.stateMachine.transition(r, ReservationStatus.CONFIRMED);
+        const saved = await this.reservationRepository.save(r, em);
+        outcome = 'confirmed';
+        return saved;
+      });
+    } catch (error) {
+      if (!isPostgresErrorCode(error, '23P01')) {
+        throw error;
+      }
+      // The whole transaction above rolled back, INCLUDING markSucceeded —
+      // re-apply the payment write on its own (durable regardless of the
+      // reservation's fate) and leave the reservation cancelled_client with
+      // an open system dispute flagging it for a manual admin refund
+      // (docs/uranium.md §12.5's "paid-but-slot-lost" case).
+      const stale = await this.reservationRepository.findById(
+        input.reservationId,
+      );
+      if (!stale) {
+        throw new DomainException('NOT_FOUND');
+      }
+      reservation = stale;
+      await this.dataSource.transaction(async (em) => {
+        await this.paymentRepository.markSucceeded(
+          input.paymentId,
+          input.refId,
+          em,
+        );
+        const existingDispute = await this.disputeRepository.findByReservationId(
+          reservation.id,
+        );
+        if (!existingDispute) {
+          await this.disputeRepository.insert(
+            {
+              reservationId: reservation.id,
+              raisedByClientId: reservation.clientId,
+              reason:
+                'system: payment verified after the hold had already expired, and the slot was taken by another booking before re-confirmation could complete. Needs manual refund review.',
+            },
+            em,
+          );
+        }
+      });
+      outcome = 'slot_lost';
+    }
+
+    if (outcome === 'already_resolved') {
+      return reservation;
+    }
+
+    if (outcome === 'slot_lost') {
+      await this.notifier.notifyPaymentIssue(reservation.clientId);
+      return reservation;
+    }
+
+    // outcome === 'confirmed': post-commit side effects. Never inside the DB
+    // transaction above — queue/Redis calls must not participate in a
+    // rollback, and a job scheduled just before a rollback would fire for a
+    // reservation the DB never actually confirmed.
+    await this.holdExpiryProducer.cancel(reservation.id);
+    await this.slotLock.release(
+      reservation.providerId,
+      reservation.startTime,
+      reservation.id,
+    );
+
+    const withDetails = await this.reservationRepository.findByIdWithDetails(
+      reservation.id,
+    );
+    if (!withDetails) {
+      throw new DomainException('NOT_FOUND');
+    }
+    await this.notifier.notifyConfirmed(withDetails);
+    await this.remindersProducer.scheduleBoth(
+      withDetails.id,
+      withDetails.startTime,
+    );
+    await this.outcomeDefaultProducer.schedule(
+      withDetails.id,
+      withDetails.endTime,
+    );
+
+    return withDetails;
   }
 
   /** DELETE /reservations/:id — early release of a still-held (unpaid) reservation. */
