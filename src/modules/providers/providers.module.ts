@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Provider } from './entities/provider.entity';
 import { ProviderPhoto } from './entities/provider-photo.entity';
@@ -32,6 +32,9 @@ import { ReservationsModule } from '../reservations/reservations.module';
  * Imports StorageModule (photos.service needs STORAGE_PORT) and
  * ReservationsModule (the reservation-calendar endpoint and the
  * working-hours/exception "warnings" checks read ReservationRepository).
+ * Wrapped in forwardRef() because Phase 11 made this a genuine two-way
+ * dependency: ReservationsService needs ProviderRepository/ServiceRepository
+ * at hold-creation time, so ReservationsModule now imports this module back.
  */
 @Module({
   imports: [
@@ -43,7 +46,7 @@ import { ReservationsModule } from '../reservations/reservations.module';
       Exception,
     ]),
     StorageModule,
-    ReservationsModule,
+    forwardRef(() => ReservationsModule),
   ],
   controllers: [ProvidersController],
   providers: [

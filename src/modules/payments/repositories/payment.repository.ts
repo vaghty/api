@@ -101,6 +101,24 @@ export class PaymentRepository {
     return repo.findOneOrFail({ where: { id } });
   }
 
+  /**
+   * Re-points an existing payment at a new reservation row. Used only by
+   * reschedule: the old reservation is being replaced by a new one at a
+   * different time, and the payment (already succeeded) must follow it
+   * rather than requiring a second checkout. `em` REQUIRED — always part of
+   * the same transaction that cancels the old reservation and confirms the
+   * new one.
+   */
+  async relinkToReservation(
+    paymentId: string,
+    newReservationId: string,
+    em: EntityManager,
+  ): Promise<Payment> {
+    const repo = this.scoped(em);
+    await repo.update({ id: paymentId }, { reservationId: newReservationId });
+    return repo.findOneOrFail({ where: { id: paymentId } });
+  }
+
   async getSuccessRate(range: {
     from: Date;
     to: Date;

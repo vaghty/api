@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Reservation } from './entities/reservation.entity';
 import { ReservationLineItem } from './entities/reservation-line-item.entity';
@@ -8,6 +8,14 @@ import { ReservationLineItemRepository } from './repositories/reservation-line-i
 import { DisputeRepository } from './repositories/dispute.repository';
 import { ReservationStateMachine } from './reservation-state.machine';
 import { SlotLockService } from './slot-lock.service';
+import { ReservationNotifier } from './reservation-notifier.service';
+import { ReservationsService } from './reservations.service';
+import { ReservationsController } from './reservations.controller';
+import { ProvidersModule } from '../providers/providers.module';
+import { AvailabilityModule } from '../availability/availability.module';
+import { QueueModule } from '../queue/queue.module';
+import { PaymentsModule } from '../payments/payments.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
  * Owns the reservation lifecycle's tables: the reservation itself, its
@@ -18,20 +26,40 @@ import { SlotLockService } from './slot-lock.service';
  * Also owns the two pieces of reservation-lifecycle machinery that don't
  * belong to any single table: `ReservationStateMachine` (the only place
  * `status` ever changes) and `SlotLockService` (the ephemeral Redis half of
- * the no-double-booking defense). Both are exported now because the Phase 10
- * queue processors (hold-expiry, outcome-default) already depend on them;
- * Phase 11's reservation endpoints will be the other consumer.
+ * the no-double-booking defense). Both are exported because the Phase 10
+ * queue processors (hold-expiry, outcome-default) depend on them, alongside
+ * Phase 11's own reservation endpoints (this module's ReservationsService).
+ *
+ * Phase 11 turns three previously one-directional edges
+ * (Availability/Providers/Queue -> Reservations) into genuine two-way module
+ * dependencies, since ReservationsService now calls back into all three
+ * (AvailabilityService.validateSlot, ProviderRepository/ServiceRepository,
+ * and the queue producers). Resolved with NestJS's sanctioned forwardRef()
+ * on both sides of each edge — see those three modules' own imports.
+ * PaymentsModule/NotificationsModule need no forwardRef: neither imports
+ * ReservationsModule, so this stays a one-directional edge for both (client
+ * data needed for notifications is read off Reservation.client, an
+ * already-loaded relation, never a separate ClientRepository call — see
+ * ClientsModule's own header comment on why that matters).
  */
 @Module({
   imports: [
     TypeOrmModule.forFeature([Reservation, ReservationLineItem, Dispute]),
+    forwardRef(() => ProvidersModule),
+    forwardRef(() => AvailabilityModule),
+    forwardRef(() => QueueModule),
+    PaymentsModule,
+    NotificationsModule,
   ],
+  controllers: [ReservationsController],
   providers: [
     ReservationRepository,
     ReservationLineItemRepository,
     DisputeRepository,
     ReservationStateMachine,
     SlotLockService,
+    ReservationsService,
+    ReservationNotifier,
   ],
   exports: [
     ReservationRepository,

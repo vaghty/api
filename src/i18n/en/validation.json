@@ -10,5 +10,6 @@
   "isoDate": "{property} must be a valid ISO 8601 date.",
   "futureDate": "{property} must be a date in the future.",
   "enum": "{property} has an invalid value.",
-  "pattern": "{property} has an invalid format."
+  "pattern": "{property} has an invalid format.",
+  "arrayUnique": "{property} must not contain duplicate values."
 }

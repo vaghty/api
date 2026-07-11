@@ -1,4 +1,4 @@
-import { Module, OnModuleInit } from '@nestjs/common';
+import { Module, OnModuleInit, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { BullModule, InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -32,8 +32,18 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
  * Imports reach across to every module whose repositories the processors
  * need (docs/roadmap.md §C.6: cross-module access only through the owning
  * module's own exports, never by re-registering someone else's entity).
- * None of these imported modules import QueueModule back, so this is a
- * one-directional edge in the module graph, not a cycle.
+ *
+ * Phase 11 made the ReservationsModule edge two-way: ReservationsService
+ * needs the queue producers (hold-expiry/reminders/outcome-default/sms) to
+ * schedule and cancel jobs, so ReservationsModule now imports this module
+ * back. That import is wrapped in forwardRef() (required on both sides of
+ * the cycle) — and because forwardRef() only defers WHEN a reference is
+ * read, not WHEN its file is loaded, any other import here whose own file
+ * transitively imports ReservationsModule now sits on that same cycle and
+ * needs forwardRef() too: ClientsModule and ProvidersModule both do
+ * (Phase 6/7 already depend on ReservationRepository). PaymentsModule,
+ * NotificationsModule, PayoutsModule, and AdminModule are confirmed leaves
+ * with no such import, so they stay plain.
  */
 @Module({
   imports: [
@@ -79,12 +89,12 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
       { name: QUEUES.PAYOUTS },
       { name: QUEUES.OUTCOME_DEFAULT },
     ),
-    ReservationsModule,
+    forwardRef(() => ReservationsModule),
     NotificationsModule,
     PaymentsModule,
     PayoutsModule,
-    ClientsModule,
-    ProvidersModule,
+    forwardRef(() => ClientsModule),
+    forwardRef(() => ProvidersModule),
     AdminModule,
   ],
   providers: [

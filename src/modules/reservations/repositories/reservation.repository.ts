@@ -24,7 +24,17 @@ type HoldInsertData = Pick<
   | 'totalPriceRial'
   | 'totalDurationMin'
   | 'holdExpiresAt'
->;
+> & {
+  /**
+   * Optional pre-generated id. Hold creation (ReservationsService.createHold)
+   * generates this UUID BEFORE the insert so the ephemeral Redis slot lock
+   * and the persisted row agree on "this reservation's id" before either
+   * exists. Reschedule's replacement row omits it and lets Postgres assign
+   * one instead, since that row is created directly as `confirmed` with no
+   * Redis lock involved.
+   */
+  id?: string;
+};
 
 export interface ReservationMetrics {
   byStatus: Partial<Record<ReservationStatus, number>>;

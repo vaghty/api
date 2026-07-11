@@ -10,5 +10,6 @@
   "isoDate": "{property} باید تاریخی معتبر با قالب ISO 8601 باشد.",
   "futureDate": "{property} باید تاریخی در آینده باشد.",
   "enum": "مقدار {property} نامعتبر است.",
-  "pattern": "قالب {property} نامعتبر است."
+  "pattern": "قالب {property} نامعتبر است.",
+  "arrayUnique": "{property} نباید شامل مقادیر تکراری باشد."
 }

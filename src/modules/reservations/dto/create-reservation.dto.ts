@@ -1,0 +1,42 @@
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsISO8601,
+  IsNotEmpty,
+  IsString,
+  IsUUID,
+} from 'class-validator';
+import { i18nValidationMessage } from 'nestjs-i18n';
+
+/**
+ * Body for POST /reservations — the hold-creation request (docs/roadmap.md
+ * §11.3). Only format/shape is validated here; business rules (provider
+ * exists and is approved, services are active and owned by that provider,
+ * the slot is actually free) live in ReservationsService, not this DTO.
+ */
+export class CreateReservationDto {
+  @ApiProperty({ example: 'jane-barber' })
+  @IsString({ message: i18nValidationMessage('validation.string') })
+  @IsNotEmpty({ message: i18nValidationMessage('validation.required') })
+  providerUsername: string;
+
+  @ApiProperty({
+    type: [String],
+    minItems: 1,
+    maxItems: 10,
+    description: 'One or more service ids to book together; durations/prices are summed.',
+  })
+  @IsArray({ message: i18nValidationMessage('validation.pattern') })
+  @ArrayMinSize(1, { message: i18nValidationMessage('validation.min') })
+  @ArrayMaxSize(10, { message: i18nValidationMessage('validation.max') })
+  @ArrayUnique({ message: i18nValidationMessage('validation.arrayUnique') })
+  @IsUUID('4', { each: true, message: i18nValidationMessage('validation.pattern') })
+  serviceIds: string[];
+
+  @ApiProperty({ example: '2026-07-15T09:30:00.000Z' })
+  @IsISO8601({}, { message: i18nValidationMessage('validation.isoDate') })
+  startTime: string;
+}

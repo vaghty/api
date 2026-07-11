@@ -1,0 +1,538 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
+import { ReservationRepository } from './repositories/reservation.repository';
+import { ReservationLineItemRepository } from './repositories/reservation-line-item.repository';
+import { DisputeRepository } from './repositories/dispute.repository';
+import { ReservationStateMachine } from './reservation-state.machine';
+import { SlotLockService } from './slot-lock.service';
+import { ReservationNotifier } from './reservation-notifier.service';
+import { Reservation } from './entities/reservation.entity';
+import { ProviderRepository } from '../providers/repositories/provider.repository';
+import { ServiceRepository } from '../providers/repositories/service.repository';
+import { AvailabilityService } from '../availability/availability.service';
+import { PaymentsService } from '../payments/payments.service';
+import { PaymentRepository } from '../payments/repositories/payment.repository';
+import { HoldExpiryProducer } from '../queue/producers/hold-expiry.producer';
+import { RemindersProducer } from '../queue/producers/reminders.producer';
+import { OutcomeDefaultProducer } from '../queue/producers/outcome-default.producer';
+import { CreateReservationDto } from './dto/create-reservation.dto';
+import { CreateReservationResponse } from './dto/create-reservation.response';
+import { ConfirmReservationResponse } from './dto/confirm-reservation.response';
+import { RescheduleReservationDto } from './dto/reschedule-reservation.dto';
+import { ReservationOutcome } from './dto/record-outcome.dto';
+import { DisputeResponse } from './dto/dispute.response';
+import { ReservationDetailResponse } from './dto/reservation-detail.response';
+import { DomainException } from '../../common/exceptions/domain.exception';
+import {
+  AuthSubjectType,
+  CancelledBy,
+  Language,
+  ReservationStatus,
+} from '../../common/enums';
+
+/**
+ * The reservation lifecycle's orchestrator: hold -> confirm -> cancel /
+ * reschedule -> outcome -> dispute (docs/roadmap.md §11). This is
+ * deliberately the one place that coordinates Availability, Payments,
+ * Providers, Notifications, and the Queue for a reservation — the
+ * Application Service for this bounded context, not a SOLID violation:
+ * its one reason to change is "a reservation lifecycle rule changed."
+ * Every status mutation goes through ReservationStateMachine.transition();
+ * an ad-hoc `reservation.status = X` assignment anywhere in this file would
+ * be a bug by definition.
+ */
+@Injectable()
+export class ReservationsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly reservationRepository: ReservationRepository,
+    private readonly lineItemRepository: ReservationLineItemRepository,
+    private readonly disputeRepository: DisputeRepository,
+    private readonly paymentRepository: PaymentRepository,
+    private readonly stateMachine: ReservationStateMachine,
+    private readonly slotLock: SlotLockService,
+    private readonly providerRepository: ProviderRepository,
+    private readonly serviceRepository: ServiceRepository,
+    private readonly availabilityService: AvailabilityService,
+    private readonly paymentsService: PaymentsService,
+    private readonly notifier: ReservationNotifier,
+    private readonly holdExpiryProducer: HoldExpiryProducer,
+    private readonly remindersProducer: RemindersProducer,
+    private readonly outcomeDefaultProducer: OutcomeDefaultProducer,
+    private readonly config: ConfigService,
+  ) {}
+
+  /**
+   * POST /reservations — the 8-step hold-creation sequence (docs/roadmap.md
+   * §11.3). Three-layer double-booking defense in action here: the
+   * application-level availability check (step 3), the ephemeral Redis lock
+   * (step 4), and the Postgres exclusion constraint backstopping the insert
+   * itself (step 5) for the race window the first two can't fully close.
+   */
+  async createHold(
+    clientId: string,
+    dto: CreateReservationDto,
+  ): Promise<CreateReservationResponse> {
+    const provider = await this.providerRepository.findApprovedByUsername(
+      dto.providerUsername,
+    );
+    if (!provider) {
+      throw new DomainException('PROVIDER_NOT_FOUND');
+    }
+
+    const services = await this.serviceRepository.findActiveOwnedByIds(
+      dto.serviceIds,
+      provider.id,
+    );
+    if (services.length !== dto.serviceIds.length) {
+      throw new DomainException('SERVICE_NOT_AVAILABLE');
+    }
+
+    const totalDurationMin = services.reduce(
+      (sum, s) => sum + s.durationMin,
+      0,
+    );
+    const totalPriceRial = services.reduce((sum, s) => sum + s.priceRial, 0);
+    const startUtc = new Date(dto.startTime);
+    const endUtc = new Date(startUtc.getTime() + totalDurationMin * 60_000);
+
+    await this.availabilityService.validateSlot(
+      provider.id,
+      startUtc,
+      totalDurationMin,
+    );
+
+    // Pre-generated so the ephemeral Redis lock and the persisted row always
+    // agree on "this reservation's id" before either exists.
+    const reservationId = randomUUID();
+    const acquired = await this.slotLock.acquire(
+      provider.id,
+      startUtc,
+      reservationId,
+    );
+    if (!acquired) {
+      throw new DomainException('SLOT_UNAVAILABLE');
+    }
+
+    const holdTtlSeconds = this.config.getOrThrow<number>('hold.ttlSeconds');
+    const holdExpiresAt = new Date(Date.now() + holdTtlSeconds * 1000);
+
+    let reservation: Reservation;
+    try {
+      reservation = await this.dataSource.transaction(async (em) => {
+        const created = await this.reservationRepository.insertHold(
+          {
+            id: reservationId,
+            providerId: provider.id,
+            clientId,
+            startTime: startUtc,
+            endTime: endUtc,
+            totalPriceRial,
+            totalDurationMin,
+            holdExpiresAt,
+          },
+          em,
+        );
+        await this.lineItemRepository.insertMany(
+          services.map((service) => ({
+            reservationId: created.id,
+            serviceId: service.id,
+            serviceNameSnapshot: service.name,
+            durationMinSnapshot: service.durationMin,
+            priceRialSnapshot: service.priceRial,
+          })),
+          em,
+        );
+        return created;
+      });
+    } catch (error) {
+      // A raw, uncaught Postgres 23P01 here is the exclusion-constraint
+      // backstop catching the race validateSlot's pre-check couldn't fully
+      // close — release the lock we hold and let the ORIGINAL error
+      // propagate unchanged; the global filter (Phase 3) maps 23P01 to
+      // SLOT_UNAVAILABLE by constraint name.
+      await this.slotLock.release(provider.id, startUtc, reservationId);
+      throw error;
+    }
+
+    await this.holdExpiryProducer.schedule(
+      reservation.id,
+      holdTtlSeconds * 1000,
+    );
+
+    return CreateReservationResponse.fromEntity(reservation);
+  }
+
+  /** GET /reservations/:id. Ownership already enforced by the controller's guard. */
+  async getById(id: string): Promise<ReservationDetailResponse> {
+    const reservation =
+      await this.reservationRepository.findByIdWithDetails(id);
+    if (!reservation) {
+      throw new DomainException('NOT_FOUND');
+    }
+    return ReservationDetailResponse.fromEntity(reservation);
+  }
+
+  /**
+   * POST /reservations/:id/confirm — starts (or refreshes) a payment
+   * session for a still-live hold. The reservation only becomes `confirmed`
+   * once Phase 12's server-to-server verify succeeds; this method never
+   * mutates reservation status itself.
+   */
+  async confirm(id: string): Promise<ConfirmReservationResponse> {
+    const reservation = await this.reservationRepository.findById(id);
+    if (!reservation) {
+      throw new DomainException('NOT_FOUND');
+    }
+    const now = Date.now();
+    if (
+      reservation.status !== ReservationStatus.HELD ||
+      !reservation.holdExpiresAt ||
+      reservation.holdExpiresAt.getTime() <= now
+    ) {
+      throw new DomainException('HOLD_EXPIRED');
+    }
+    const session = await this.paymentsService.createSession(reservation);
+    return { redirectUrl: session.redirectUrl };
+  }
+
+  /** DELETE /reservations/:id — early release of a still-held (unpaid) reservation. */
+  async releaseHold(id: string): Promise<void> {
+    const released = await this.dataSource.transaction(async (em) => {
+      const reservation = await this.reservationRepository.lockById(id, em);
+      if (!reservation) {
+        throw new DomainException('NOT_FOUND');
+      }
+      if (reservation.status !== ReservationStatus.HELD) {
+        throw new DomainException('INVALID_STATE_TRANSITION');
+      }
+      this.stateMachine.transition(
+        reservation,
+        ReservationStatus.CANCELLED_CLIENT,
+        {
+          cancelledBy: CancelledBy.CLIENT,
+        },
+      );
+      return this.reservationRepository.save(reservation, em);
+    });
+
+    await this.holdExpiryProducer.cancel(released.id);
+    await this.slotLock.release(
+      released.providerId,
+      released.startTime,
+      released.id,
+    );
+  }
+
+  /**
+   * POST /reservations/:id/cancel. Client cancellation is window-restricted
+   * (product decision: inside the window the client is simply blocked, no
+   * forfeit — refunds are a manual admin matter in v1); provider cancellation
+   * is allowed anytime.
+   */
+  async cancel(id: string, callerRole: 'client' | 'provider'): Promise<void> {
+    const cancelled = await this.dataSource.transaction(async (em) => {
+      const reservation = await this.reservationRepository.lockById(id, em);
+      if (!reservation) {
+        throw new DomainException('NOT_FOUND');
+      }
+      if (reservation.status !== ReservationStatus.CONFIRMED) {
+        throw new DomainException('INVALID_STATE_TRANSITION');
+      }
+
+      if (callerRole === 'client') {
+        this.assertOutsideCancelWindow(reservation.startTime);
+        this.stateMachine.transition(
+          reservation,
+          ReservationStatus.CANCELLED_CLIENT,
+          {
+            cancelledBy: CancelledBy.CLIENT,
+          },
+        );
+      } else {
+        this.stateMachine.transition(
+          reservation,
+          ReservationStatus.CANCELLED_PROVIDER,
+          {
+            cancelledBy: CancelledBy.PROVIDER,
+          },
+        );
+      }
+
+      return this.reservationRepository.save(reservation, em);
+    });
+
+    await this.remindersProducer.cancelBoth(cancelled.id);
+    await this.outcomeDefaultProducer.cancel(cancelled.id);
+
+    if (callerRole === 'client') {
+      await this.notifier.notifyCancellation({
+        recipientType: AuthSubjectType.PROVIDER,
+        recipientId: cancelled.providerId,
+        startTimeUtc: cancelled.startTime,
+      });
+    } else {
+      const withDetails = await this.reservationRepository.findByIdWithDetails(
+        cancelled.id,
+      );
+      await this.notifier.notifyCancellation({
+        recipientType: AuthSubjectType.CLIENT,
+        recipientId: cancelled.clientId,
+        startTimeUtc: cancelled.startTime,
+        rebookFreeLang: withDetails?.client.preferredLang ?? Language.FA,
+      });
+    }
+  }
+
+  /**
+   * POST /reservations/:id/reschedule — {newStartTime} only (the service
+   * selection is carried over verbatim). Unlocked pre-checks give a clean
+   * error for the common case; the transaction re-checks status under a row
+   * lock and the exclusion constraint is the final backstop against a race
+   * on the new slot — if it fires, the WHOLE transaction rolls back and the
+   * old booking (and its payment link) is left exactly as it was.
+   */
+  async reschedule(
+    id: string,
+    dto: RescheduleReservationDto,
+  ): Promise<ReservationDetailResponse> {
+    const oldReservation = await this.reservationRepository.findById(id);
+    if (!oldReservation) {
+      throw new DomainException('NOT_FOUND');
+    }
+    if (oldReservation.status !== ReservationStatus.CONFIRMED) {
+      throw new DomainException('INVALID_STATE_TRANSITION');
+    }
+    this.assertOutsideCancelWindow(oldReservation.startTime);
+
+    const oldLineItems = await this.lineItemRepository.listByReservation(
+      oldReservation.id,
+    );
+    const serviceIds = oldLineItems.map((item) => item.serviceId);
+    const stillActive = await this.serviceRepository.findActiveOwnedByIds(
+      serviceIds,
+      oldReservation.providerId,
+    );
+    if (stillActive.length !== serviceIds.length) {
+      throw new DomainException('SERVICE_NOT_AVAILABLE');
+    }
+
+    const totalPriceRial = oldLineItems.reduce(
+      (sum, item) => sum + item.priceRialSnapshot,
+      0,
+    );
+    if (totalPriceRial !== oldReservation.totalPriceRial) {
+      throw new DomainException('RESCHEDULE_PRICE_MISMATCH');
+    }
+    const totalDurationMin = oldLineItems.reduce(
+      (sum, item) => sum + item.durationMinSnapshot,
+      0,
+    );
+
+    const newStartUtc = new Date(dto.newStartTime);
+    const newEndUtc = new Date(
+      newStartUtc.getTime() + totalDurationMin * 60_000,
+    );
+    await this.availabilityService.validateSlot(
+      oldReservation.providerId,
+      newStartUtc,
+      totalDurationMin,
+    );
+
+    const payment = await this.paymentRepository.findByReservationId(
+      oldReservation.id,
+    );
+
+    const newReservation = await this.dataSource.transaction(async (em) => {
+      const locked = await this.reservationRepository.lockById(
+        oldReservation.id,
+        em,
+      );
+      if (!locked || locked.status !== ReservationStatus.CONFIRMED) {
+        throw new DomainException('INVALID_STATE_TRANSITION');
+      }
+
+      const created = await this.reservationRepository.insertHold(
+        {
+          providerId: locked.providerId,
+          clientId: locked.clientId,
+          startTime: newStartUtc,
+          endTime: newEndUtc,
+          totalPriceRial,
+          totalDurationMin,
+          holdExpiresAt: null,
+        },
+        em,
+      );
+      this.stateMachine.transition(created, ReservationStatus.CONFIRMED);
+      const savedNew = await this.reservationRepository.save(created, em);
+
+      await this.lineItemRepository.insertMany(
+        oldLineItems.map((item) => ({
+          reservationId: savedNew.id,
+          serviceId: item.serviceId,
+          serviceNameSnapshot: item.serviceNameSnapshot,
+          durationMinSnapshot: item.durationMinSnapshot,
+          priceRialSnapshot: item.priceRialSnapshot,
+        })),
+        em,
+      );
+
+      if (payment) {
+        // Payment.reservationId is unique — re-pointing it to the new row
+        // preserves the one-payment-per-reservation invariant while keeping
+        // the payment history; money already moved, so no second checkout.
+        await this.paymentRepository.relinkToReservation(
+          payment.id,
+          savedNew.id,
+          em,
+        );
+      }
+
+      this.stateMachine.transition(locked, ReservationStatus.CANCELLED_CLIENT, {
+        cancelledBy: CancelledBy.CLIENT,
+      });
+      await this.reservationRepository.save(locked, em);
+
+      return savedNew;
+    });
+
+    await this.remindersProducer.cancelBoth(oldReservation.id);
+    await this.outcomeDefaultProducer.cancel(oldReservation.id);
+    await this.remindersProducer.scheduleBoth(
+      newReservation.id,
+      newReservation.startTime,
+    );
+    await this.outcomeDefaultProducer.schedule(
+      newReservation.id,
+      newReservation.endTime,
+    );
+
+    const withDetails = await this.reservationRepository.findByIdWithDetails(
+      newReservation.id,
+    );
+    if (!withDetails) {
+      throw new DomainException('NOT_FOUND');
+    }
+    return ReservationDetailResponse.fromEntity(withDetails);
+  }
+
+  /**
+   * PATCH /reservations/:id/outcome — the provider's recorded visit result,
+   * only within the response window after the appointment ends
+   * (docs/uranium.md §6: a client no-show still pays the provider in full).
+   */
+  async recordOutcome(
+    id: string,
+    outcome: ReservationOutcome,
+  ): Promise<ReservationDetailResponse> {
+    const targetStatus =
+      outcome === 'completed'
+        ? ReservationStatus.COMPLETED
+        : ReservationStatus.NO_SHOW_CLIENT;
+
+    const updated = await this.dataSource.transaction(async (em) => {
+      const reservation = await this.reservationRepository.lockById(id, em);
+      if (!reservation) {
+        throw new DomainException('NOT_FOUND');
+      }
+      if (reservation.status !== ReservationStatus.CONFIRMED) {
+        throw new DomainException('INVALID_STATE_TRANSITION');
+      }
+      const now = Date.now();
+      if (now <= reservation.endTime.getTime()) {
+        throw new DomainException('OUTCOME_TOO_EARLY');
+      }
+      const windowHours = this.config.getOrThrow<number>('outcome.windowHours');
+      if (now >= reservation.endTime.getTime() + windowHours * 3_600_000) {
+        throw new DomainException('OUTCOME_WINDOW_CLOSED');
+      }
+      this.stateMachine.transition(reservation, targetStatus);
+      return this.reservationRepository.save(reservation, em);
+    });
+
+    await this.outcomeDefaultProducer.cancel(updated.id);
+
+    if (targetStatus === ReservationStatus.NO_SHOW_CLIENT) {
+      await this.notifier.notifyNoShow(updated.clientId, updated.startTime);
+    }
+
+    const withDetails = await this.reservationRepository.findByIdWithDetails(
+      updated.id,
+    );
+    if (!withDetails) {
+      throw new DomainException('NOT_FOUND');
+    }
+    return ReservationDetailResponse.fromEntity(withDetails);
+  }
+
+  /**
+   * POST /reservations/:id/dispute — flags a `no_show_client` mark for
+   * manual admin review (docs/uranium.md §6). No automation; while open, the
+   * payout aggregation query (Phase 2) already excludes this reservation.
+   */
+  async fileDispute(
+    clientId: string,
+    id: string,
+    reason: string,
+  ): Promise<DisputeResponse> {
+    const reservation = await this.reservationRepository.findById(id);
+    if (!reservation) {
+      throw new DomainException('NOT_FOUND');
+    }
+    if (reservation.status !== ReservationStatus.NO_SHOW_CLIENT) {
+      throw new DomainException('DISPUTE_NOT_ALLOWED');
+    }
+    const existing = await this.disputeRepository.findByReservationId(id);
+    if (existing) {
+      throw new DomainException('DISPUTE_ALREADY_EXISTS');
+    }
+    const dispute = await this.disputeRepository.insert({
+      reservationId: id,
+      raisedByClientId: clientId,
+      reason,
+    });
+    return DisputeResponse.fromEntity(dispute);
+  }
+
+  /**
+   * POST /reservations/:id/report-provider-no-show — client self-report.
+   * Lower-risk than the reverse case (spec §6): the client only gains a
+   * free rebooking, never a payout, so no dispute/automation is needed here.
+   */
+  async reportProviderNoShow(id: string): Promise<void> {
+    await this.dataSource.transaction(async (em) => {
+      const reservation = await this.reservationRepository.lockById(id, em);
+      if (!reservation) {
+        throw new DomainException('NOT_FOUND');
+      }
+      if (reservation.status !== ReservationStatus.CONFIRMED) {
+        throw new DomainException('INVALID_STATE_TRANSITION');
+      }
+      if (Date.now() <= reservation.endTime.getTime()) {
+        throw new DomainException('OUTCOME_TOO_EARLY');
+      }
+      this.stateMachine.transition(
+        reservation,
+        ReservationStatus.NO_SHOW_PROVIDER,
+      );
+      return this.reservationRepository.save(reservation, em);
+    });
+
+    await this.outcomeDefaultProducer.cancel(id);
+    await this.remindersProducer.cancelBoth(id);
+  }
+
+  /** Shared by cancel (client branch) and reschedule — both key off the OLD start time. */
+  private assertOutsideCancelWindow(startTime: Date): void {
+    const windowMinutes = this.config.getOrThrow<number>(
+      'cancel.windowMinutes',
+    );
+    const cutoffMs = startTime.getTime() - windowMinutes * 60_000;
+    if (Date.now() >= cutoffMs) {
+      throw new DomainException('CANCEL_WINDOW_CLOSED');
+    }
+  }
+}
