@@ -23,6 +23,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ProvidersModule } from './modules/providers/providers.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
+import { AvailabilityModule } from './modules/availability/availability.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PayoutsModule } from './modules/payouts/payouts.module';
 
@@ -103,6 +104,7 @@ import { PayoutsModule } from './modules/payouts/payouts.module';
     ProvidersModule,
     AuthModule,
     ReservationsModule,
+    AvailabilityModule,
     PaymentsModule,
     PayoutsModule,
   ],
