@@ -57,6 +57,7 @@ export interface Config {
   throttle: {
     otpPerPhonePerHour: number;
     otpPerIpPerHour: number;
+    publicPerIpPerMinute: number;
   };
   i18n: {
     defaultLang: 'en' | 'fa';
@@ -145,6 +146,10 @@ export default (): Config => ({
     ),
     otpPerIpPerHour: parseInt(
       process.env.THROTTLE_OTP_PER_IP_PER_HOUR || '20',
+      10,
+    ),
+    publicPerIpPerMinute: parseInt(
+      process.env.THROTTLE_PUBLIC_PER_IP_PER_MINUTE || '60',
       10,
     ),
   },

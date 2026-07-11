@@ -1,8 +1,8 @@
 i have this uranium project and i have documented everything for you read these docs all @docs/uranium.md  , @docs/tech.md  , to know my desire and goal for version 1 of this product,
 
-we are currently at the phase 8 of the implementation roadmap, @docs/roadmap.md  
-fully read and analyze the phase 8 of the roadmap as its very important and critical and i want you to generate a complete end to end plan containing detailed information and instructions to build  every single requirement in the phase 8 properly and with the highest quality in the project,
-also analyze our current state in the source code @src/  and be aware of the complete goal and definition of done for phase 8, it must be done perfectly,
+we are currently at the phase 10 of the implementation roadmap, @docs/roadmap.md  
+fully read and analyze the phase 10 of the roadmap as its very important and critical and i want you to generate a complete end to end plan containing detailed information and instructions to build  every single requirement in the phase 10 properly and with the highest quality in the project,
+also analyze our current state in the source code @src/  and be aware of the complete goal and definition of done for phase 10, it must be done perfectly,
 follow the best practices, clean code and clean architecture and SOLID principles,
 plan a complete detailed step by step execution plan and keep addin detailes until its fully stisfied then you can start implementing the tasks and exectue the plan.
 make no mistakes and go for it.

@@ -26,6 +26,7 @@ import { ReservationsModule } from './modules/reservations/reservations.module';
 import { AvailabilityModule } from './modules/availability/availability.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PayoutsModule } from './modules/payouts/payouts.module';
+import { PublicModule } from './modules/public/public.module';
 
 @Module({
   imports: [
@@ -63,19 +64,29 @@ import { PayoutsModule } from './modules/payouts/payouts.module';
         url: configService.get('database.url'),
       }),
     }),
-    // ThrottlerModule is global: it registers the storage/options that
-    // OtpThrottlerGuard (attached to the /auth/otp/* routes) consumes. A single
-    // throttler sized for the per-IP OTP cap (an hourly window). Only the OTP
-    // routes attach a throttler guard for now, so no other route is limited
-    // yet — a generic app-wide default is deferred to the §G hardening pass so
-    // it can be tuned without touching auth.
+    // ThrottlerModule is global: it registers the storage/options every
+    // ThrottlerGuard subclass consumes. Two independent named tiers:
+    // 'default' is the hourly, tightly-sized OTP cap (OtpThrottlerGuard,
+    // /auth/otp/*); 'public' is a much looser per-minute scraping floor for
+    // the unauthenticated /public/* routes (PublicThrottlerGuard). Because a
+    // ThrottlerGuard enforces EVERY configured named tier on any route it
+    // guards, each controller opts out of the tier that isn't its own via
+    // @SkipThrottle({ <name>: true }) — see auth.controller.ts and
+    // public.controller.ts. A generic app-wide default beyond these two is
+    // deferred to the §G hardening pass.
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         throttlers: [
           {
+            name: 'default',
             ttl: 3_600_000,
             limit: config.get<number>('throttle.otpPerIpPerHour', 20),
+          },
+          {
+            name: 'public',
+            ttl: 60_000,
+            limit: config.get<number>('throttle.publicPerIpPerMinute', 60),
           },
         ],
       }),
@@ -107,6 +118,9 @@ import { PayoutsModule } from './modules/payouts/payouts.module';
     AvailabilityModule,
     PaymentsModule,
     PayoutsModule,
+    // Phase 9: the unauthenticated /public/providers/:username/* surface
+    // that powers uranium.com/:username.
+    PublicModule,
   ],
   controllers: [HealthController],
 })

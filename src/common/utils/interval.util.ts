@@ -107,12 +107,18 @@ export function intersect(a: Interval[], b: Interval[]): Interval[] {
  * now + minLeadMin") via `subtract` against a fixed epoch anchor, so callers
  * never have to construct an artificial -Infinity interval themselves.
  */
-export function trimBefore(intervals: Interval[], cutoff: DateTime): Interval[] {
+export function trimBefore(
+  intervals: Interval[],
+  cutoff: DateTime,
+): Interval[] {
   return subtract(intervals, [{ start: EPOCH, end: cutoff }]);
 }
 
 /** True iff some interval in `container` fully contains `candidate` ([start, end) within [cStart, cEnd)). */
-export function containsInterval(container: Interval[], candidate: Interval): boolean {
+export function containsInterval(
+  container: Interval[],
+  candidate: Interval,
+): boolean {
   return container.some(
     (c) => candidate.start >= c.start && candidate.end <= c.end,
   );
@@ -131,7 +137,8 @@ export function firstFitting(
   notBefore: DateTime,
 ): DateTime | null {
   for (const interval of sortByStart(free)) {
-    const candidateStart = interval.start > notBefore ? interval.start : notBefore;
+    const candidateStart =
+      interval.start > notBefore ? interval.start : notBefore;
     const candidateEnd = candidateStart.plus({ minutes: durationMin });
     if (candidateEnd <= interval.end) {
       return candidateStart;

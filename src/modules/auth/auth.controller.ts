@@ -7,6 +7,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { I18nLang } from 'nestjs-i18n';
 import { AuthService } from './auth.service';
 import { RequestOtpDto } from './dto/request-otp.dto';
@@ -29,10 +30,15 @@ import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
  * zero business logic — it validates the body via a DTO, resolves the request
  * language for the OTP SMS, and delegates to AuthService. The OTP routes carry
  * OtpThrottlerGuard (per-IP cap); the per-phone cap lives in the service, so the
- * two rate-limit layers are independent.
+ * two rate-limit layers are independent. @SkipThrottle({ public: true }) keeps
+ * this controller bound only to the 'default' (OTP-sized) named throttler tier
+ * — ThrottlerModule also registers a much looser 'public' tier for
+ * modules/public (Phase 9), and any ThrottlerGuard subclass enforces every
+ * configured tier unless a route opts out of the ones that aren't its own.
  */
 @ApiTags('auth')
 @Controller('auth')
+@SkipThrottle({ public: true })
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 

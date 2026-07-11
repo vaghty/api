@@ -118,7 +118,9 @@ export class AvailabilityService {
     date: string,
     nowUtc: Date,
   ): Promise<ComputeDayInput> {
-    const dayStart = DateTime.fromISO(date, { zone: TEHRAN_ZONE }).startOf('day');
+    const dayStart = DateTime.fromISO(date, { zone: TEHRAN_ZONE }).startOf(
+      'day',
+    );
     const queryStart = dayStart.minus({ days: 1 }).toUTC().toJSDate();
     const queryEnd = dayStart.plus({ days: 2 }).toUTC().toJSDate();
 
@@ -150,7 +152,9 @@ export class AvailabilityService {
       })),
       bufferMin: this.config.getOrThrow<number>('booking.bufferMinutesDefault'),
       minLeadMin: this.config.getOrThrow<number>('booking.minLeadTimeMinutes'),
-      horizonDays: this.config.getOrThrow<number>('booking.maxBookingHorizonDays'),
+      horizonDays: this.config.getOrThrow<number>(
+        'booking.maxBookingHorizonDays',
+      ),
       nowUtc,
     };
   }

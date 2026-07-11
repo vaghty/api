@@ -35,6 +35,7 @@ export const configValidationSchema = Joi.object({
   PAYOUT_CRON: Joi.string().default('0 3 1,15 * *'),
   THROTTLE_OTP_PER_PHONE_PER_HOUR: Joi.number().default(5),
   THROTTLE_OTP_PER_IP_PER_HOUR: Joi.number().default(20),
+  THROTTLE_PUBLIC_PER_IP_PER_MINUTE: Joi.number().default(60),
   DEFAULT_LANG: Joi.string().valid('en', 'fa').default('fa'),
   OTP_PEPPER: Joi.string().min(16).required(),
   UPLOAD_DIR: Joi.string().default('./uploads'),
