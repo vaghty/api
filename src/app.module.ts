@@ -27,6 +27,7 @@ import { AvailabilityModule } from './modules/availability/availability.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PayoutsModule } from './modules/payouts/payouts.module';
 import { PublicModule } from './modules/public/public.module';
+import { QueueModule } from './modules/queue/queue.module';
 
 @Module({
   imports: [
@@ -121,6 +122,10 @@ import { PublicModule } from './modules/public/public.module';
     // Phase 9: the unauthenticated /public/providers/:username/* surface
     // that powers uranium.com/:username.
     PublicModule,
+    // Phase 10: BullMQ queues (hold expiry, SMS, reminders, payment
+    // verification, payouts, outcome defaults) — every module above that
+    // needs to enqueue a job depends on this via its exported producers.
+    QueueModule,
   ],
   controllers: [HealthController],
 })

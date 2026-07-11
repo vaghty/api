@@ -1,0 +1,33 @@
+/**
+ * Names and job-id conventions for every BullMQ queue in the app. Kept in one
+ * file so a queue name is never a hand-typed string literal duplicated
+ * across a producer and its processor — a typo here would silently split a
+ * producer and processor onto two different queues that never talk to each
+ * other.
+ */
+export const QUEUES = {
+  HOLD_EXPIRY: 'hold-expiry',
+  SMS: 'sms-notifications',
+  REMINDERS: 'reminders',
+  PAYMENT_VERIFICATION: 'payment-verification',
+  PAYOUTS: 'payouts',
+  OUTCOME_DEFAULT: 'outcome-default',
+} as const;
+
+/**
+ * Deterministic jobIds are the dedupe/cancellation mechanism:
+ * - adding a job with an id that's already active/waiting is a no-op (BullMQ
+ *   dedupes by id), so a retried "schedule" call from an at-least-once caller
+ *   can never create a duplicate job.
+ * - delayed jobs tied to a reservation/payment (hold expiry, reminders,
+ *   outcome default) can be looked up and removed by id when the underlying
+ *   reservation is cancelled/rescheduled/confirmed before they fire.
+ */
+export const jobIds = {
+  holdExpiry: (reservationId: string) => `hold:${reservationId}`,
+  reminder: (reservationId: string, kind: 't24' | 't2') =>
+    `rem:${reservationId}:${kind}`,
+  smsForNotification: (notificationId: string) => `sms:${notificationId}`,
+  outcomeDefault: (reservationId: string) => `outcome:${reservationId}`,
+  paymentVerify: (paymentId: string) => `payverify:${paymentId}`,
+};

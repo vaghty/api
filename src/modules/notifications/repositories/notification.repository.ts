@@ -29,6 +29,11 @@ export class NotificationRepository {
     return em ? em.getRepository(Notification) : this.repo;
   }
 
+  /** The sms-notifications queue processor's load-by-id — a notification always exists as a row before its jobId is derived from it. */
+  findById(id: string): Promise<Notification | null> {
+    return this.repo.findOne({ where: { id } });
+  }
+
   /**
    * Inserts the row BEFORE anything is enqueued — the returned id becomes
    * the SMS job's deterministic jobId (`sms:{notificationId}`), so a

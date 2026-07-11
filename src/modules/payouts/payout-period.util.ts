@@ -1,0 +1,58 @@
+import { DateTime } from 'luxon';
+import { TEHRAN_ZONE } from '../providers/utils/tehran-schedule.util';
+
+export interface PayoutPeriod {
+  /** `Payout.periodStart`/`periodEnd` are `date` columns — Tehran-calendar dates, not instants. */
+  periodStartDate: string;
+  periodEndDate: string;
+  /** The precise UTC instants of those same Tehran-midnight boundaries, for filtering `Reservation.endTime` (`timestamptz`). */
+  periodStartUtc: Date;
+  periodEndUtc: Date;
+}
+
+/**
+ * Computes the semi-monthly window that has just closed as of `now`. Matches
+ * the default `PAYOUT_CRON` (`0 3 1,15 * *`): firing on the 1st closes out
+ * the 16th-of-last-month..1st window; firing on the 15th closes out the
+ * 1st..15th window. Generalized over the month's two boundary days (1, 16)
+ * rather than special-cased to exactly "1 or 15", so a differently-scheduled
+ * or manually-triggered run still produces a sane, non-overlapping period
+ * instead of assuming the job only ever fires on those two exact days.
+ *
+ * Both the `date`-typed columns (`periodStartDate`/`periodEndDate`) and the
+ * `timestamptz` query bounds (`periodStartUtc`/`periodEndUtc`) are derived
+ * from the SAME Tehran-local `DateTime` values, so the two representations
+ * of "the same boundary" can never silently drift apart — the exact class of
+ * bug docs/uranium.md §7 warns about for currency units applies just as much
+ * to date/instant conversions.
+ */
+export function computeClosedPayoutPeriod(now: Date): PayoutPeriod {
+  const today = DateTime.fromJSDate(now, { zone: 'utc' })
+    .setZone(TEHRAN_ZONE)
+    .startOf('day');
+
+  let periodStart: DateTime;
+  if (today.day === 1) {
+    periodStart = today.minus({ months: 1 }).set({ day: 16 }).startOf('day');
+  } else if (today.day <= 16) {
+    periodStart = today.set({ day: 1 }).startOf('day');
+  } else {
+    periodStart = today.set({ day: 16 }).startOf('day');
+  }
+
+  const periodStartDate = periodStart.toISODate();
+  const periodEndDate = today.toISODate();
+  if (!periodStartDate || !periodEndDate) {
+    // Unreachable for a DateTime derived from a real `Date` via `startOf('day')`
+    // — guarded explicitly rather than asserted away, per docs/roadmap.md §C.1
+    // ("no non-null assertions in business logic").
+    throw new Error('computeClosedPayoutPeriod produced an invalid date');
+  }
+
+  return {
+    periodStartDate,
+    periodEndDate,
+    periodStartUtc: periodStart.toUTC().toJSDate(),
+    periodEndUtc: today.toUTC().toJSDate(),
+  };
+}
