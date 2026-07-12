@@ -8,7 +8,10 @@ export class CreateReservationResponse {
 
   @ApiProperty({ enum: ReservationStatus }) status: ReservationStatus;
 
-  @ApiProperty({ nullable: true, description: 'When the hold auto-releases if unpaid.' })
+  @ApiProperty({
+    nullable: true,
+    description: 'When the hold auto-releases if unpaid.',
+  })
   expiresAt: Date | null;
 
   @ApiProperty() totalPriceRial: number;

@@ -18,7 +18,11 @@ export const configValidationSchema = Joi.object({
   KAVENEGAR_API_KEY: Joi.string().optional().allow(''),
   KAVENEGAR_SENDER: Joi.string().optional().allow(''),
   PAYMENT_PROVIDER: Joi.string().valid('zarinpal', 'mock').default('mock'),
-  ZARINPAL_MERCHANT_ID: Joi.string().optional().allow(''),
+  ZARINPAL_MERCHANT_ID: Joi.string().when('PAYMENT_PROVIDER', {
+    is: 'zarinpal',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
   ZARINPAL_SANDBOX: Joi.string().valid('true', 'false').default('false'),
   ZARINPAL_CALLBACK_BASE_URL: Joi.string().when('PAYMENT_PROVIDER', {
     is: 'zarinpal',

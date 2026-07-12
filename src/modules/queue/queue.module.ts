@@ -41,9 +41,15 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
  * read, not WHEN its file is loaded, any other import here whose own file
  * transitively imports ReservationsModule now sits on that same cycle and
  * needs forwardRef() too: ClientsModule and ProvidersModule both do
- * (Phase 6/7 already depend on ReservationRepository). PaymentsModule,
- * NotificationsModule, PayoutsModule, and AdminModule are confirmed leaves
- * with no such import, so they stay plain.
+ * (Phase 6/7 already depend on ReservationRepository).
+ *
+ * Phase 12 makes PaymentsModule two-way as well: PaymentVerificationProcessor
+ * needs ReservationsService.confirmPayment (via the ReservationsModule import
+ * above) to react to a retried verify() succeeding, and PaymentsService needs
+ * PaymentVerificationProducer (exported below) to schedule that retry from
+ * the payment callback — so PaymentsModule now imports this module back too,
+ * forwardRef() on both sides. NotificationsModule, PayoutsModule, and
+ * AdminModule remain confirmed leaves with no such import, so they stay plain.
  */
 @Module({
   imports: [
@@ -91,7 +97,7 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
     ),
     forwardRef(() => ReservationsModule),
     NotificationsModule,
-    PaymentsModule,
+    forwardRef(() => PaymentsModule),
     PayoutsModule,
     forwardRef(() => ClientsModule),
     forwardRef(() => ProvidersModule),

@@ -4,7 +4,12 @@ import { DateTime } from 'luxon';
 import { NotificationRepository } from '../notifications/repositories/notification.repository';
 import { SmsProducer } from '../queue/producers/sms.producer';
 import { TEHRAN_ZONE } from '../providers/utils/tehran-schedule.util';
-import { AuthSubjectType, Language, NotificationTemplate } from '../../common/enums';
+import { Reservation } from './entities/reservation.entity';
+import {
+  AuthSubjectType,
+  Language,
+  NotificationTemplate,
+} from '../../common/enums';
 
 /**
  * Builds and enqueues the reservation-lifecycle notifications that don't yet
@@ -12,7 +17,7 @@ import { AuthSubjectType, Language, NotificationTemplate } from '../../common/en
  * Phase 13 work — see that service's own header comment). Kept as its own
  * small, module-internal collaborator rather than folded into
  * ReservationsService so the (non-trivial) payload/i18n construction stays
- * isolated and reusable once Phase 12 adds RESERVATION_CONFIRMED here too.
+ * isolated and reusable.
  */
 @Injectable()
 export class ReservationNotifier {
@@ -39,7 +44,9 @@ export class ReservationNotifier {
     rebookFreeLang?: Language;
   }): Promise<void> {
     const detail = params.rebookFreeLang
-      ? this.i18n.translate('common.rebookFree', { lang: params.rebookFreeLang })
+      ? this.i18n.translate('common.rebookFree', {
+          lang: params.rebookFreeLang,
+        })
       : '';
     const notification = await this.notificationRepository.insertPending({
       recipientType: params.recipientType,
@@ -57,6 +64,56 @@ export class ReservationNotifier {
       recipientId: clientId,
       template: NotificationTemplate.NO_SHOW_RECORDED,
       payload: { time: this.formatTehranTime(startTimeUtc) },
+    });
+    await this.smsProducer.enqueue(notification.id);
+  }
+
+  /**
+   * The contact-exchange moment (docs/uranium.md §4/§12): once a payment
+   * verifies, each party gets an SMS with the OTHER party's phone number.
+   * `reservation` must be loaded with `client`/`provider` relations (e.g. via
+   * ReservationRepository.findByIdWithDetails) — both are read here. Both
+   * sides reuse the SAME `reservation_confirmed` template/placeholder shape;
+   * the renderer does plain key substitution against whatever payload is
+   * given, so for the provider's copy `providerName` carries the CLIENT's
+   * label instead (their name if set, otherwise their phone) rather than
+   * literally the provider's own name.
+   */
+  async notifyConfirmed(reservation: Reservation): Promise<void> {
+    const time = this.formatTehranTime(reservation.startTime);
+
+    const toClient = await this.notificationRepository.insertPending({
+      recipientType: AuthSubjectType.CLIENT,
+      recipientId: reservation.clientId,
+      template: NotificationTemplate.RESERVATION_CONFIRMED,
+      payload: {
+        providerName: reservation.provider.displayName,
+        time,
+        counterpartPhone: reservation.provider.phone,
+      },
+    });
+    await this.smsProducer.enqueue(toClient.id);
+
+    const toProvider = await this.notificationRepository.insertPending({
+      recipientType: AuthSubjectType.PROVIDER,
+      recipientId: reservation.providerId,
+      template: NotificationTemplate.RESERVATION_CONFIRMED,
+      payload: {
+        providerName: reservation.client.name ?? reservation.client.phone,
+        time,
+        counterpartPhone: reservation.client.phone,
+      },
+    });
+    await this.smsProducer.enqueue(toProvider.id);
+  }
+
+  /** The "paid but the slot was lost" edge case (docs/roadmap.md §12.5) — payment stays succeeded, but the client needs to know a human will follow up rather than silently losing money for a booking that no longer exists. */
+  async notifyPaymentIssue(clientId: string): Promise<void> {
+    const notification = await this.notificationRepository.insertPending({
+      recipientType: AuthSubjectType.CLIENT,
+      recipientId: clientId,
+      template: NotificationTemplate.PAYMENT_ISSUE_APOLOGY,
+      payload: {},
     });
     await this.smsProducer.enqueue(notification.id);
   }

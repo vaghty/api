@@ -227,94 +227,22 @@ export class ReservationsService {
     paymentId: string;
     refId: string;
   }): Promise<Reservation> {
-    let outcome: 'already_resolved' | 'confirmed' | 'slot_lost';
-    let reservation: Reservation;
+    const result = await this.attemptConfirmTransition(input);
 
-    try {
-      reservation = await this.dataSource.transaction(async (em) => {
-        const r = await this.reservationRepository.lockById(
-          input.reservationId,
-          em,
-        );
-        if (!r) {
-          throw new DomainException('NOT_FOUND');
-        }
-        // Any status other than the two transitionable ones is either
-        // already-confirmed (the common idempotent re-entry case) or a rare
-        // terminal state a very-late retry landed on after the reservation
-        // was independently resolved elsewhere — both are a safe no-op here,
-        // never a reason to fail a payment that has, in fact, verified.
-        if (
-          r.status !== ReservationStatus.HELD &&
-          r.status !== ReservationStatus.CANCELLED_CLIENT
-        ) {
-          outcome = 'already_resolved';
-          return r;
-        }
-
-        await this.paymentRepository.markSucceeded(
-          input.paymentId,
-          input.refId,
-          em,
-        );
-        this.stateMachine.transition(r, ReservationStatus.CONFIRMED);
-        const saved = await this.reservationRepository.save(r, em);
-        outcome = 'confirmed';
-        return saved;
-      });
-    } catch (error) {
-      if (!isPostgresErrorCode(error, '23P01')) {
-        throw error;
-      }
-      // The whole transaction above rolled back, INCLUDING markSucceeded —
-      // re-apply the payment write on its own (durable regardless of the
-      // reservation's fate) and leave the reservation cancelled_client with
-      // an open system dispute flagging it for a manual admin refund
-      // (docs/uranium.md §12.5's "paid-but-slot-lost" case).
-      const stale = await this.reservationRepository.findById(
-        input.reservationId,
-      );
-      if (!stale) {
-        throw new DomainException('NOT_FOUND');
-      }
-      reservation = stale;
-      await this.dataSource.transaction(async (em) => {
-        await this.paymentRepository.markSucceeded(
-          input.paymentId,
-          input.refId,
-          em,
-        );
-        const existingDispute = await this.disputeRepository.findByReservationId(
-          reservation.id,
-        );
-        if (!existingDispute) {
-          await this.disputeRepository.insert(
-            {
-              reservationId: reservation.id,
-              raisedByClientId: reservation.clientId,
-              reason:
-                'system: payment verified after the hold had already expired, and the slot was taken by another booking before re-confirmation could complete. Needs manual refund review.',
-            },
-            em,
-          );
-        }
-      });
-      outcome = 'slot_lost';
+    if (result.kind === 'already_resolved') {
+      return result.reservation;
     }
 
-    if (outcome === 'already_resolved') {
-      return reservation;
+    if (result.kind === 'slot_lost') {
+      await this.notifier.notifyPaymentIssue(result.reservation.clientId);
+      return result.reservation;
     }
 
-    if (outcome === 'slot_lost') {
-      await this.notifier.notifyPaymentIssue(reservation.clientId);
-      return reservation;
-    }
-
-    // outcome === 'confirmed': post-commit side effects. Never inside the DB
-    // transaction above — queue/Redis calls must not participate in a
-    // rollback, and a job scheduled just before a rollback would fire for a
-    // reservation the DB never actually confirmed.
+    // result.kind === 'confirmed': post-commit side effects. Never inside
+    // the DB transaction above — queue/Redis calls must not participate in
+    // a rollback, and a job scheduled just before a rollback would fire for
+    // a reservation the DB never actually confirmed.
+    const { reservation } = result;
     await this.holdExpiryProducer.cancel(reservation.id);
     await this.slotLock.release(
       reservation.providerId,
@@ -339,6 +267,89 @@ export class ReservationsService {
     );
 
     return withDetails;
+  }
+
+  /**
+   * The transactional half of confirmPayment, split out as its own method so
+   * every branch returns its own self-describing result — no outer mutable
+   * variable shared across the try/catch and the transaction closures.
+   */
+  private async attemptConfirmTransition(input: {
+    reservationId: string;
+    paymentId: string;
+    refId: string;
+  }): Promise<
+    | { kind: 'already_resolved'; reservation: Reservation }
+    | { kind: 'confirmed'; reservation: Reservation }
+    | { kind: 'slot_lost'; reservation: Reservation }
+  > {
+    try {
+      return await this.dataSource.transaction(async (em) => {
+        const r = await this.reservationRepository.lockById(
+          input.reservationId,
+          em,
+        );
+        if (!r) {
+          throw new DomainException('NOT_FOUND');
+        }
+        // Any status other than the two transitionable ones is either
+        // already-confirmed (the common idempotent re-entry case) or a rare
+        // terminal state a very-late retry landed on after the reservation
+        // was independently resolved elsewhere — both are a safe no-op here,
+        // never a reason to fail a payment that has, in fact, verified.
+        if (
+          r.status !== ReservationStatus.HELD &&
+          r.status !== ReservationStatus.CANCELLED_CLIENT
+        ) {
+          return { kind: 'already_resolved' as const, reservation: r };
+        }
+
+        await this.paymentRepository.markSucceeded(
+          input.paymentId,
+          input.refId,
+          em,
+        );
+        this.stateMachine.transition(r, ReservationStatus.CONFIRMED);
+        const saved = await this.reservationRepository.save(r, em);
+        return { kind: 'confirmed' as const, reservation: saved };
+      });
+    } catch (error) {
+      if (!isPostgresErrorCode(error, '23P01')) {
+        throw error;
+      }
+      // The whole transaction above rolled back, INCLUDING markSucceeded —
+      // re-apply the payment write on its own (durable regardless of the
+      // reservation's fate) and leave the reservation cancelled_client with
+      // an open system dispute flagging it for a manual admin refund
+      // (docs/roadmap.md §12.5's "paid-but-slot-lost" case).
+      const stale = await this.reservationRepository.findById(
+        input.reservationId,
+      );
+      if (!stale) {
+        throw new DomainException('NOT_FOUND');
+      }
+      await this.dataSource.transaction(async (em) => {
+        await this.paymentRepository.markSucceeded(
+          input.paymentId,
+          input.refId,
+          em,
+        );
+        const existingDispute =
+          await this.disputeRepository.findByReservationId(stale.id);
+        if (!existingDispute) {
+          await this.disputeRepository.insert(
+            {
+              reservationId: stale.id,
+              raisedByClientId: stale.clientId,
+              reason:
+                'system: payment verified after the hold had already expired, and the slot was taken by another booking before re-confirmation could complete. Needs manual refund review.',
+            },
+            em,
+          );
+        }
+      });
+      return { kind: 'slot_lost' as const, reservation: stale };
+    }
   }
 
   /** DELETE /reservations/:id — early release of a still-held (unpaid) reservation. */

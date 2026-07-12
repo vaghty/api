@@ -124,7 +124,9 @@ export class ZarinpalPaymentProvider implements PaymentProvider {
     }
 
     const code = json.data?.code;
-    this.logger.log(`Zarinpal verify authority=${input.authority} code=${String(code)}`);
+    this.logger.log(
+      `Zarinpal verify authority=${input.authority} code=${String(code)}`,
+    );
 
     if (typeof code !== 'number') {
       // Malformed/unexpected response shape — never let this escape as a
@@ -158,7 +160,10 @@ export class ZarinpalPaymentProvider implements PaymentProvider {
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
         body: JSON.stringify(body),
         signal: controller.signal,
       });

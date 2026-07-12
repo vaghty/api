@@ -1,9 +1,9 @@
 import { Inject, Logger } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { DataSource } from 'typeorm';
 import { QUEUES } from '../queue.constants';
 import { PaymentRepository } from '../../payments/repositories/payment.repository';
+import { ReservationsService } from '../../reservations/reservations.service';
 import {
   PAYMENT_PROVIDER,
   PaymentProvider,
@@ -16,21 +16,21 @@ interface PaymentVerificationJobData {
 
 /**
  * Retries a gateway verify() call after a transient failure at callback
- * time. Only re-runs the payment-side truth (succeeded/failed) — Phase
- * 12.5's shared "confirm routine" (reservation held→confirmed, contact-
- * exchange SMS, reminder + outcome-default scheduling) plugs in here once
- * it exists, called from both this processor and the payment callback
- * handler so the two paths can never drift out of sync. Until then, marking
- * the Payment row succeeded keeps it truthful even though the reservation
- * side isn't wired up yet.
+ * time. On success, hands off to ReservationsService.confirmPayment — the
+ * SAME "confirm routine" the payment callback calls (docs/roadmap.md
+ * §12.5) — so a payment that verifies on a retry gets exactly the same
+ * reservation-side treatment (held/cancelled_client -> confirmed, contact
+ * SMS, reminder + outcome-default scheduling) as one that verifies on the
+ * first callback. confirmPayment is idempotent under its own row lock, so
+ * this can never double-confirm a reservation the callback already did.
  */
 @Processor(QUEUES.PAYMENT_VERIFICATION)
 export class PaymentVerificationProcessor extends WorkerHost {
   private readonly logger = new Logger(PaymentVerificationProcessor.name);
 
   constructor(
-    private readonly dataSource: DataSource,
     private readonly paymentRepository: PaymentRepository,
+    private readonly reservationsService: ReservationsService,
     @Inject(PAYMENT_PROVIDER) private readonly paymentProvider: PaymentProvider,
   ) {
     super();
@@ -51,13 +51,11 @@ export class PaymentVerificationProcessor extends WorkerHost {
     });
 
     if (result.ok) {
-      await this.dataSource.transaction((em) =>
-        this.paymentRepository.markSucceeded(
-          payment.id,
-          result.refId ?? payment.gatewayReference,
-          em,
-        ),
-      );
+      await this.reservationsService.confirmPayment({
+        reservationId: payment.reservationId,
+        paymentId: payment.id,
+        refId: result.refId ?? payment.gatewayReference,
+      });
       this.logger.log(`Payment ${paymentId} verified on retry.`);
       return;
     }

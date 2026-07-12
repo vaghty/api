@@ -70,7 +70,12 @@ export class ReservationsController {
     ownerFields: { client: 'clientId', provider: 'providerId' },
   })
   @ApiOperation({ summary: 'Reservation detail.' })
-  @ApiErrorResponses('NOT_FOUND', 'UNAUTHORIZED', 'FORBIDDEN', 'FORBIDDEN_NOT_OWNER')
+  @ApiErrorResponses(
+    'NOT_FOUND',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'FORBIDDEN_NOT_OWNER',
+  )
   getById(@Param('id') id: string): Promise<ReservationDetailResponse> {
     return this.reservationsService.getById(id);
   }
@@ -124,15 +129,23 @@ export class ReservationsController {
     'FORBIDDEN',
     'FORBIDDEN_NOT_OWNER',
   )
-  cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string): Promise<void> {
-    return this.reservationsService.cancel(id, user.role as 'client' | 'provider');
+  cancel(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ): Promise<void> {
+    return this.reservationsService.cancel(
+      id,
+      user.role as 'client' | 'provider',
+    );
   }
 
   @Post(':id/reschedule')
   @HttpCode(200)
   @Roles('client')
   @CheckOwnership({ entity: Reservation, ownerFields: { client: 'clientId' } })
-  @ApiOperation({ summary: 'Reschedule a confirmed reservation to a new time.' })
+  @ApiOperation({
+    summary: 'Reschedule a confirmed reservation to a new time.',
+  })
   @ApiErrorResponses(
     'CANCEL_WINDOW_CLOSED',
     'SERVICE_NOT_AVAILABLE',
@@ -153,8 +166,13 @@ export class ReservationsController {
 
   @Patch(':id/outcome')
   @Roles('provider')
-  @CheckOwnership({ entity: Reservation, ownerFields: { provider: 'providerId' } })
-  @ApiOperation({ summary: 'Record the visit outcome after the appointment ends.' })
+  @CheckOwnership({
+    entity: Reservation,
+    ownerFields: { provider: 'providerId' },
+  })
+  @ApiOperation({
+    summary: 'Record the visit outcome after the appointment ends.',
+  })
   @ApiErrorResponses(
     'OUTCOME_TOO_EARLY',
     'OUTCOME_WINDOW_CLOSED',
@@ -195,7 +213,9 @@ export class ReservationsController {
   @HttpCode(200)
   @Roles('client')
   @CheckOwnership({ entity: Reservation, ownerFields: { client: 'clientId' } })
-  @ApiOperation({ summary: 'Client self-report: the provider did not show up.' })
+  @ApiOperation({
+    summary: 'Client self-report: the provider did not show up.',
+  })
   @ApiErrorResponses(
     'OUTCOME_TOO_EARLY',
     'INVALID_STATE_TRANSITION',

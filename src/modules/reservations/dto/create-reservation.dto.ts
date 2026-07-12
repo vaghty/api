@@ -27,13 +27,17 @@ export class CreateReservationDto {
     type: [String],
     minItems: 1,
     maxItems: 10,
-    description: 'One or more service ids to book together; durations/prices are summed.',
+    description:
+      'One or more service ids to book together; durations/prices are summed.',
   })
   @IsArray({ message: i18nValidationMessage('validation.pattern') })
   @ArrayMinSize(1, { message: i18nValidationMessage('validation.min') })
   @ArrayMaxSize(10, { message: i18nValidationMessage('validation.max') })
   @ArrayUnique({ message: i18nValidationMessage('validation.arrayUnique') })
-  @IsUUID('4', { each: true, message: i18nValidationMessage('validation.pattern') })
+  @IsUUID('4', {
+    each: true,
+    message: i18nValidationMessage('validation.pattern'),
+  })
   serviceIds: string[];
 
   @ApiProperty({ example: '2026-07-15T09:30:00.000Z' })
