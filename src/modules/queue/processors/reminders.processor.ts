@@ -3,8 +3,7 @@ import { Job } from 'bullmq';
 import { DateTime } from 'luxon';
 import { QUEUES } from '../queue.constants';
 import { ReservationRepository } from '../../reservations/repositories/reservation.repository';
-import { NotificationRepository } from '../../notifications/repositories/notification.repository';
-import { SmsProducer } from '../producers/sms.producer';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { TEHRAN_ZONE } from '../../providers/utils/tehran-schedule.util';
 import {
   AuthSubjectType,
@@ -27,8 +26,7 @@ interface ReminderJobData {
 export class RemindersProcessor extends WorkerHost {
   constructor(
     private readonly reservationRepository: ReservationRepository,
-    private readonly notificationRepository: NotificationRepository,
-    private readonly smsProducer: SmsProducer,
+    private readonly notificationsService: NotificationsService,
   ) {
     super();
   }
@@ -53,12 +51,11 @@ export class RemindersProcessor extends WorkerHost {
       .setZone(TEHRAN_ZONE)
       .toFormat('HH:mm');
 
-    const notification = await this.notificationRepository.insertPending({
+    await this.notificationsService.notify({
       recipientType: AuthSubjectType.CLIENT,
       recipientId: reservation.clientId,
       template,
-      payload: { providerName: reservation.provider.displayName, time },
+      params: { providerName: reservation.provider.displayName, time },
     });
-    await this.smsProducer.enqueue(notification.id);
   }
 }

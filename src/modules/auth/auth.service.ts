@@ -106,7 +106,7 @@ export class AuthService {
       phone,
       purpose,
     );
-    await this.notificationsService.sendOtp(phone, code, lang);
+    await this.notificationsService.sendOtp(phone, code, this.langToEnum(lang));
     return { expiresInSeconds };
   }
 

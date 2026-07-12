@@ -6,6 +6,7 @@ import { I18nService } from 'nestjs-i18n';
 import { QUEUES } from '../queue.constants';
 import { NotificationRepository } from '../../notifications/repositories/notification.repository';
 import { Notification } from '../../notifications/entities/notification.entity';
+import { renderSms, SmsTemplateParams } from '../../notifications/sms-templates';
 import { ClientRepository } from '../../clients/repositories/client.repository';
 import { ProviderRepository } from '../../providers/repositories/provider.repository';
 import { AdminRepository } from '../../admin/repositories/admin.repository';
@@ -25,7 +26,7 @@ interface SmsJobData {
 
 interface Recipient {
   phone: string;
-  lang: Language | string;
+  lang: Language;
 }
 
 /**
@@ -34,11 +35,14 @@ interface Recipient {
  * `preferredLang` between enqueue and send gets the new language even for an
  * already-queued message (docs/roadmap.md §13.2).
  *
- * Renders via `I18nService.translate('sms.' + template, { lang, args })` —
- * the `sms.{en,fa}.json` namespaces already carry every template's copy in
- * both languages (Phase 3). This IS the "bilingual registry" this processor
- * needs; Phase 13's `sms-templates.ts` later wraps the same call in a
- * compile-time-typed `renderSms()` without changing anything here.
+ * Renders via sms-templates.ts's `renderSms()`, the compile-time-typed
+ * wrapper over `I18nService.translate('sms.' + template, ...)` against the
+ * `sms.{en,fa}.json` namespaces (Phase 3). The cast below is the one place
+ * type information is deliberately dropped: `notification.payload` is a
+ * jsonb column, so by the time this job runs it's plain
+ * `Record<string, unknown>` — safe only because `NotificationsService.notify()`
+ * is the sole writer of that column and is itself checked against
+ * `SmsTemplateParams` at every call site.
  *
  * `SmsProvider.sendTemplate(phone, template, params)` was built expecting
  * `params` to carry whatever the concrete adapter needs — here that's the
@@ -82,10 +86,12 @@ export class SmsProcessor extends WorkerHost {
 
     try {
       const { phone, lang } = await this.resolveRecipient(notification);
-      const body = this.i18n.translate(`sms.${notification.template}`, {
+      const body = renderSms(
+        this.i18n,
+        notification.template,
         lang,
-        args: notification.payload,
-      });
+        notification.payload as SmsTemplateParams[typeof notification.template],
+      );
       await this.smsProvider.sendTemplate(phone, notification.template, {
         body,
       });
@@ -145,7 +151,7 @@ export class SmsProcessor extends WorkerHost {
         // route SMS to admins in v1) — fall back to the app default.
         return {
           phone: admin.phone,
-          lang: this.config.getOrThrow<string>('i18n.defaultLang'),
+          lang: this.config.getOrThrow<Language>('i18n.defaultLang'),
         };
       }
       default: {

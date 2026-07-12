@@ -15,8 +15,24 @@ export const configValidationSchema = Joi.object({
   OTP_LENGTH: Joi.number().default(5),
   OTP_MAX_ATTEMPTS: Joi.number().default(5),
   SMS_PROVIDER: Joi.string().valid('kavenegar', 'mock').default('mock'),
-  KAVENEGAR_API_KEY: Joi.string().optional().allow(''),
-  KAVENEGAR_SENDER: Joi.string().optional().allow(''),
+  KAVENEGAR_API_KEY: Joi.string().when('SMS_PROVIDER', {
+    is: 'kavenegar',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
+  KAVENEGAR_SENDER: Joi.string().when('SMS_PROVIDER', {
+    is: 'kavenegar',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
+  // Kavenegar's Verify/Lookup API renders the OTP SMS from a template
+  // pre-registered in the Kavenegar panel, not from client-provided text —
+  // this must name that template exactly.
+  KAVENEGAR_OTP_TEMPLATE: Joi.string().when('SMS_PROVIDER', {
+    is: 'kavenegar',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
   PAYMENT_PROVIDER: Joi.string().valid('zarinpal', 'mock').default('mock'),
   ZARINPAL_MERCHANT_ID: Joi.string().when('PAYMENT_PROVIDER', {
     is: 'zarinpal',

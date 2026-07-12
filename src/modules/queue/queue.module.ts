@@ -48,8 +48,14 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
  * above) to react to a retried verify() succeeding, and PaymentsService needs
  * PaymentVerificationProducer (exported below) to schedule that retry from
  * the payment callback — so PaymentsModule now imports this module back too,
- * forwardRef() on both sides. NotificationsModule, PayoutsModule, and
- * AdminModule remain confirmed leaves with no such import, so they stay plain.
+ * forwardRef() on both sides.
+ *
+ * Phase 13 makes NotificationsModule two-way as well: NotificationsService.notify()
+ * needs SmsProducer (exported below) to enqueue a send after writing the
+ * audit row, while SmsProcessor/RemindersProcessor here still need
+ * NotificationRepository/SMS_PROVIDER from NotificationsModule — forwardRef()
+ * on both sides, same as the two edges above. PayoutsModule and AdminModule
+ * remain confirmed leaves with no such import, so they stay plain.
  */
 @Module({
   imports: [
@@ -96,7 +102,7 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
       { name: QUEUES.OUTCOME_DEFAULT },
     ),
     forwardRef(() => ReservationsModule),
-    NotificationsModule,
+    forwardRef(() => NotificationsModule),
     forwardRef(() => PaymentsModule),
     PayoutsModule,
     forwardRef(() => ClientsModule),

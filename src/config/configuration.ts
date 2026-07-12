@@ -27,6 +27,7 @@ export interface Config {
     provider: 'kavenegar' | 'mock';
     kavenegarApiKey?: string;
     kavenegarSender?: string;
+    kavenegarOtpTemplate?: string;
   };
   payment: {
     provider: 'zarinpal' | 'mock';
@@ -106,6 +107,7 @@ export default (): Config => ({
     provider: (process.env.SMS_PROVIDER || 'mock') as 'kavenegar' | 'mock',
     kavenegarApiKey: process.env.KAVENEGAR_API_KEY,
     kavenegarSender: process.env.KAVENEGAR_SENDER,
+    kavenegarOtpTemplate: process.env.KAVENEGAR_OTP_TEMPLATE,
   },
   payment: {
     provider: (process.env.PAYMENT_PROVIDER || 'mock') as 'zarinpal' | 'mock',
