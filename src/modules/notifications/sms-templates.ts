@@ -22,7 +22,10 @@ export interface SmsTemplateParams {
     time: string;
     counterpartPhone: string;
   };
-  [NotificationTemplate.RESERVATION_CANCELLED]: { time: string; detail: string };
+  [NotificationTemplate.RESERVATION_CANCELLED]: {
+    time: string;
+    detail: string;
+  };
   [NotificationTemplate.REMINDER_24H]: { providerName: string; time: string };
   [NotificationTemplate.REMINDER_2H]: { providerName: string; time: string };
   [NotificationTemplate.PAYOUT_SENT]: {
@@ -48,5 +51,5 @@ export function renderSms<T extends NotificationTemplate>(
   lang: Language,
   params: SmsTemplateParams[T],
 ): string {
-  return i18n.translate(`sms.${template}`, { lang, args: params }) as string;
+  return i18n.translate(`sms.${template}`, { lang, args: params });
 }

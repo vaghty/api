@@ -54,8 +54,14 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
  * needs SmsProducer (exported below) to enqueue a send after writing the
  * audit row, while SmsProcessor/RemindersProcessor here still need
  * NotificationRepository/SMS_PROVIDER from NotificationsModule — forwardRef()
- * on both sides, same as the two edges above. PayoutsModule and AdminModule
- * remain confirmed leaves with no such import, so they stay plain.
+ * on both sides, same as the two edges above. AdminModule remains a
+ * confirmed leaf with no such import, so it stays plain.
+ *
+ * Phase 14 ends PayoutsModule's run as a confirmed leaf: PayoutsService now
+ * depends on ReservationRepository (via a forwardRef'd import of
+ * ReservationsModule — see payouts.module.ts), which sits on the same cycle
+ * as ClientsModule/ProvidersModule above for the identical reason, so this
+ * import is now wrapped in forwardRef() too.
  */
 @Module({
   imports: [
@@ -104,7 +110,7 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
     forwardRef(() => ReservationsModule),
     forwardRef(() => NotificationsModule),
     forwardRef(() => PaymentsModule),
-    PayoutsModule,
+    forwardRef(() => PayoutsModule),
     forwardRef(() => ClientsModule),
     forwardRef(() => ProvidersModule),
     AdminModule,

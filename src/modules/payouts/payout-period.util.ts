@@ -56,3 +56,29 @@ export function computeClosedPayoutPeriod(now: Date): PayoutPeriod {
     periodEndUtc: today.toUTC().toJSDate(),
   };
 }
+
+/**
+ * Builds a PayoutPeriod from two arbitrary Tehran-calendar dates supplied
+ * directly — an admin-triggered ad hoc run via POST /admin/payouts/run — as
+ * opposed to computeClosedPayoutPeriod's cron-driven "the window that just
+ * closed as of now". Both produce the identical shape so
+ * PayoutsService.runAggregation never needs to know which path it came from.
+ */
+export function toPayoutPeriod(
+  periodStartDate: string,
+  periodEndDate: string,
+): PayoutPeriod {
+  const periodStart = DateTime.fromISO(periodStartDate, {
+    zone: TEHRAN_ZONE,
+  }).startOf('day');
+  const periodEnd = DateTime.fromISO(periodEndDate, {
+    zone: TEHRAN_ZONE,
+  }).startOf('day');
+
+  return {
+    periodStartDate,
+    periodEndDate,
+    periodStartUtc: periodStart.toUTC().toJSDate(),
+    periodEndUtc: periodEnd.toUTC().toJSDate(),
+  };
+}

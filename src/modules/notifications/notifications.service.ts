@@ -3,7 +3,11 @@ import {
   SMS_PROVIDER,
   SmsProvider,
 } from '../../common/interfaces/sms-provider.interface';
-import { AuthSubjectType, Language, NotificationTemplate } from '../../common/enums';
+import {
+  AuthSubjectType,
+  Language,
+  NotificationTemplate,
+} from '../../common/enums';
 import { NotificationRepository } from './repositories/notification.repository';
 import { SmsProducer } from '../queue/producers/sms.producer';
 import { SmsTemplateParams } from './sms-templates';
@@ -52,7 +56,7 @@ export class NotificationsService {
       // Type safety ends here by construction: payload is jsonb, so the
       // compile-time guarantee from SmsTemplateParams[T] above is exactly
       // what protects this write — nothing downstream re-checks the shape.
-      payload: input.params as Record<string, unknown>,
+      payload: input.params,
     });
     await this.smsProducer.enqueue(notification.id);
   }

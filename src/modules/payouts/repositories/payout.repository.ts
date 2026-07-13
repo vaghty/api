@@ -56,7 +56,13 @@ export class PayoutRepository {
     });
   }
 
-  /** Admin preview of a period's payouts, optionally filtered by status. */
+  /**
+   * Admin preview of a period's payouts, optionally filtered by status.
+   * Eager-loads each line item's reservation (not just its id) so the admin
+   * can see WHICH visit and WHEN, not just an amount — the one place this
+   * repository loads two levels deep, since it's also the only caller that
+   * needs it.
+   */
   listByPeriod(
     periodStart: string,
     periodEnd: string,
@@ -64,7 +70,7 @@ export class PayoutRepository {
   ): Promise<Payout[]> {
     return this.repo.find({
       where: { periodStart, periodEnd, ...(status ? { status } : {}) },
-      relations: { lineItems: true },
+      relations: { lineItems: { reservation: true } },
     });
   }
 

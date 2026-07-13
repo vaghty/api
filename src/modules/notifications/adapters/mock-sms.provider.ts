@@ -35,6 +35,8 @@ export class MockSmsProvider implements SmsProvider {
   ): Promise<void> {
     // SmsProcessor always passes the already-rendered text as `body` — log
     // it directly rather than the wrapping object for readable dev logs.
-    this.logger.log(`[MOCK SMS to ${phone}]: ${params.body ?? JSON.stringify(params)}`);
+    this.logger.log(
+      `[MOCK SMS to ${phone}]: ${params.body ?? JSON.stringify(params)}`,
+    );
   }
 }

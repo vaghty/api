@@ -6,7 +6,10 @@ import { I18nService } from 'nestjs-i18n';
 import { QUEUES } from '../queue.constants';
 import { NotificationRepository } from '../../notifications/repositories/notification.repository';
 import { Notification } from '../../notifications/entities/notification.entity';
-import { renderSms, SmsTemplateParams } from '../../notifications/sms-templates';
+import {
+  renderSms,
+  SmsTemplateParams,
+} from '../../notifications/sms-templates';
 import { ClientRepository } from '../../clients/repositories/client.repository';
 import { ProviderRepository } from '../../providers/repositories/provider.repository';
 import { AdminRepository } from '../../admin/repositories/admin.repository';
