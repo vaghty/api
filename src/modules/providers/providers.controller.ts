@@ -58,14 +58,20 @@ import { Paginated } from '../../common/dto/paginated.response';
  * is inherent everywhere here — every route keys off request.user.sub, so
  * OwnershipGuard is unnecessary; the four sub-resource repositories
  * (photos/services/exceptions) enforce ownership via findOwned(id,
- * providerId) instead (docs/roadmap.md Phase 7). Zero business logic in this
- * class: every handler validates via a DTO and delegates to one service.
+ * providerId) instead (docs/roadmap.md Phase 7). `@Roles('provider')` is
+ * applied per-method, not at class level: RolesGuard
+ * (src/common/guards/roles.guard.ts) reads its metadata via
+ * `reflector.get('roles', context.getHandler())` — handler-only, not
+ * `getAllAndOverride` with the class — so a class-level `@Roles()` is
+ * silently ignored and every route falls through to "no role requirement"
+ * for any authenticated caller, regardless of role. Zero business logic in
+ * this class: every handler validates via a DTO and delegates to one
+ * service.
  */
 @ApiTags('providers')
 @ApiBearerAuth()
 @Controller('providers/me')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('provider')
 export class ProvidersController {
   constructor(
     private readonly providersService: ProvidersService,
@@ -76,6 +82,7 @@ export class ProvidersController {
   ) {}
 
   @Get()
+  @Roles('provider')
   @ApiOperation({ summary: "Get the caller's provider profile." })
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
   getMe(@CurrentUser() user: JwtPayload): Promise<ProviderResponse> {
@@ -83,6 +90,7 @@ export class ProvidersController {
   }
 
   @Patch()
+  @Roles('provider')
   @ApiOperation({
     summary: 'Update profile fields (not the username — see POST /username).',
   })
@@ -96,6 +104,7 @@ export class ProvidersController {
 
   @Post('username')
   @HttpCode(200)
+  @Roles('provider')
   @ApiOperation({
     summary:
       'Set the public URL username exactly once (cannot be changed after).',
@@ -116,6 +125,7 @@ export class ProvidersController {
   }
 
   @Post('photos')
+  @Roles('provider')
   @ApiConsumes('multipart/form-data')
   @ApiOperation({
     summary: 'Upload one portfolio photo (jpeg/png/webp, max 5 MB).',
@@ -141,6 +151,7 @@ export class ProvidersController {
 
   @Delete('photos/:photoId')
   @HttpCode(204)
+  @Roles('provider')
   @ApiOperation({ summary: 'Remove a portfolio photo.' })
   @ApiErrorResponses('NOT_FOUND', 'UNAUTHORIZED', 'FORBIDDEN')
   removePhoto(
@@ -151,6 +162,7 @@ export class ProvidersController {
   }
 
   @Get('services')
+  @Roles('provider')
   @ApiOperation({ summary: 'List own services (active and inactive).' })
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
   listServices(@CurrentUser() user: JwtPayload): Promise<ServiceResponse[]> {
@@ -158,6 +170,7 @@ export class ProvidersController {
   }
 
   @Post('services')
+  @Roles('provider')
   @ApiOperation({ summary: 'Create a service.' })
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   createService(
@@ -168,6 +181,7 @@ export class ProvidersController {
   }
 
   @Patch('services/:id')
+  @Roles('provider')
   @ApiOperation({
     summary: 'Update a service (never touches historical reservations).',
   })
@@ -187,6 +201,7 @@ export class ProvidersController {
 
   @Delete('services/:id')
   @HttpCode(204)
+  @Roles('provider')
   @ApiOperation({
     summary: 'Deactivate a service (soft delete — the row is kept forever).',
   })
@@ -199,6 +214,7 @@ export class ProvidersController {
   }
 
   @Get('working-hours')
+  @Roles('provider')
   @ApiOperation({
     summary: 'Get the weekly working-hours template, grouped by day.',
   })
@@ -210,6 +226,7 @@ export class ProvidersController {
   }
 
   @Put('working-hours')
+  @Roles('provider')
   @ApiOperation({
     summary: 'Bulk-replace the entire weekly working-hours template.',
   })
@@ -227,6 +244,7 @@ export class ProvidersController {
   }
 
   @Get('exceptions')
+  @Roles('provider')
   @ApiOperation({ summary: 'List upcoming one-off schedule overrides.' })
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
   listExceptions(
@@ -236,6 +254,7 @@ export class ProvidersController {
   }
 
   @Post('exceptions')
+  @Roles('provider')
   @ApiOperation({
     summary: 'Add a day-off or custom-block override for a specific date.',
   })
@@ -254,6 +273,7 @@ export class ProvidersController {
 
   @Delete('exceptions/:id')
   @HttpCode(204)
+  @Roles('provider')
   @ApiOperation({ summary: 'Remove a schedule override.' })
   @ApiErrorResponses('NOT_FOUND', 'UNAUTHORIZED', 'FORBIDDEN')
   removeException(
@@ -264,6 +284,7 @@ export class ProvidersController {
   }
 
   @Get('reservations')
+  @Roles('provider')
   @ApiOperation({
     summary: 'Paginated reservation calendar for the caller.',
   })

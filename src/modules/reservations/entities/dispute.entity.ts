@@ -58,4 +58,8 @@ export class Dispute extends BaseEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   resolvedAt: Date | null;
+
+  /** Free-text context the admin optionally records alongside the resolution (PATCH /admin/disputes/:id/resolve's `note`). */
+  @Column({ type: 'text', nullable: true })
+  resolutionNote: string | null;
 }

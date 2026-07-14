@@ -22,12 +22,21 @@ export const QUEUES = {
  * - delayed jobs tied to a reservation/payment (hold expiry, reminders,
  *   outcome default) can be looked up and removed by id when the underlying
  *   reservation is cancelled/rescheduled/confirmed before they fire.
+ *
+ * Delimiter is `-`, never `:`: BullMQ's own Job.validateOptions rejects any
+ * custom jobId containing `:` unless it splits into exactly 3 parts (a
+ * legacy allowance for old repeatable-job ids, per BullMQ's own source
+ * comment "TODO: replace this check in next breaking change with
+ * include(':')" — i.e. even that 3-part exception is going away). All of
+ * these ids are always reconstructed by calling the same builder again for
+ * lookup/removal, never parsed back apart, so `-` is a safe, forward-
+ * compatible choice with zero behavior change at any call site.
  */
 export const jobIds = {
-  holdExpiry: (reservationId: string) => `hold:${reservationId}`,
+  holdExpiry: (reservationId: string) => `hold-${reservationId}`,
   reminder: (reservationId: string, kind: 't24' | 't2') =>
-    `rem:${reservationId}:${kind}`,
-  smsForNotification: (notificationId: string) => `sms:${notificationId}`,
-  outcomeDefault: (reservationId: string) => `outcome:${reservationId}`,
-  paymentVerify: (paymentId: string) => `payverify:${paymentId}`,
+    `rem-${reservationId}-${kind}`,
+  smsForNotification: (notificationId: string) => `sms-${notificationId}`,
+  outcomeDefault: (reservationId: string) => `outcome-${reservationId}`,
+  paymentVerify: (paymentId: string) => `payverify-${paymentId}`,
 };

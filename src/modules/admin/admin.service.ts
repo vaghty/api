@@ -1,0 +1,225 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { ProviderRepository } from '../providers/repositories/provider.repository';
+import { ReservationRepository } from '../reservations/repositories/reservation.repository';
+import { DisputeRepository } from '../reservations/repositories/dispute.repository';
+import { PaymentRepository } from '../payments/repositories/payment.repository';
+import { PublicCacheService } from '../public/public-cache.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AdminProviderResponse } from './dto/admin-provider.response';
+import { AdminReservationResponse } from './dto/admin-reservation.response';
+import { AdminDisputeResponse } from './dto/admin-dispute.response';
+import { ListAdminProvidersQueryDto } from './dto/list-admin-providers.query';
+import { ListAdminReservationsQueryDto } from './dto/list-admin-reservations.query';
+import { ListAdminPaymentsQueryDto } from './dto/list-admin-payments.query';
+import { ResolveDisputeDto } from './dto/resolve-dispute.dto';
+import { PaymentResponse } from '../payments/dto/payment.response';
+import { PaginationQueryDto } from '../../common/dto/pagination.query';
+import { Paginated } from '../../common/dto/paginated.response';
+import { DomainException } from '../../common/exceptions/domain.exception';
+import {
+  AuthSubjectType,
+  DisputeStatus,
+  NotificationTemplate,
+  ProviderStatus,
+} from '../../common/enums';
+
+/**
+ * Provider approval/suspension and dispute resolution — the two mutating
+ * surfaces of the admin panel (docs/roadmap.md §15) — plus the three
+ * read-only oversight lists. KPI aggregation lives in the sibling
+ * metrics.service.ts, kept separate per the roadmap's own §D file tree.
+ */
+@Injectable()
+export class AdminService {
+  constructor(
+    private readonly providerRepository: ProviderRepository,
+    private readonly reservationRepository: ReservationRepository,
+    private readonly disputeRepository: DisputeRepository,
+    private readonly paymentRepository: PaymentRepository,
+    private readonly publicCacheService: PublicCacheService,
+    private readonly notificationsService: NotificationsService,
+    private readonly config: ConfigService,
+  ) {}
+
+  /**
+   * GET /admin/providers — the review queue. Absence of `status` means
+   * pending, not "every status": an admin landing on this endpoint with no
+   * filter should see exactly what needs a decision.
+   */
+  async listProviders(
+    query: ListAdminProvidersQueryDto,
+  ): Promise<Paginated<AdminProviderResponse>> {
+    const status = query.status ?? ProviderStatus.PENDING;
+    const [rows, total] = await this.providerRepository.findPagedByStatus(
+      status,
+      query.page,
+      query.limit,
+    );
+    return Paginated.of(
+      rows.map((r) => AdminProviderResponse.fromEntity(r)),
+      total,
+      query,
+    );
+  }
+
+  /**
+   * PATCH /admin/providers/:id/approve. Single non-transactional status
+   * update — there is no multi-row invariant to protect here (unlike
+   * reservation confirm, which must atomically flip payment + reservation
+   * together). Sequencing (DB write -> cache invalidate -> SMS) mirrors
+   * PayoutsService.markPaid's own established precedent: the DB write is
+   * durable before notify() runs, and notify() is not wrapped in try/catch
+   * — if the SMS enqueue throws, the caller sees a 500 even though the
+   * approval already committed. A retried PATCH correctly 409s via the
+   * state check below rather than double-approving or double-SMS'ing.
+   */
+  async approveProvider(id: string): Promise<AdminProviderResponse> {
+    const provider = await this.providerRepository.findByIdWithProfile(id);
+    if (!provider) {
+      throw new DomainException('PROVIDER_NOT_FOUND');
+    }
+    if (provider.status !== ProviderStatus.PENDING) {
+      throw new DomainException('INVALID_STATE_TRANSITION');
+    }
+
+    await this.providerRepository.updateStatus(id, ProviderStatus.APPROVED);
+    // Reuse the already-loaded row (with photos) rather than a third query —
+    // only `status` changes as a result of this call.
+    provider.status = ProviderStatus.APPROVED;
+
+    this.publicCacheService.invalidate(provider.username);
+
+    const publicBaseUrl = this.config.getOrThrow<string>(
+      'uploads.publicBaseUrl',
+    );
+    await this.notificationsService.notify({
+      recipientType: AuthSubjectType.PROVIDER,
+      recipientId: provider.id,
+      template: NotificationTemplate.PROVIDER_APPROVED,
+      params: { profileUrl: `${publicBaseUrl}/${provider.username}` },
+    });
+
+    return AdminProviderResponse.fromEntity(provider);
+  }
+
+  /**
+   * PATCH /admin/providers/:id/suspend. Deliberately touches ONLY the
+   * provider row — no reservation is cancelled, no payment is touched. An
+   * existing CONFIRMED booking must keep standing: suspension is about
+   * stopping NEW exposure/bookings, never about silently stranding a client
+   * who already paid (docs/roadmap.md §15). Two effects follow
+   * automatically from status alone, with zero code here: the public page
+   * 404s (PublicService only ever matches status='approved' via
+   * findApprovedByUsername, and the cache invalidation below makes that
+   * immediate rather than waiting out the 60s TTL), and new hold creation
+   * 404s (the reservation hold path resolves the provider through the same
+   * approved-only lookup — §11.3 step 1). No SMS: unlike approve, suspend
+   * has no v1 customer-facing notification.
+   */
+  async suspendProvider(id: string): Promise<AdminProviderResponse> {
+    const provider = await this.providerRepository.findByIdWithProfile(id);
+    if (!provider) {
+      throw new DomainException('PROVIDER_NOT_FOUND');
+    }
+    if (provider.status !== ProviderStatus.APPROVED) {
+      throw new DomainException('INVALID_STATE_TRANSITION');
+    }
+
+    await this.providerRepository.updateStatus(id, ProviderStatus.SUSPENDED);
+    provider.status = ProviderStatus.SUSPENDED;
+    this.publicCacheService.invalidate(provider.username);
+
+    return AdminProviderResponse.fromEntity(provider);
+  }
+
+  /** GET /admin/disputes. */
+  async listDisputes(
+    query: PaginationQueryDto,
+  ): Promise<Paginated<AdminDisputeResponse>> {
+    const [rows, total] = await this.disputeRepository.listOpenPaged(
+      query.page,
+      query.limit,
+    );
+    return Paginated.of(
+      rows.map((d) => AdminDisputeResponse.fromEntity(d)),
+      total,
+      query,
+    );
+  }
+
+  /**
+   * PATCH /admin/disputes/:id/resolve. The guard against double-resolving
+   * (DISPUTE_ALREADY_RESOLVED) exists because DisputeRepository.resolve()
+   * itself has no such check — a second resolve() call would silently
+   * overwrite resolution/resolvedByAdminId/resolvedAt, and the payout
+   * aggregation's payability decision depends on `resolution` staying
+   * stable once set (docs/roadmap.md §15's "Money semantics" paragraph).
+   * Does NOT touch reservation.status — the reservation stays
+   * no_show_client either way; only its payout eligibility changes, via
+   * ReservationRepository.findPayableInPeriod's own dispute-aware WHERE
+   * clause (unchanged, already correct).
+   */
+  async resolveDispute(
+    id: string,
+    dto: ResolveDisputeDto,
+    adminId: string,
+  ): Promise<AdminDisputeResponse> {
+    const dispute = await this.disputeRepository.findById(id);
+    if (!dispute) {
+      throw new DomainException('NOT_FOUND');
+    }
+    if (dispute.status === DisputeStatus.RESOLVED) {
+      throw new DomainException('DISPUTE_ALREADY_RESOLVED');
+    }
+
+    await this.disputeRepository.resolve(id, dto.resolution, adminId, dto.note);
+    // Re-fetch with the full relation shape for the response — resolve()
+    // itself only returns the bare row. The dispute we just resolved is
+    // guaranteed to still exist (disputes are RESTRICT-deleted, never
+    // removed), but findByIdWithContext's return type is nullable, so this
+    // is checked rather than asserted.
+    const resolved = await this.disputeRepository.findByIdWithContext(id);
+    if (!resolved) {
+      throw new DomainException('NOT_FOUND');
+    }
+    return AdminDisputeResponse.fromEntity(resolved);
+  }
+
+  /** GET /admin/reservations — read-only oversight list. */
+  async listReservations(
+    query: ListAdminReservationsQueryDto,
+  ): Promise<Paginated<AdminReservationResponse>> {
+    const [rows, total] = await this.reservationRepository.listForAdminPaged({
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+      status: query.status,
+      providerId: query.providerId,
+      page: query.page,
+      limit: query.limit,
+    });
+    return Paginated.of(
+      rows.map((r) => AdminReservationResponse.fromEntity(r)),
+      total,
+      query,
+    );
+  }
+
+  /** GET /admin/payments — read-only oversight list. */
+  async listPayments(
+    query: ListAdminPaymentsQueryDto,
+  ): Promise<Paginated<PaymentResponse>> {
+    const [rows, total] = await this.paymentRepository.listForAdminPaged({
+      status: query.status,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+      page: query.page,
+      limit: query.limit,
+    });
+    return Paginated.of(
+      rows.map((p) => PaymentResponse.fromEntity(p)),
+      total,
+      query,
+    );
+  }
+}

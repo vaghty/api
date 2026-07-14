@@ -23,6 +23,7 @@
   "OUTCOME_WINDOW_CLOSED": "مهلت ثبت نتیجه این نوبت به پایان رسیده است.",
   "DISPUTE_ALREADY_EXISTS": "برای این رزرو قبلاً اعتراض ثبت شده است.",
   "DISPUTE_NOT_ALLOWED": "امکان ثبت اعتراض برای این رزرو وجود ندارد.",
+  "DISPUTE_ALREADY_RESOLVED": "این اعتراض قبلاً رسیدگی شده است.",
   "PAYMENT_VERIFY_FAILED": "تأیید پرداخت ناموفق بود.",
   "PHOTO_LIMIT_REACHED": "به حداکثر تعداد عکس مجاز رسیده‌اید.",
   "INVALID_FILE_TYPE": "فقط تصاویر JPEG، PNG یا WebP مجاز است.",

@@ -23,6 +23,7 @@
   "OUTCOME_WINDOW_CLOSED": "The window for recording this outcome has closed.",
   "DISPUTE_ALREADY_EXISTS": "A dispute has already been filed for this reservation.",
   "DISPUTE_NOT_ALLOWED": "A dispute cannot be filed for this reservation.",
+  "DISPUTE_ALREADY_RESOLVED": "This dispute has already been resolved.",
   "PAYMENT_VERIFY_FAILED": "The payment could not be verified.",
   "PHOTO_LIMIT_REACHED": "You have reached the maximum number of photos.",
   "INVALID_FILE_TYPE": "Only JPEG, PNG, or WebP images are allowed.",

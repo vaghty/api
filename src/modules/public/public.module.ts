@@ -20,5 +20,6 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
   imports: [ProvidersModule, AvailabilityModule],
   controllers: [PublicController],
   providers: [PublicService, PublicCacheService, PublicThrottlerGuard],
+  exports: [PublicCacheService],
 })
 export class PublicModule {}

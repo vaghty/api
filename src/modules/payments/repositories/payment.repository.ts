@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import {
+  Between,
+  EntityManager,
+  FindOptionsWhere,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { Payment } from '../entities/payment.entity';
 import { PaymentStatus } from '../../../common/enums';
 
@@ -155,5 +162,39 @@ export class PaymentRepository {
       failed,
       ratePercent: total === 0 ? 0 : (succeeded / total) * 100,
     };
+  }
+
+  /**
+   * The admin oversight list (GET /admin/payments). Filtered on createdAt —
+   * the one date field always populated (verifiedAt is null until success),
+   * and the same date dimension getSuccessRate already uses. Newest-first:
+   * an admin scanning payments cares about "what just happened" more than
+   * booking order.
+   */
+  listForAdminPaged(opts: {
+    status?: PaymentStatus;
+    from?: Date;
+    to?: Date;
+    page: number;
+    limit: number;
+  }): Promise<[Payment[], number]> {
+    const where: FindOptionsWhere<Payment> = {};
+    if (opts.from && opts.to) {
+      where.createdAt = Between(opts.from, opts.to);
+    } else if (opts.from) {
+      where.createdAt = MoreThanOrEqual(opts.from);
+    } else if (opts.to) {
+      where.createdAt = LessThanOrEqual(opts.to);
+    }
+    if (opts.status) {
+      where.status = opts.status;
+    }
+
+    return this.repo.findAndCount({
+      where,
+      order: { createdAt: 'DESC' },
+      skip: (opts.page - 1) * opts.limit,
+      take: opts.limit,
+    });
   }
 }

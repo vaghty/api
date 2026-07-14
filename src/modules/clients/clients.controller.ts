@@ -15,21 +15,23 @@ import { Paginated } from '../../common/dto/paginated.response';
 
 /**
  * The client-facing profile + reservation-history surface. Every route is
- * client-only, so the guard/role wiring sits once at class level rather than
- * repeated per method — this is the first controller in the codebase to
- * combine RolesGuard with @Roles(), and the pattern later self-service
- * controllers (providers, reservations) should copy. Zero business logic
+ * client-only. `@Roles('client')` is applied per-method, not at class
+ * level: RolesGuard (src/common/guards/roles.guard.ts) reads its metadata
+ * via `reflector.get('roles', context.getHandler())` — handler-only, not
+ * `getAllAndOverride` with the class — so a class-level `@Roles()` is
+ * silently ignored and every route falls through to "no role requirement"
+ * for any authenticated caller, regardless of role. Zero business logic
  * here: each handler validates via a DTO and delegates to ClientsService.
  */
 @ApiTags('clients')
 @ApiBearerAuth()
 @Controller('clients')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('client')
 export class ClientsController {
   constructor(private readonly clientsService: ClientsService) {}
 
   @Get('me')
+  @Roles('client')
   @ApiOperation({ summary: "Get the caller's client profile." })
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
   getMe(@CurrentUser() user: JwtPayload): Promise<ClientResponse> {
@@ -37,6 +39,7 @@ export class ClientsController {
   }
 
   @Patch('me')
+  @Roles('client')
   @ApiOperation({
     summary: "Update the caller's name and/or preferred language.",
   })
@@ -49,6 +52,7 @@ export class ClientsController {
   }
 
   @Get('me/reservations')
+  @Roles('client')
   @ApiOperation({
     summary: 'Paginated reservation history for the caller, newest first.',
   })

@@ -32,6 +32,7 @@ export const ErrorCodes = {
   OUTCOME_WINDOW_CLOSED: { status: HttpStatus.CONFLICT },
   DISPUTE_ALREADY_EXISTS: { status: HttpStatus.CONFLICT },
   DISPUTE_NOT_ALLOWED: { status: HttpStatus.CONFLICT },
+  DISPUTE_ALREADY_RESOLVED: { status: HttpStatus.CONFLICT },
   PAYMENT_VERIFY_FAILED: { status: HttpStatus.CONFLICT },
   PHOTO_LIMIT_REACHED: { status: HttpStatus.UNPROCESSABLE_ENTITY },
   INVALID_FILE_TYPE: { status: HttpStatus.UNPROCESSABLE_ENTITY },

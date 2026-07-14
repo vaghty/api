@@ -36,9 +36,21 @@ type HoldInsertData = Pick<
   id?: string;
 };
 
+export interface ProviderCancellationCount {
+  providerId: string;
+  count: number;
+}
+
 export interface ReservationMetrics {
   byStatus: Partial<Record<ReservationStatus, number>>;
   totalCreated: number;
+  /**
+   * Per-provider count of provider-initiated cancellations in [from,to) by
+   * created_at — the admin fraud-watch signal (docs/roadmap.md §6/§15: "a
+   * rate well above their peers' is a signal worth a manual look"). Sorted
+   * highest-count-first.
+   */
+  providerCancellations: ProviderCancellationCount[];
 }
 
 /**
@@ -238,7 +250,11 @@ export class ReservationRepository {
   /**
    * One grouped query: COUNT(*) GROUP BY status for reservations CREATED in
    * [from, to). byStatus is the per-status breakdown; totalCreated is their
-   * sum, computed from the same result set rather than a second query.
+   * sum, computed from the same result set rather than a second query. A
+   * second grouped query (same window, status=CANCELLED_PROVIDER,
+   * GROUP BY provider_id) feeds providerCancellations — it can't share the
+   * first result set without densifying every (status, provider) pair for a
+   * breakdown that only needs one status.
    */
   async getMetrics(range: {
     from: Date;
@@ -260,6 +276,68 @@ export class ReservationRepository {
       byStatus[row.status] = count;
       totalCreated += count;
     }
-    return { byStatus, totalCreated };
+
+    const cancellationRows = await this.repo
+      .createQueryBuilder('r')
+      .select('r.provider_id', 'providerId')
+      .addSelect('COUNT(*)', 'count')
+      .where('r.created_at >= :from', { from: range.from })
+      .andWhere('r.created_at < :to', { to: range.to })
+      .andWhere('r.status = :status', {
+        status: ReservationStatus.CANCELLED_PROVIDER,
+      })
+      .groupBy('r.provider_id')
+      .orderBy('count', 'DESC')
+      .getRawMany<{ providerId: string; count: string }>();
+
+    return {
+      byStatus,
+      totalCreated,
+      providerCancellations: cancellationRows.map((row) => ({
+        providerId: row.providerId,
+        count: Number(row.count),
+      })),
+    };
+  }
+
+  /**
+   * The admin oversight list (GET /admin/reservations). Same optional
+   * from/to/status construction as listForProviderCalendar, plus an
+   * optional providerId filter — admin sees every provider, not just one.
+   * Loads `provider`/`client` unconditionally: admin sees both parties'
+   * phones regardless of reservation status (the contact-exchange rule
+   * protects strangers from each other, not the platform from its own
+   * admin).
+   */
+  listForAdminPaged(opts: {
+    from?: Date;
+    to?: Date;
+    status?: ReservationStatus;
+    providerId?: string;
+    page: number;
+    limit: number;
+  }): Promise<[Reservation[], number]> {
+    const where: FindOptionsWhere<Reservation> = {};
+    if (opts.from && opts.to) {
+      where.startTime = Between(opts.from, opts.to);
+    } else if (opts.from) {
+      where.startTime = MoreThanOrEqual(opts.from);
+    } else if (opts.to) {
+      where.startTime = LessThanOrEqual(opts.to);
+    }
+    if (opts.status) {
+      where.status = opts.status;
+    }
+    if (opts.providerId) {
+      where.providerId = opts.providerId;
+    }
+
+    return this.repo.findAndCount({
+      where,
+      relations: { provider: true, client: true },
+      order: { startTime: 'DESC' },
+      skip: (opts.page - 1) * opts.limit,
+      take: opts.limit,
+    });
   }
 }
