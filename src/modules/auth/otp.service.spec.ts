@@ -25,6 +25,15 @@ function makeRepo() {
   };
 }
 
+/** `issue()` wraps its body in dataSource.transaction() to hold the per-phone advisory lock for the count-check + insert — the fake below runs the callback against a fake EntityManager whose own `.query` is spied so tests can assert the lock was actually acquired. */
+function makeDataSource() {
+  const em = { query: jest.fn().mockResolvedValue(undefined) };
+  const dataSource = {
+    transaction: jest.fn(async (cb: (em: unknown) => unknown) => cb(em)),
+  };
+  return { dataSource, em };
+}
+
 describe('OtpService', () => {
   const originalPepper = process.env.OTP_PEPPER;
   beforeAll(() => {
@@ -35,10 +44,31 @@ describe('OtpService', () => {
   });
 
   describe('issue', () => {
+    it('acquires a per-phone advisory lock before checking the rate limit — this is what serializes concurrent requests for the same phone', async () => {
+      const repo = makeRepo();
+      const { dataSource, em } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+
+      await service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN);
+
+      expect(em.query).toHaveBeenCalledWith(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        ['+989120000001'],
+      );
+      // The count-check and the insert must run on the SAME transactional
+      // EntityManager the lock was acquired on, not the default (pooled)
+      // repository — otherwise the lock serializes nothing.
+      expect(repo.countRequestsSince).toHaveBeenCalledWith(
+        '+989120000001', expect.any(Date), em,
+      );
+      expect(repo.insert).toHaveBeenCalledWith(expect.anything(), em);
+    });
+
     it('at or above the per-phone hourly cap -> OTP_RATE_LIMITED, no code minted', async () => {
       const repo = makeRepo();
       repo.countRequestsSince.mockResolvedValue(5);
-      const service = new OtpService(repo as never, makeConfig());
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
       await expect(
         service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN),
@@ -48,11 +78,14 @@ describe('OtpService', () => {
 
     it('under the cap: invalidates the previous active code, inserts a hashed new one, returns the plaintext once', async () => {
       const repo = makeRepo();
-      const service = new OtpService(repo as never, makeConfig());
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
       const result = await service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN);
 
-      expect(repo.invalidateActive).toHaveBeenCalledWith('+989120000001', OtpPurpose.CLIENT_LOGIN);
+      expect(repo.invalidateActive).toHaveBeenCalledWith(
+        '+989120000001', OtpPurpose.CLIENT_LOGIN, expect.anything(),
+      );
       expect(result.code).toMatch(/^\d{5}$/);
       expect(result.expiresInSeconds).toBe(120);
 
@@ -68,7 +101,8 @@ describe('OtpService', () => {
     it('no active code (expired, consumed, or never requested) -> OTP_EXPIRED', async () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue(null);
-      const service = new OtpService(repo as never, makeConfig());
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '12345'),
@@ -79,7 +113,8 @@ describe('OtpService', () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('99999') });
       repo.incrementAttempts.mockResolvedValue(6); // > maxAttempts (5)
-      const service = new OtpService(repo as never, makeConfig());
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '00000'),
@@ -91,7 +126,8 @@ describe('OtpService', () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('11111') });
       repo.incrementAttempts.mockResolvedValue(1);
-      const service = new OtpService(repo as never, makeConfig());
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '00000'),
@@ -106,7 +142,8 @@ describe('OtpService', () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('54321') });
       repo.incrementAttempts.mockResolvedValue(1);
-      const service = new OtpService(repo as never, makeConfig());
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '54321'),
@@ -118,7 +155,8 @@ describe('OtpService', () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('54321') });
       repo.incrementAttempts.mockResolvedValue(5); // === maxAttempts, not >
-      const service = new OtpService(repo as never, makeConfig());
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '54321'),

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
 import { OtpCodeRepository } from './repositories/otp-code.repository';
 import { OtpPurpose } from '../../common/enums';
 import { DomainException } from '../../common/exceptions/domain.exception';
@@ -24,6 +25,7 @@ export class OtpService {
   constructor(
     private readonly otpCodeRepository: OtpCodeRepository,
     private readonly config: ConfigService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /**
@@ -32,38 +34,58 @@ export class OtpService {
    * independent second layer), invalidates any still-active previous code so
    * only one is ever live, then inserts the new one hashed. Returns the
    * plaintext once so the caller can SMS it; it is never persisted in the clear.
+   *
+   * The count-check and the insert run inside ONE transaction, serialized by a
+   * Postgres advisory lock keyed on this phone (`pg_advisory_xact_lock`,
+   * released automatically at commit/rollback) — without it, two truly
+   * concurrent requests for the same phone can both read the count before
+   * either one's insert lands, and both pass the cap check (observed directly
+   * under load: 15 concurrent requests against a 5/hour cap produced 15
+   * rows). Locking on `hashtext(phone)` rather than the phone string itself
+   * keeps the lock key a plain int4; a hash collision between two different
+   * phone numbers only costs an unrelated, harmless moment of serialization,
+   * never a correctness issue, since the count/insert queries still filter on
+   * the real phone string.
    */
   async issue(
     phone: string,
     purpose: OtpPurpose,
   ): Promise<{ code: string; expiresInSeconds: number }> {
-    const now = new Date();
-    const perPhoneCap = this.config.getOrThrow<number>(
-      'throttle.otpPerPhonePerHour',
-    );
-    const oneHourAgo = new Date(now.getTime() - 3_600_000);
-    const recentRequests = await this.otpCodeRepository.countRequestsSince(
-      phone,
-      oneHourAgo,
-    );
-    if (recentRequests >= perPhoneCap) {
-      throw new DomainException('OTP_RATE_LIMITED');
-    }
+    return this.dataSource.transaction(async (em) => {
+      await em.query('SELECT pg_advisory_xact_lock(hashtext($1))', [phone]);
 
-    // One active code per (phone, purpose): asking for a new code kills the old.
-    await this.otpCodeRepository.invalidateActive(phone, purpose);
+      const now = new Date();
+      const perPhoneCap = this.config.getOrThrow<number>(
+        'throttle.otpPerPhonePerHour',
+      );
+      const oneHourAgo = new Date(now.getTime() - 3_600_000);
+      const recentRequests = await this.otpCodeRepository.countRequestsSince(
+        phone,
+        oneHourAgo,
+        em,
+      );
+      if (recentRequests >= perPhoneCap) {
+        throw new DomainException('OTP_RATE_LIMITED');
+      }
 
-    const length = this.config.getOrThrow<number>('otp.length');
-    const ttlSeconds = this.config.getOrThrow<number>('otp.ttlSeconds');
-    const code = generateOtpCode(length);
-    await this.otpCodeRepository.insert({
-      phone,
-      purpose,
-      codeHash: hashWithPepper(code),
-      expiresAt: new Date(now.getTime() + ttlSeconds * 1000),
+      // One active code per (phone, purpose): asking for a new code kills the old.
+      await this.otpCodeRepository.invalidateActive(phone, purpose, em);
+
+      const length = this.config.getOrThrow<number>('otp.length');
+      const ttlSeconds = this.config.getOrThrow<number>('otp.ttlSeconds');
+      const code = generateOtpCode(length);
+      await this.otpCodeRepository.insert(
+        {
+          phone,
+          purpose,
+          codeHash: hashWithPepper(code),
+          expiresAt: new Date(now.getTime() + ttlSeconds * 1000),
+        },
+        em,
+      );
+
+      return { code, expiresInSeconds: ttlSeconds };
     });
-
-    return { code, expiresInSeconds: ttlSeconds };
   }
 
   /**

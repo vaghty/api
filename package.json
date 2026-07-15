@@ -24,7 +24,10 @@
     "migration:generate": "dotenv -e .env -- typeorm migration:generate -d ./dist/database/data-source.js",
     "migration:run": "dotenv -e .env -- typeorm migration:run -d ./dist/database/data-source.js",
     "migration:revert": "dotenv -e .env -- typeorm migration:revert -d ./dist/database/data-source.js",
-    "seed:admin": "dotenv -e .env -- node dist/database/seeds/seed-admin.js"
+    "seed:admin": "dotenv -e .env -- node dist/database/seeds/seed-admin.js",
+    "load:hold-race": "dotenv -e .env -- ts-node scripts/load/hold-race.load.ts",
+    "load:availability": "dotenv -e .env -- ts-node scripts/load/availability-sustained.load.ts",
+    "load:otp": "dotenv -e .env -- ts-node scripts/load/otp-under-load.load.ts"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",
@@ -68,6 +71,7 @@
     "@types/luxon": "^3.4.2",
     "@types/node": "^20.10.6",
     "@types/passport-jwt": "^3.0.13",
+    "@types/pg": "^8.20.0",
     "@types/supertest": "^6.0.2",
     "@typescript-eslint/eslint-plugin": "^6.17.0",
     "@typescript-eslint/parser": "^6.17.0",

@@ -77,7 +77,11 @@ describe('KavenegarSmsProvider', () => {
       expect(url).toContain('/api-key-123/sms/send.json');
       expect(url).toContain('sender=10001234');
       expect(url).toContain('receptor=09120000001');
-      expect(decodeURIComponent(url)).toContain('Your booking is confirmed for 09:00');
+      // URLSearchParams form-encodes spaces as '+', not '%20' — decode via
+      // the same query-string parser rather than decodeURIComponent, which
+      // leaves '+' untouched.
+      const message = new URLSearchParams(url.split('?')[1]).get('message');
+      expect(message).toBe('Your booking is confirmed for 09:00');
     });
 
     it('Kavenegar return.status !== 200 throws', async () => {

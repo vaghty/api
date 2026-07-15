@@ -150,3 +150,21 @@ No new Redis connection was introduced for the Phase 16 health checks — `Queue
 | 12 | i18n final check | PASS |
 
 Three genuine code changes resulted from this sweep: `RolesGuard` metadata hardening, `priceRial` upper bound, and Kavenegar adapter phone masking — everything else in the §12 checklist was already correctly implemented in Phases 1–15.
+
+---
+
+## Addendum (Phase 17): item #2 correction — OTP per-phone rate limit had a real concurrency race
+
+This Phase 16 sweep verified item #2 ("OTP rate limiting — per phone and per IP") by **reading** `otp.service.ts` and confirmed the per-phone check-then-insert logic existed — a static read cannot observe what happens when two requests execute that check-then-insert sequence *concurrently*. Phase 17's `scripts/load/otp-under-load.load.ts`, run against the real, running app, found exactly that gap: `OtpService.issue()` read the per-phone count and inserted the new code as two unsynchronized steps, so genuinely concurrent requests for the same phone could all read the count before any of them inserted — 15 concurrent requests against the 5/hour cap produced **15** rows, not 5.
+
+**Fix applied:** `issue()` now wraps the count-check, `invalidateActive`, and `insert` in one transaction, opened with a Postgres advisory lock keyed on `hashtext(phone)` (`SELECT pg_advisory_xact_lock(hashtext($1))`) held for the transaction's lifetime — this serializes concurrent requests for the *same* phone without blocking requests for *different* phones (a hash collision between two different phones would only cost a harmless moment of unrelated serialization, never a correctness issue, since the count/insert queries still filter on the real phone string). `OtpCodeRepository.countRequestsSince` gained an optional trailing `em` parameter so the count runs on the same transactional connection the lock is held on — using the default pooled repository there would have made the lock serialize nothing.
+
+**Verified against real Postgres, not mocks:** `test/int/otp-rate-limit-race.int.spec.ts` fires 15 concurrent HTTP requests for one phone against a real testcontainers Postgres and asserts the row count never exceeds the cap. A mock-based unit test cannot prove this fix — mocks execute injected callbacks sequentially by construction and would pass identically whether or not the lock exists; `otp.service.spec.ts` was updated to assert the lock query is issued and that the count/insert use the transactional `EntityManager`, but that only proves the *shape* of the fix, not that it holds under real concurrency.
+
+**Revised verdict for item #2: FIXED** (was: PASS). Updated in the summary table below for anyone scanning only that table.
+
+| # | Item | Verdict |
+|---|---|---|
+| 2 | OTP dual-layer rate limiting | ~~PASS~~ → **FIXED** (per-phone check-then-insert race closed with an advisory-lock transaction; see addendum) |
+
+**Lesson for future security sweeps:** a checklist item whose failure mode is a *race condition* cannot be cleared by code reading alone, no matter how carefully — only genuine concurrent execution (a load script, a concurrency-focused integration test) can prove or disprove it. Any future §12-style sweep should budget for this explicitly rather than treating a clean code read as sufficient evidence for concurrency-sensitive controls (rate limits, locks, idempotency checks).

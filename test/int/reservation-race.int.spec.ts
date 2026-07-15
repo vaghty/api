@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
 import { DateTime } from 'luxon';
@@ -36,7 +35,14 @@ describe('reservation hold race (non-negotiable)', () => {
 
   beforeAll(async () => {
     infra = await startTestInfra();
-    testApp = await createTestApp(infra);
+    // This spec deliberately fires 200 requests (10 iterations x 20) from
+    // one IP in quick succession — the real THROTTLE_API_PER_IP_PER_MINUTE
+    // default (120/min) starts returning 429s partway through, which is
+    // correct production behavior but would corrupt THIS test's premise
+    // (it's testing the double-booking defense, not the throttler).
+    testApp = await createTestApp(infra, {
+      env: { THROTTLE_API_PER_IP_PER_MINUTE: '100000' },
+    });
     fixtures = createFixtures(testApp.dataSource, testApp.app.get(JwtService));
   });
 
@@ -51,11 +57,18 @@ describe('reservation hold race (non-negotiable)', () => {
       await fixtures.createFullWeekWorkingHours(provider.id);
       const service = await fixtures.createService(provider.id, { durationMin: 30 });
 
-      const tokens = Array.from({ length: 20 }, () =>
+      // Real Client rows, not bare random ids — createHold() inserts
+      // client_id as a real FK, so a client that doesn't exist in the DB
+      // fails the insert with a foreign-key violation (a 500) rather than
+      // the intended 409, which would corrupt this test's whole premise.
+      const clients = await Promise.all(
+        Array.from({ length: 20 }, () => fixtures.createClient()),
+      );
+      const tokens = clients.map((client) =>
         fixtures.mintAccessToken({
-          sub: randomUUID(),
+          sub: client.id,
           role: 'client',
-          phone: `+9893${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
+          phone: client.phone,
         }),
       );
 

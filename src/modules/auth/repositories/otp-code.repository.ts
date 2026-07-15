@@ -83,8 +83,20 @@ export class OtpCodeRepository {
     await this.scoped(em).update({ id }, { consumedAt: new Date() });
   }
 
-  /** created_at >= since, purpose-agnostic on purpose — per-phone OTP-request rate limiting. */
-  countRequestsSince(phone: string, since: Date): Promise<number> {
-    return this.repo.countBy({ phone, createdAt: MoreThan(since) });
+  /**
+   * created_at >= since, purpose-agnostic on purpose — per-phone OTP-request
+   * rate limiting. Accepts `em` (unlike other plain reads in this class)
+   * because OtpService.issue() runs this check inside the SAME transaction
+   * that holds its per-phone advisory lock — the count and the eventual
+   * insert must observe each other, which only holds if both run on the one
+   * connection the lock is scoped to, not a different connection pulled
+   * from the pool.
+   */
+  countRequestsSince(
+    phone: string,
+    since: Date,
+    em?: EntityManager,
+  ): Promise<number> {
+    return this.scoped(em).countBy({ phone, createdAt: MoreThan(since) });
   }
 }

@@ -109,7 +109,13 @@ export async function createTestApp(
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 
   await app.init();
-  await app.getHttpAdapter().getInstance().ready();
+  // Bind a real ephemeral port up front rather than leaving supertest to
+  // implicitly .listen() on the first request: under real concurrency
+  // (the 20-parallel-holds race spec), many simultaneous first requests
+  // against a not-yet-listening server race on that implicit listen() and
+  // several sockets get ECONNRESET — observed directly. Listening once,
+  // here, before any test fires a request, avoids the race entirely.
+  await app.listen(0);
 
   const dataSource = moduleRef.get(DataSource);
 

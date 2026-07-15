@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import request from 'supertest';
 import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
+import { normalizeIranPhone } from '../../src/common/utils/phone.util';
 
 jest.setTimeout(120_000);
 
@@ -28,18 +29,6 @@ describe('refresh-token rotation and family-kill on reuse', () => {
     await stopTestInfra(infra);
   });
 
-  async function loginAndGetCode(phone: string): Promise<void> {
-    const logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
-    try {
-      const res = await request(testApp.app.getHttpServer())
-        .post('/api/v1/auth/otp/request')
-        .send({ phone, role: 'client' });
-      expect(res.status).toBe(201);
-    } finally {
-      logSpy.mockRestore();
-    }
-  }
-
   async function verifyWithScrapedCode(phone: string): Promise<{ accessToken: string; refreshToken: string }> {
     const logged: string[] = [];
     const logSpy = jest
@@ -53,7 +42,8 @@ describe('refresh-token rotation and family-kill on reuse', () => {
         .post('/api/v1/auth/otp/request')
         .send({ phone, role: 'client' });
       expect(res.status).toBe(201);
-      const smsLine = logged.find((line) => line.includes('MOCK SMS'));
+      const normalizedPhone = normalizeIranPhone(phone);
+      const smsLine = logged.find((line) => line.includes('MOCK SMS') && line.includes(normalizedPhone));
       const match = smsLine?.match(/\b(\d{5})\b/);
       if (!match) {
         throw new Error(`Could not scrape OTP code from mock SMS log: ${JSON.stringify(logged)}`);
