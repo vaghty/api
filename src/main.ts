@@ -100,6 +100,33 @@ async function bootstrap() {
       .setDescription('The Uranium reservation platform API')
       .setVersion('1.0')
       .addBearerAuth()
+      .addTag('health', 'Liveness/readiness — unauthenticated, unthrottled')
+      .addTag('auth', 'OTP request/verify, refresh, logout')
+      .addTag('clients', "A client's own profile and reservation history")
+      .addTag(
+        'providers',
+        'Provider self-service: profile, photos, services, working hours, exceptions, calendar',
+      )
+      .addTag(
+        'public',
+        'Unauthenticated uranium.com/:username surface — profile, availability, next-available',
+      )
+      .addTag(
+        'reservations',
+        'The booking lifecycle: hold, confirm, cancel, reschedule, outcome, dispute',
+      )
+      .addTag(
+        'payments',
+        'Gateway callback (public) and authenticated payment status lookup',
+      )
+      .addTag(
+        'payouts',
+        "A provider's own payout history and the admin's aggregation trio",
+      )
+      .addTag(
+        'admin',
+        'Provider approval, dispute resolution, oversight lists, KPI metrics',
+      )
       .build();
     const document = SwaggerModule.createDocument(app, config);
     SwaggerModule.setup('docs', app, document, { useGlobalPrefix: true });

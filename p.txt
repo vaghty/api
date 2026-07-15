@@ -1,8 +1,8 @@
-i have this uranium project and i have documented everything for you read these docs all @docs/uranium.md  , @docs/tech.md  , to know my desire and goal for version 1 of this product,
+i have this uranium project and i have documented everything for you read these docs all @backend/docs/uranium.md  , @backend/docs/tech.md  , to know my desire and goal for version 1 of this product,
 
-we are currently at the phase 15 of the implementation roadmap, @docs/roadmap.md  
-fully read and analyze the phase 15 of the roadmap as its very important and critical and i want you to generate a complete end to end plan containing detailed information and instructions to build  every single requirement in the phase 15 properly and with the highest quality in the project,
-also analyze our current state in the source code @src/  and be aware of the complete goal and definition of done for phase 15, it must be done perfectly,
+we are currently at the phase 16 of the implementation roadmap, @backend/docs/roadmap.md  
+fully read and analyze the phase 16 of the roadmap as its very important and critical and i want you to generate a complete end to end plan containing detailed information and instructions to build  every single requirement in the phase 16 properly and with the highest quality in the project,
+also analyze our current state in the source code @backend/src/  and be aware of the complete goal and definition of done for phase 16, it must be done perfectly,
 follow the best practices, clean code and clean architecture and SOLID principles,
 plan a complete detailed step by step execution plan and keep addin detailes until its fully stisfied then you can start implementing the tasks and exectue the plan.
 make no mistakes and go for it.

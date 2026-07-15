@@ -9,15 +9,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { PayoutsService } from './payouts.service';
 import { PayoutPeriodDto } from './dto/payout-period.dto';
 import { ListAdminPayoutsQueryDto } from './dto/list-admin-payouts.query';
 import { PayoutResponse } from './dto/payout.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
+import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { PaginationQueryDto } from '../../common/dto/pagination.query';
 import { Paginated } from '../../common/dto/paginated.response';
@@ -31,18 +34,23 @@ import { Paginated } from '../../common/dto/paginated.response';
  * single class-level prefix, mirroring how ReservationsController mixes
  * client- and provider-only routes under per-method @Roles() instead of a
  * class-level one. Zero business logic here: every handler delegates to
- * exactly one service method.
+ * exactly one service method. ApiThrottlerGuard applies the generous 'api'
+ * catch-all tier (Phase 16 — this controller had zero rate limiting before);
+ * the other three named tiers don't apply here, so the class skips them
+ * uniformly.
  */
 @ApiTags('payouts')
 @ApiBearerAuth()
 @Controller()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ApiThrottlerGuard)
+@SkipThrottle({ default: true, public: true, paymentCallback: true })
 export class PayoutsController {
   constructor(private readonly payoutsService: PayoutsService) {}
 
   @Get('providers/me/payouts')
   @Roles('provider')
   @ApiOperation({ summary: 'Own payout history with line items.' })
+  @ApiPaginatedResponse(PayoutResponse)
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
   listOwn(
     @CurrentUser() user: JwtPayload,

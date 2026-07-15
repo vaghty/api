@@ -83,3 +83,18 @@ export function toLocalIranFormat(e164: string): string {
   }
   return `0${e164.slice(3)}`;
 }
+
+/**
+ * Masks a phone number for logs (docs/roadmap.md §G: "phones logged as
+ * +98…last4"). Accepts either E.164 or local Iranian format — real SMS
+ * adapter code paths pass whichever form they already hold; both end in the
+ * same last-4-digit format regardless of input shape. Not a validator: a
+ * malformed/foreign number is masked as best-effort rather than thrown, since
+ * this only ever runs on the logging side path, never a value that reaches
+ * the network.
+ */
+export function maskPhoneForLog(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  const last4 = digits.slice(-4);
+  return `+98…${last4}`;
+}

@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AdminService } from './admin.service';
 import { MetricsService } from './metrics.service';
 import { ListAdminProvidersQueryDto } from './dto/list-admin-providers.query';
@@ -22,9 +23,11 @@ import { AdminMetricsResponse } from './dto/admin-metrics.response';
 import { PaymentResponse } from '../payments/dto/payment.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
+import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { PaginationQueryDto } from '../../common/dto/pagination.query';
 import { Paginated } from '../../common/dto/paginated.response';
@@ -34,25 +37,26 @@ import { Paginated } from '../../common/dto/paginated.response';
  * approve/suspend, dispute resolution, read-only reservation/payment
  * oversight, and KPI metrics. There is no admin UI in this repo — these
  * endpoints plus Swagger ARE the panel. `@Roles('admin')` is applied
- * per-method, not at class level: RolesGuard (src/common/guards/roles.guard.ts)
- * reads its metadata via `reflector.get('roles', context.getHandler())` —
- * handler-only, not `getAllAndOverride` with the class — so a class-level
- * `@Roles()` here would be silently ignored and every route would fall
- * through to "no role requirement" for any authenticated caller. Every
- * other controller in this codebase (ReservationsController,
- * PayoutsController, etc.) applies `@Roles()` per-method for exactly this
- * reason; matched here even though every route happens to need the same
- * role. `@Controller()` with full literal per-method paths, matching
- * PayoutsController's own admin/payouts* routes, since these span several
- * path families (admin/providers, admin/disputes, admin/reservations,
- * admin/payments, admin/metrics) rather than one shared prefix. Zero
- * business logic here: every handler validates via a DTO/param and
- * delegates to exactly one service method.
+ * per-method, not at class level, as a matter of convention across every
+ * controller in this codebase — RolesGuard now reads `@Roles()` via
+ * `getAllAndOverride([handler, class])` (Phase 16 hardening), so a
+ * class-level `@Roles()` would work too, but per-method keeps the required
+ * role visible right next to each handler; matched here even though every
+ * route happens to need the same role. `@Controller()` with full literal
+ * per-method paths, matching PayoutsController's own admin/payouts* routes,
+ * since these span several path families (admin/providers, admin/disputes,
+ * admin/reservations, admin/payments, admin/metrics) rather than one shared
+ * prefix. Zero business logic here: every handler validates via a DTO/param
+ * and delegates to exactly one service method. ApiThrottlerGuard applies the
+ * generous 'api' catch-all tier (Phase 16 — this controller had zero rate
+ * limiting before, even though it's the admin panel); the other three named
+ * tiers don't apply here, so the class skips them uniformly.
  */
 @ApiTags('admin')
 @ApiBearerAuth()
 @Controller()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ApiThrottlerGuard)
+@SkipThrottle({ default: true, public: true, paymentCallback: true })
 export class AdminController {
   constructor(
     private readonly adminService: AdminService,
@@ -65,6 +69,7 @@ export class AdminController {
     summary:
       'Provider review queue (default: pending), full profiles incl. photos.',
   })
+  @ApiPaginatedResponse(AdminProviderResponse)
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   listProviders(
     @Query() query: ListAdminProvidersQueryDto,
@@ -107,6 +112,7 @@ export class AdminController {
   @ApiOperation({
     summary: 'Open disputes queue with full reservation/party/payment context.',
   })
+  @ApiPaginatedResponse(AdminDisputeResponse)
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   listDisputes(
     @Query() query: PaginationQueryDto,
@@ -138,6 +144,7 @@ export class AdminController {
   @Get('admin/reservations')
   @Roles('admin')
   @ApiOperation({ summary: 'Read-only reservation oversight list.' })
+  @ApiPaginatedResponse(AdminReservationResponse)
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   listReservations(
     @Query() query: ListAdminReservationsQueryDto,
@@ -148,6 +155,7 @@ export class AdminController {
   @Get('admin/payments')
   @Roles('admin')
   @ApiOperation({ summary: 'Read-only payment oversight list.' })
+  @ApiPaginatedResponse(PaymentResponse)
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   listPayments(
     @Query() query: ListAdminPaymentsQueryDto,

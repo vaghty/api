@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { ReservationsService } from './reservations.service';
 import { Reservation } from './entities/reservation.entity';
 import { CreateReservationDto } from './dto/create-reservation.dto';
@@ -23,6 +24,7 @@ import { ReservationDetailResponse } from './dto/reservation-detail.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { OwnershipGuard } from '../../common/guards/ownership.guard';
+import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CheckOwnership } from '../../common/decorators/check-ownership.decorator';
@@ -37,11 +39,15 @@ import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
  * @CheckOwnership metadata (POST / has none), so it's safe to apply
  * uniformly here rather than per-method. Zero business logic: every handler
  * validates via a DTO/param and delegates to exactly one service method.
+ * ApiThrottlerGuard applies the generous 'api' catch-all tier (Phase 16 —
+ * this controller had zero rate limiting before); the other three named
+ * tiers don't apply here, so the class skips them uniformly.
  */
 @ApiTags('reservations')
 @ApiBearerAuth()
 @Controller('reservations')
-@UseGuards(JwtAuthGuard, RolesGuard, OwnershipGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, OwnershipGuard, ApiThrottlerGuard)
+@SkipThrottle({ default: true, public: true, paymentCallback: true })
 export class ReservationsController {
   constructor(private readonly reservationsService: ReservationsService) {}
 

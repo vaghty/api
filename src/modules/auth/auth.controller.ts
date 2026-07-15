@@ -19,6 +19,7 @@ import {
   VerifyOtpResponse,
 } from './dto/auth-session.response';
 import { OtpThrottlerGuard } from '../../common/guards/otp-throttler.guard';
+import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
@@ -30,20 +31,23 @@ import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
  * zero business logic — it validates the body via a DTO, resolves the request
  * language for the OTP SMS, and delegates to AuthService. The OTP routes carry
  * OtpThrottlerGuard (per-IP cap); the per-phone cap lives in the service, so the
- * two rate-limit layers are independent. @SkipThrottle({ public: true }) keeps
- * this controller bound only to the 'default' (OTP-sized) named throttler tier
- * — ThrottlerModule also registers a much looser 'public' tier for
- * modules/public (Phase 9), and any ThrottlerGuard subclass enforces every
- * configured tier unless a route opts out of the ones that aren't its own.
+ * two rate-limit layers are independent. Refresh/logout carry ApiThrottlerGuard
+ * (the generous catch-all tier) since neither had any rate limiting before
+ * Phase 16 despite being reachable without an OTP. Each method declares its
+ * @SkipThrottle set fully explicitly rather than relying on a class-level
+ * default: this controller mixes routes with genuinely different active tiers
+ * ('default' for OTP, 'api' for refresh/logout), and SkipThrottle merges
+ * per-tier-key (method overrides class per key, falls through otherwise) — an
+ * inherited class-level skip here would be easy to get subtly wrong.
  */
 @ApiTags('auth')
 @Controller('auth')
-@SkipThrottle({ public: true })
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('otp/request')
   @UseGuards(OtpThrottlerGuard)
+  @SkipThrottle({ public: true, paymentCallback: true, api: true })
   @ApiOperation({ summary: 'Send an OTP to a phone number for a given role.' })
   @ApiErrorResponses('VALIDATION_ERROR', 'OTP_RATE_LIMITED')
   requestOtp(
@@ -57,6 +61,7 @@ export class AuthController {
 
   @Post('otp/verify')
   @UseGuards(OtpThrottlerGuard)
+  @SkipThrottle({ public: true, paymentCallback: true, api: true })
   @ApiOperation({
     summary:
       'Verify a code and issue tokens; creates the account on first use.',
@@ -77,6 +82,8 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @UseGuards(ApiThrottlerGuard)
+  @SkipThrottle({ default: true, public: true, paymentCallback: true })
   @ApiOperation({ summary: 'Rotate a refresh token for a new token pair.' })
   @ApiErrorResponses('VALIDATION_ERROR', 'REFRESH_TOKEN_INVALID')
   refresh(@Body() dto: RefreshTokenDto): Promise<AuthTokensResponse> {
@@ -84,7 +91,8 @@ export class AuthController {
   }
 
   @Post('logout')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, ApiThrottlerGuard)
+  @SkipThrottle({ default: true, public: true, paymentCallback: true })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Revoke a refresh token (idempotent).' })

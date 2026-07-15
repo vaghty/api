@@ -18,6 +18,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { FastifyRequest } from 'fastify';
 import { ProvidersService } from './providers.service';
 import { ServicesService } from './services.service';
@@ -45,9 +46,11 @@ import {
 import { ProviderReservationResponse } from './dto/provider-reservation.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
+import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { Paginated } from '../../common/dto/paginated.response';
@@ -59,19 +62,21 @@ import { Paginated } from '../../common/dto/paginated.response';
  * OwnershipGuard is unnecessary; the four sub-resource repositories
  * (photos/services/exceptions) enforce ownership via findOwned(id,
  * providerId) instead (docs/roadmap.md Phase 7). `@Roles('provider')` is
- * applied per-method, not at class level: RolesGuard
- * (src/common/guards/roles.guard.ts) reads its metadata via
- * `reflector.get('roles', context.getHandler())` — handler-only, not
- * `getAllAndOverride` with the class — so a class-level `@Roles()` is
- * silently ignored and every route falls through to "no role requirement"
- * for any authenticated caller, regardless of role. Zero business logic in
+ * applied per-method, not at class level, as a matter of convention across
+ * every controller in this codebase — RolesGuard now reads `@Roles()` via
+ * `getAllAndOverride([handler, class])` (Phase 16 hardening), so a
+ * class-level `@Roles()` would in fact work too, but per-method keeps the
+ * required role visible right next to each handler. Zero business logic in
  * this class: every handler validates via a DTO and delegates to one
- * service.
+ * service. ApiThrottlerGuard applies the generous 'api' catch-all tier
+ * (Phase 16 — this controller had zero rate limiting before); the other
+ * three named tiers don't apply here, so the class skips them uniformly.
  */
 @ApiTags('providers')
 @ApiBearerAuth()
 @Controller('providers/me')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ApiThrottlerGuard)
+@SkipThrottle({ default: true, public: true, paymentCallback: true })
 export class ProvidersController {
   constructor(
     private readonly providersService: ProvidersService,
@@ -288,6 +293,7 @@ export class ProvidersController {
   @ApiOperation({
     summary: 'Paginated reservation calendar for the caller.',
   })
+  @ApiPaginatedResponse(ProviderReservationResponse)
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   listReservations(
     @CurrentUser() user: JwtPayload,

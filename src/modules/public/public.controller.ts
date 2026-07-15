@@ -16,14 +16,16 @@ import { ApiErrorResponses } from '../../common/decorators/api-error-responses.d
  * here on purpose: there is no global auth guard registered in app.module,
  * so simply not applying one is what keeps this public. Zero business logic
  * in this class, per §C.1 — every handler validates via a DTO and delegates
- * to PublicService. @SkipThrottle({ default: true }) keeps this controller
- * bound only to the 'public' (looser, per-minute) named throttler tier, not
- * the OTP-sized 'default' one — see app.module.ts's ThrottlerModule config.
+ * to PublicService. @SkipThrottle keeps this controller bound only to the
+ * 'public' (looser, per-minute) named throttler tier, skipping the other
+ * three ('default' OTP-sized, 'paymentCallback', 'api') — see
+ * app.module.ts's ThrottlerModule config for why every tier must be
+ * explicitly skipped rather than just the ones a route happens to care about.
  */
 @ApiTags('public')
 @Controller('public/providers')
 @UseGuards(PublicThrottlerGuard)
-@SkipThrottle({ default: true })
+@SkipThrottle({ default: true, paymentCallback: true, api: true })
 export class PublicController {
   constructor(private readonly publicService: PublicService) {}
 

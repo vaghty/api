@@ -4,23 +4,29 @@ import { PaymentGateway, PaymentStatus } from '../../../common/enums';
 
 /** Response for GET /payments/:id — owner (via the reservation's client/provider) or admin only. */
 export class PaymentResponse {
-  @ApiProperty() id: string;
+  @ApiProperty({ example: '3fa85f64-5717-4562-b3fc-2c963f66afa6' }) id: string;
 
-  @ApiProperty() reservationId: string;
+  @ApiProperty({ example: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d' })
+  reservationId: string;
 
-  @ApiProperty({ enum: PaymentGateway }) gateway: PaymentGateway;
+  @ApiProperty({ enum: PaymentGateway, example: PaymentGateway.ZARINPAL })
+  gateway: PaymentGateway;
 
-  @ApiProperty() amountRial: number;
+  @ApiProperty({ example: 500000 }) amountRial: number;
 
-  @ApiProperty({ enum: PaymentStatus }) status: PaymentStatus;
+  @ApiProperty({ enum: PaymentStatus, example: PaymentStatus.SUCCEEDED })
+  status: PaymentStatus;
 
-  @ApiProperty() gatewayReference: string;
+  @ApiProperty({ example: 'A00000000000000000000000000123456789' })
+  gatewayReference: string;
 
-  @ApiProperty({ nullable: true }) gatewayVerificationRef: string | null;
+  @ApiProperty({ nullable: true, example: '123456789' })
+  gatewayVerificationRef: string | null;
 
-  @ApiProperty({ nullable: true }) verifiedAt: Date | null;
+  @ApiProperty({ nullable: true, example: '2026-07-15T09:35:00.000Z' })
+  verifiedAt: Date | null;
 
-  @ApiProperty() createdAt: Date;
+  @ApiProperty({ example: '2026-07-15T09:30:00.000Z' }) createdAt: Date;
 
   static fromEntity(payment: Payment): PaymentResponse {
     return {

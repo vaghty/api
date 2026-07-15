@@ -59,6 +59,8 @@ export interface Config {
     otpPerPhonePerHour: number;
     otpPerIpPerHour: number;
     publicPerIpPerMinute: number;
+    paymentCallbackPerIpPerMinute: number;
+    apiPerIpPerMinute: number;
   };
   i18n: {
     defaultLang: 'en' | 'fa';
@@ -152,6 +154,20 @@ export default (): Config => ({
     ),
     publicPerIpPerMinute: parseInt(
       process.env.THROTTLE_PUBLIC_PER_IP_PER_MINUTE || '60',
+      10,
+    ),
+    // Tighter than 'public' — the gateway calls this endpoint, not a browser,
+    // so legitimate traffic volume is inherently low (roadmap §G: ~30/min/IP).
+    paymentCallbackPerIpPerMinute: parseInt(
+      process.env.THROTTLE_PAYMENT_CALLBACK_PER_IP_PER_MINUTE || '30',
+      10,
+    ),
+    // Generous catch-all floor for every authenticated route with no
+    // bespoke tier (reservations, clients, providers, payouts, admin) —
+    // defense against a leaked/compromised token or blunt abuse, not a
+    // precision limit (roadmap §G: "everything else generous defaults").
+    apiPerIpPerMinute: parseInt(
+      process.env.THROTTLE_API_PER_IP_PER_MINUTE || '120',
       10,
     ),
   },

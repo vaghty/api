@@ -4,15 +4,21 @@ import { DisputeStatus } from '../../../common/enums';
 
 /** Response for POST /reservations/:id/dispute. */
 export class DisputeResponse {
-  @ApiProperty() id: string;
+  @ApiProperty({ example: '3fa85f64-5717-4562-b3fc-2c963f66afa6' }) id: string;
 
-  @ApiProperty() reservationId: string;
+  @ApiProperty({ example: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d' })
+  reservationId: string;
 
-  @ApiProperty({ enum: DisputeStatus }) status: DisputeStatus;
+  @ApiProperty({ enum: DisputeStatus, example: DisputeStatus.OPEN })
+  status: DisputeStatus;
 
-  @ApiProperty() reason: string;
+  @ApiProperty({
+    example:
+      'The provider was actually present and available at the booked time.',
+  })
+  reason: string;
 
-  @ApiProperty() createdAt: Date;
+  @ApiProperty({ example: '2026-07-15T10:00:00.000Z' }) createdAt: Date;
 
   static fromEntity(dispute: Dispute): DisputeResponse {
     return {

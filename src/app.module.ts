@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import configuration from './config/configuration';
 import { configValidationSchema } from './config/validation.schema';
 import { dataSourceOptions } from './database/data-source';
-import { HealthController } from './health.controller';
+import { HealthModule } from './health.module';
 import { CommonAuthModule } from './common/common-auth.module';
 import { StorageModule } from './common/storage/storage.module';
 import { ClientsModule } from './modules/clients/clients.module';
@@ -66,15 +66,26 @@ import { QueueModule } from './modules/queue/queue.module';
       }),
     }),
     // ThrottlerModule is global: it registers the storage/options every
-    // ThrottlerGuard subclass consumes. Two independent named tiers:
-    // 'default' is the hourly, tightly-sized OTP cap (OtpThrottlerGuard,
-    // /auth/otp/*); 'public' is a much looser per-minute scraping floor for
-    // the unauthenticated /public/* routes (PublicThrottlerGuard). Because a
-    // ThrottlerGuard enforces EVERY configured named tier on any route it
-    // guards, each controller opts out of the tier that isn't its own via
-    // @SkipThrottle({ <name>: true }) — see auth.controller.ts and
-    // public.controller.ts. A generic app-wide default beyond these two is
-    // deferred to the §G hardening pass.
+    // ThrottlerGuard subclass consumes. Four independent named tiers:
+    //   - 'default': the hourly, tightly-sized OTP cap (OtpThrottlerGuard,
+    //     /auth/otp/*).
+    //   - 'public': a much looser per-minute scraping floor for the
+    //     unauthenticated /public/* routes (PublicThrottlerGuard).
+    //   - 'paymentCallback': tighter than 'public' for the gateway's own
+    //     redirect target — legitimate volume is one hit per checkout, not
+    //     browsing traffic (PaymentCallbackThrottlerGuard).
+    //   - 'api': the generous catch-all floor for every authenticated route
+    //     with no bespoke tier — reservations, clients, providers, payouts,
+    //     admin, token refresh/logout (ApiThrottlerGuard).
+    // A ThrottlerGuard instance attempts EVERY configured tier on any route
+    // it guards unless that tier is explicitly skipped — limits combine as
+    // "all active tiers must pass," so the effective limit on a route is the
+    // MINIMUM across every tier it doesn't skip. Every guarded route in this
+    // app therefore skips the three tiers that are not its own via
+    // @SkipThrottle({ <name>: true, ... }) — see auth.controller.ts,
+    // public.controller.ts, payments.controller.ts, and the class-level
+    // @SkipThrottle on clients/providers/reservations/payouts/admin
+    // controllers.
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -88,6 +99,19 @@ import { QueueModule } from './modules/queue/queue.module';
             name: 'public',
             ttl: 60_000,
             limit: config.get<number>('throttle.publicPerIpPerMinute', 60),
+          },
+          {
+            name: 'paymentCallback',
+            ttl: 60_000,
+            limit: config.get<number>(
+              'throttle.paymentCallbackPerIpPerMinute',
+              30,
+            ),
+          },
+          {
+            name: 'api',
+            ttl: 60_000,
+            limit: config.get<number>('throttle.apiPerIpPerMinute', 120),
           },
         ],
       }),
@@ -126,7 +150,10 @@ import { QueueModule } from './modules/queue/queue.module';
     // verification, payouts, outcome defaults) — every module above that
     // needs to enqueue a job depends on this via its exported producers.
     QueueModule,
+    // Phase 16: liveness/readiness. Imports QueueModule itself (for
+    // QueueHealthIndicator), so it's declared after QueueModule for
+    // readability even though Nest's DI doesn't require import ordering.
+    HealthModule,
   ],
-  controllers: [HealthController],
 })
 export class AppModule {}

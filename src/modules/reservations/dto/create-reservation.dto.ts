@@ -27,6 +27,7 @@ export class CreateReservationDto {
     type: [String],
     minItems: 1,
     maxItems: 10,
+    example: ['3fa85f64-5717-4562-b3fc-2c963f66afa6'],
     description:
       'One or more service ids to book together; durations/prices are summed.',
   })

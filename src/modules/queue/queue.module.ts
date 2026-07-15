@@ -21,6 +21,7 @@ import { RemindersProcessor } from './processors/reminders.processor';
 import { PaymentVerificationProcessor } from './processors/payment-verification.processor';
 import { PayoutsProcessor } from './processors/payouts.processor';
 import { OutcomeDefaultProcessor } from './processors/outcome-default.processor';
+import { QueueHealthIndicator } from './queue-health.indicator';
 
 /**
  * Everything slow, delayed, or repeated runs through BullMQ on Redis
@@ -131,6 +132,7 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
     PaymentVerificationProcessor,
     PayoutsProcessor,
     OutcomeDefaultProcessor,
+    QueueHealthIndicator,
   ],
   exports: [
     HoldExpiryProducer,
@@ -138,6 +140,10 @@ import { OutcomeDefaultProcessor } from './processors/outcome-default.processor'
     RemindersProducer,
     PaymentVerificationProducer,
     OutcomeDefaultProducer,
+    // Phase 16: HealthModule injects this for GET /health/ready's Redis +
+    // per-queue reachability checks (docs/roadmap.md §10's own note names
+    // this exact class for that purpose).
+    QueueHealthIndicator,
   ],
 })
 export class QueueModule implements OnModuleInit {

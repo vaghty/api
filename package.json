@@ -5,6 +5,7 @@
   "author": "Uranium Team",
   "private": true,
   "license": "UNLICENSED",
+  "packageManager": "yarn@4.17.0",
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",

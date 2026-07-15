@@ -7,14 +7,20 @@ import {
   Redirect,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PaymentsService } from './payments.service';
 import { PaymentCallbackQueryDto } from './dto/payment-callback.query';
 import { PaymentResponse } from './dto/payment.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
-import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard';
+import { PaymentCallbackThrottlerGuard } from '../../common/guards/payment-callback-throttler.guard';
+import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
@@ -42,11 +48,16 @@ export class PaymentsController {
    */
   @Get('callback/:gateway')
   @Redirect()
-  @UseGuards(PublicThrottlerGuard)
-  @SkipThrottle({ default: true })
+  @UseGuards(PaymentCallbackThrottlerGuard)
+  @SkipThrottle({ default: true, public: true, api: true })
   @ApiOperation({
     summary:
       'Gateway redirect target after checkout. Never trusted directly — always re-verified server-to-server before a reservation is confirmed.',
+  })
+  @ApiResponse({
+    status: 302,
+    description:
+      'Redirects to FRONTEND_PAYMENT_SUCCESS_URL or FRONTEND_PAYMENT_FAILURE_URL depending on verification outcome. This handler always redirects — it never returns the { error } envelope, even on failure.',
   })
   async callbackGet(
     @Param('gateway') gateway: string,
@@ -62,11 +73,16 @@ export class PaymentsController {
 
   @Post('callback/:gateway')
   @Redirect()
-  @UseGuards(PublicThrottlerGuard)
-  @SkipThrottle({ default: true })
+  @UseGuards(PaymentCallbackThrottlerGuard)
+  @SkipThrottle({ default: true, public: true, api: true })
   @ApiOperation({
     summary:
       'POST alias of the callback above, for gateways that redirect via POST.',
+  })
+  @ApiResponse({
+    status: 302,
+    description:
+      'Redirects to FRONTEND_PAYMENT_SUCCESS_URL or FRONTEND_PAYMENT_FAILURE_URL depending on verification outcome. This handler always redirects — it never returns the { error } envelope, even on failure.',
   })
   async callbackPost(
     @Param('gateway') gateway: string,
@@ -76,7 +92,8 @@ export class PaymentsController {
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, ApiThrottlerGuard)
+  @SkipThrottle({ default: true, public: true, paymentCallback: true })
   @Roles('client', 'provider', 'admin')
   @ApiBearerAuth()
   @ApiOperation({

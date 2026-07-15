@@ -4,19 +4,21 @@ import { ReservationStatus } from '../../../common/enums';
 
 /** Response for POST /reservations, per docs/roadmap.md §11.3 step 7. */
 export class CreateReservationResponse {
-  @ApiProperty() id: string;
+  @ApiProperty({ example: '3fa85f64-5717-4562-b3fc-2c963f66afa6' }) id: string;
 
-  @ApiProperty({ enum: ReservationStatus }) status: ReservationStatus;
+  @ApiProperty({ enum: ReservationStatus, example: ReservationStatus.HELD })
+  status: ReservationStatus;
 
   @ApiProperty({
     nullable: true,
+    example: '2026-07-15T09:40:00.000Z',
     description: 'When the hold auto-releases if unpaid.',
   })
   expiresAt: Date | null;
 
-  @ApiProperty() totalPriceRial: number;
+  @ApiProperty({ example: 500000 }) totalPriceRial: number;
 
-  @ApiProperty() totalDurationMin: number;
+  @ApiProperty({ example: 30 }) totalDurationMin: number;
 
   static fromEntity(reservation: Reservation): CreateReservationResponse {
     return {

@@ -56,6 +56,8 @@ export const configValidationSchema = Joi.object({
   THROTTLE_OTP_PER_PHONE_PER_HOUR: Joi.number().default(5),
   THROTTLE_OTP_PER_IP_PER_HOUR: Joi.number().default(20),
   THROTTLE_PUBLIC_PER_IP_PER_MINUTE: Joi.number().default(60),
+  THROTTLE_PAYMENT_CALLBACK_PER_IP_PER_MINUTE: Joi.number().default(30),
+  THROTTLE_API_PER_IP_PER_MINUTE: Joi.number().default(120),
   DEFAULT_LANG: Joi.string().valid('en', 'fa').default('fa'),
   OTP_PEPPER: Joi.string().min(16).required(),
   UPLOAD_DIR: Joi.string().default('./uploads'),
@@ -69,5 +71,15 @@ export const configValidationSchema = Joi.object({
   FRONTEND_PAYMENT_FAILURE_URL: Joi.string()
     .uri()
     .default('http://localhost:5173/payment/failure'),
-  CORS_ORIGIN: Joi.string().optional().allow(''),
+  // Optional in dev (main.ts falls back to reflecting every origin). In
+  // production an unset value would silently lock CORS to deny-all (main.ts's
+  // `?? false` fallback) rather than fail the boot — required here instead,
+  // matching the OTP_PEPPER-style "fail loudly on bad config" convention.
+  CORS_ORIGIN: Joi.string()
+    .optional()
+    .allow('')
+    .when('NODE_ENV', {
+      is: 'production',
+      then: Joi.string().required().min(1),
+    }),
 });

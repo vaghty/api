@@ -8,6 +8,7 @@ import {
   Min,
 } from 'class-validator';
 import { i18nValidationMessage } from 'nestjs-i18n';
+import { MAX_PRICE_RIAL } from './create-service.dto';
 
 /**
  * Body for PATCH /providers/me/services/:id. Same bounds as creation, all
@@ -30,9 +31,14 @@ export class UpdateServiceDto {
   @Max(480, { message: i18nValidationMessage('validation.max') })
   durationMin?: number;
 
-  @ApiPropertyOptional({ minimum: 0, example: 500000 })
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: MAX_PRICE_RIAL,
+    example: 500000,
+  })
   @IsOptional()
   @IsInt({ message: i18nValidationMessage('validation.positiveInt') })
   @Min(0, { message: i18nValidationMessage('validation.min') })
+  @Max(MAX_PRICE_RIAL, { message: i18nValidationMessage('validation.max') })
   priceRial?: number;
 }
