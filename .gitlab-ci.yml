@@ -1,0 +1,155 @@
+# Uranium backend CI/CD pipeline (docs/roadmap.md §I — Phase 18).
+#
+# Stages, strictly in the order the roadmap prescribes:
+#   lint -> unit -> integration -> build -> deploy
+#
+# Integration/e2e specs already depend on `testcontainers` (test/support/
+# containers.ts) to boot their own real, ephemeral Postgres + Redis per run —
+# they do NOT expect fixed `postgres`/`redis` service hostnames. So this
+# pipeline gives those jobs a reachable Docker daemon (docker:dind) instead of
+# GitLab `services:` databases; testcontainers' own dockerode client talks to
+# that daemon directly over HTTP and never shells out to a `docker` CLI
+# binary, so the job image can stay plain `node:20-slim` throughout. This is
+# the "pick one and document it" choice the roadmap calls for.
+#
+# Requires a GitLab Runner configured with a privileged Docker executor —
+# `docker:dind` cannot start on an unprivileged runner. Registry auth uses
+# GitLab's own predefined CI_REGISTRY_* variables, so no manual secrets setup
+# is needed as long as this project's Container Registry is enabled (the
+# GitLab.com default).
+
+image: node:20-slim
+
+default:
+  before_script:
+    - corepack enable
+    - yarn install --immutable
+
+cache:
+  key:
+    files:
+      - yarn.lock
+  paths:
+    - .yarn/cache
+
+stages:
+  - lint
+  - unit
+  - integration
+  - build
+  - deploy
+
+lint:
+  stage: lint
+  script:
+    # Non-mutating form (no --fix): CI must fail on a violation, not silently
+    # rewrite it. `yarn lint` (with --fix) stays the local dev convenience.
+    - yarn lint:ci
+    # Cheapest possible "does the app compile" signal, before anything else
+    # in the pipeline spends time on a build that was never going to work.
+    - yarn tsc --noEmit -p tsconfig.build.json
+
+unit:
+  stage: unit
+  needs: ['lint']
+  script:
+    # Coverage thresholds (85% global lines; 100% branches/functions/lines/
+    # statements on the availability calculator, interval util, reservation
+    # state machine, and currency util) are already enforced inside
+    # package.json's jest `coverageThreshold` block — `--coverage` makes jest
+    # apply them and fail the job if any threshold is missed.
+    - yarn test:cov
+
+# Shared job template for the three integration/e2e suites below. Each spec
+# file provisions its own Postgres+Redis via testcontainers
+# (test/support/containers.ts), so every job just needs a reachable Docker
+# daemon, not GitLab-managed database services.
+.integration_base:
+  stage: integration
+  needs: ['unit']
+  services:
+    - docker:24-dind
+  variables:
+    # TLS deliberately off: this is an ephemeral, single-use job container
+    # talking only to its own dind sidecar on an isolated per-job network —
+    # there's no certificate material worth protecting here, and skipping TLS
+    # setup keeps the job from needing extra CI-level cert bootstrapping.
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ''
+
+# Three separate jobs (not one script running all three suites in sequence):
+# GitLab runs same-stage jobs concurrently by default, and test:db/test:int/
+# test:e2e are already independent jest configs with no shared state (each
+# spec starts its own containers), so parallelizing them is free.
+test:db:
+  extends: .integration_base
+  script:
+    - yarn test:db
+
+test:int:
+  extends: .integration_base
+  script:
+    - yarn test:int
+
+test:e2e:
+  extends: .integration_base
+  script:
+    - yarn test:e2e
+
+build:
+  stage: build
+  needs: ['test:db', 'test:int', 'test:e2e']
+  image: docker:24-cli
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ''
+  script:
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    # Roadmap §I: "verify dist/i18n/ exists in the image" — checked against
+    # the actual built runtime image, not just trusted from the Dockerfile's
+    # builder stage.
+    - >
+      docker run --rm "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+      sh -c "test -d dist/i18n/en && test -d dist/i18n/fa && echo 'i18n assets present in image: OK'"
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        docker tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE:latest"
+        docker push "$CI_REGISTRY_IMAGE:latest"
+      fi
+
+deploy:
+  stage: deploy
+  needs: ['build']
+  image: docker:24-cli
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ''
+  rules:
+    # Manual gate, default branch only (roadmap §I: "deploy (manual gate)").
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+  environment:
+    name: production
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    # No production host/cloud target is documented anywhere in this repo
+    # (confirmed by inventory ahead of writing this pipeline) — this job is
+    # deliberately left as a safe, real placeholder rather than a fabricated
+    # SSH/cloud integration: it promotes the exact image that passed every
+    # earlier stage to a `:stable` tag and prints the required release order.
+    # Replace the block below with real deploy steps (SSH pull+restart, `kubectl
+    # apply`, etc.) once a target is chosen — see docs/runbook.md "Release
+    # procedure".
+    - docker pull "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - docker tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE:stable"
+    - docker push "$CI_REGISTRY_IMAGE:stable"
+    - echo "Image $CI_REGISTRY_IMAGE:stable is ready. Release order (docs/runbook.md, Release procedure):"
+    - echo "  1) yarn migration:run against the production DB BEFORE routing traffic to the new container"
+    - echo "  2) roll the new container, verify GET /api/v1/health/ready returns 200"
+    - echo "  3) drain/stop the previous container"

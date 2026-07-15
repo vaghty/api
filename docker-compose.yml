@@ -21,6 +21,10 @@ services:
   redis:
     image: redis:7-alpine
     container_name: uranium-redis
+    # AOF on (docs/roadmap.md §I): BullMQ's delayed jobs (hold-expiry,
+    # reminders, outcome-default) live only in Redis until they fire — an
+    # unpersisted Redis restart would silently drop them.
+    command: redis-server --appendonly yes
     ports:
       - '6379:6379'
     volumes:
