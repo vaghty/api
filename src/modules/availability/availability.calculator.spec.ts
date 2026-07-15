@@ -286,5 +286,14 @@ describe('availability.calculator', () => {
       const result = await findNextAvailable(fetchDayInput, 30, nowUtc);
       expect(result).toBeNull();
     });
+
+    it('returns null without ever calling fetchDayInput when fromUtc is an invalid Date', async () => {
+      const fetchDayInput = jest.fn();
+
+      const result = await findNextAvailable(fetchDayInput, 30, new Date('not-a-real-date'));
+
+      expect(result).toBeNull();
+      expect(fetchDayInput).not.toHaveBeenCalled();
+    });
   });
 });

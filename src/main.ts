@@ -50,6 +50,10 @@ async function bootstrap() {
 
   await app.register(multipart, {
     limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    // Without this, @fastify/multipart throws RequestFileTooLargeError out of
+    // toBuffer() instead of truncating — PhotosService.upload relies on
+    // reading file.file.truncated *after* toBuffer() resolves.
+    throwFileSizeLimit: false,
   });
 
   // Portfolio photos are stored on local disk (StoragePort's v1 adapter) and

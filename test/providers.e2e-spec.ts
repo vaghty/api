@@ -165,6 +165,7 @@ describe('Providers module (e2e)', () => {
 
     await app.register(multipart, {
       limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+      throwFileSizeLimit: false,
     });
     await app.register(fastifyStatic, {
       root: uploadDir,

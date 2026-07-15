@@ -159,4 +159,16 @@ describe('ReservationStateMachine', () => {
       expect(reservation.outcomeRecordedAt).toBeNull();
     });
   });
+
+  describe('a status absent from the ALLOWED table (corrupted/unrecognized data)', () => {
+    it('treats it as having zero legal transitions and throws INVALID_STATE_TRANSITION', () => {
+      const reservation = reservationAt(
+        'not_a_real_status' as ReservationStatus,
+      );
+      expect(() =>
+        machine.transition(reservation, ReservationStatus.CONFIRMED),
+      ).toThrow(DomainException);
+      expect(reservation.status).toBe('not_a_real_status');
+    });
+  });
 });

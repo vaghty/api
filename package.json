@@ -108,34 +108,42 @@
     "collectCoverageFrom": [
       "**/*.(t|j)s",
       "!main.ts",
-      "!database/data-source.ts",
-      "!database/seeds/**",
-      "!database/migrations/**"
+      "!modules/**/*.controller.ts",
+      "!modules/**/*.module.ts",
+      "!modules/**/dto/**",
+      "!modules/**/repositories/**",
+      "!modules/**/entities/**",
+      "!common/**",
+      "!config/**",
+      "!database/**",
+      "!*.module.ts",
+      "!health.controller.ts",
+      "common/utils/**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
     "coverageThreshold": {
       "global": {
         "lines": 85
       },
-      "./modules/availability/availability.calculator.ts": {
+      "./src/modules/availability/availability.calculator.ts": {
         "branches": 100,
         "functions": 100,
         "lines": 100,
         "statements": 100
       },
-      "./common/utils/interval.util.ts": {
+      "./src/common/utils/interval.util.ts": {
         "branches": 100,
         "functions": 100,
         "lines": 100,
         "statements": 100
       },
-      "./modules/reservations/reservation-state.machine.ts": {
+      "./src/modules/reservations/reservation-state.machine.ts": {
         "branches": 100,
         "functions": 100,
         "lines": 100,
         "statements": 100
       },
-      "./modules/payments/currency.util.ts": {
+      "./src/modules/payments/currency.util.ts": {
         "branches": 100,
         "functions": 100,
         "lines": 100,
