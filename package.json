@@ -18,8 +18,8 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:int": "jest --config ./test/jest-int.json --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "test:int": "jest --config ./test/jest-int.json --runInBand --forceExit",
+    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand --forceExit",
     "test:db": "jest --config ./test/jest-db.json --runInBand",
     "migration:generate": "dotenv -e .env -- typeorm migration:generate -d ./dist/database/data-source.js",
     "migration:run": "dotenv -e .env -- typeorm migration:run -d ./dist/database/data-source.js",
@@ -62,6 +62,8 @@
     "@nestjs/schematics": "^10.0.3",
     "@nestjs/testing": "^10.3.0",
     "@testcontainers/postgresql": "^10.5.1",
+    "@testcontainers/redis": "10.28.0",
+    "@types/autocannon": "^7.12.7",
     "@types/jest": "^29.5.11",
     "@types/luxon": "^3.4.2",
     "@types/node": "^20.10.6",
@@ -69,6 +71,7 @@
     "@types/supertest": "^6.0.2",
     "@typescript-eslint/eslint-plugin": "^6.17.0",
     "@typescript-eslint/parser": "^6.17.0",
+    "autocannon": "^8.0.0",
     "dotenv-cli": "^11.0.0",
     "eslint": "^8.56.0",
     "eslint-config-prettier": "^9.1.0",
@@ -99,9 +102,42 @@
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "collectCoverageFrom": [
-      "**/*.(t|j)s"
+      "**/*.(t|j)s",
+      "!main.ts",
+      "!database/data-source.ts",
+      "!database/seeds/**",
+      "!database/migrations/**"
     ],
     "coverageDirectory": "../coverage",
+    "coverageThreshold": {
+      "global": {
+        "lines": 85
+      },
+      "./modules/availability/availability.calculator.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./common/utils/interval.util.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./modules/reservations/reservation-state.machine.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./modules/payments/currency.util.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      }
+    },
     "testEnvironment": "node"
   }
 }
