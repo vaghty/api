@@ -10,7 +10,7 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'api',
   'www',
   'support',
-  'uranium',
+  'vaghty',
   'auth',
   'public',
   'payments',

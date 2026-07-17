@@ -1,6 +1,6 @@
-# Uranium — Complete Implementation Roadmap (V1)
+# Vaghty — Complete Implementation Roadmap (V1)
 
-**Purpose:** This is the executable, file-by-file build plan for the Uranium reservation platform backend. It is written to be handed directly to an AI coding agent (Claude Code) — or followed by hand — and it contains everything needed to implement the full V1: database entities, migrations, a repository class per entity, every module/controller/service, i18n (English + Farsi) for every user-facing message, queues, payments, and tests.
+**Purpose:** This is the executable, file-by-file build plan for the Vaghty reservation platform backend. It is written to be handed directly to an AI coding agent (Claude Code) — or followed by hand — and it contains everything needed to implement the full V1: database entities, migrations, a repository class per entity, every module/controller/service, i18n (English + Farsi) for every user-facing message, queues, payments, and tests.
 
 Work through the phases **strictly in order**. Every phase ends with a ✅ Definition of Done checklist — do not start the next phase until every box is verifiably green.
 
@@ -8,15 +8,15 @@ Work through the phases **strictly in order**. Every phase ends with a ✅ Defin
 
 ## §A — Orientation
 
-### What Uranium is (three sentences)
+### What Vaghty is (three sentences)
 
-Uranium gives independent service professionals (barbers, tattoo artists, makeup artists) a public booking page at `uranium.com/username` with a live hour-by-hour calendar. Clients pick services, hold a slot for ~10 minutes, pay the full price upfront through an Iranian payment gateway, and both sides exchange phone numbers only after verified payment. Providers are approved by an admin, record outcomes (completed / no-show), and get paid out in batches; the platform monetizes via provider subscription, not a take rate.
+Vaghty gives independent service professionals (barbers, tattoo artists, makeup artists) a public booking page at `vaghty.com/username` with a live hour-by-hour calendar. Clients pick services, hold a slot for ~10 minutes, pay the full price upfront through an Iranian payment gateway, and both sides exchange phone numbers only after verified payment. Providers are approved by an admin, record outcomes (completed / no-show), and get paid out in batches; the platform monetizes via provider subscription, not a take rate.
 
 ### Document map — where truth lives
 
 | Document | What it is authoritative for |
 | --- | --- |
-| `docs/uranium.md` | Product spec: roles, end-to-end flow, business rules, no-show/fraud rules, MVP scope, security checklist |
+| `docs/vaghty.md` | Product spec: roles, end-to-end flow, business rules, no-show/fraud rules, MVP scope, security checklist |
 | `docs/tech.md` | Stack rationale, project structure, **the complete API endpoint list**, queue strategy, cross-cutting concerns |
 | `docs/entities/*` | **The authoritative database schema.** 16 entity files + shared enums + base entity + bigint transformer + the hand-written exclusion-constraint migration + DataSource config. Where this roadmap and those files could disagree, **the entity files win** (this roadmap has already been reconciled to them). |
 | `docs/roadmap.md` (this file) | The build order, per-file instructions, repository method catalog, i18n design, error-code catalog, test matrices, Definitions of Done |
@@ -139,7 +139,7 @@ Add to `.env.example` (with these dev defaults), `.env`, `src/config/validation.
 | `UPLOAD_MAX_PHOTOS` | `12` | Per-provider portfolio cap. |
 | `PUBLIC_BASE_URL` | `http://localhost:3000` | Absolute base for photo URLs and the payment callback URL. |
 | `ADMIN_SEED_PHONE` | `+989000000000` | Phone inserted into `admins` by the seed script (idempotent upsert). |
-| `ADMIN_SEED_NAME` | `Uranium Admin` | Display name for the seeded admin. |
+| `ADMIN_SEED_NAME` | `Vaghty Admin` | Display name for the seeded admin. |
 | `FRONTEND_PAYMENT_SUCCESS_URL` | `http://localhost:5173/payment/success` | Where the payment callback redirects the browser after a verified payment. |
 | `FRONTEND_PAYMENT_FAILURE_URL` | `http://localhost:5173/payment/failure` | Redirect target for failed/aborted payments. |
 | `CORS_ORIGIN` | (empty in dev) | Already read by `main.ts` in production; add it to the Joi schema (`optional`) so it is documented and validated. |
@@ -837,7 +837,7 @@ Four namespaces per language. Initial content:
 - `sms.json` — one key per `NotificationTemplate` value; full message bodies with `{placeholders}`. Farsi copy is the primary copy (write it first, English mirrors it). Example — `fa/sms.json`:
   ```jsonc
   {
-    "otp_code": "کد تأیید اورانیوم: {code}",
+    "otp_code": "کد تأیید وقتی: {code}",
     "reservation_confirmed": "رزرو شما برای {providerName} در {time} تأیید شد. تلفن: {counterpartPhone}",
     "reservation_cancelled": "رزرو {time} لغو شد. {detail}",
     "reminder_24h": "یادآوری: فردا ساعت {time} نوبت دارید ({providerName}).",
@@ -1119,7 +1119,7 @@ Note: this endpoint lists reservations before Phase 11 exists to create them —
 | --- | --- | --- |
 | GET | `/v1/providers/me` | Full own profile incl. photos (sorted), `status`, `subscriptionStatus`, `profileComplete` |
 | PATCH | `/v1/providers/me` | Update `displayName`, `category` (enum), `bio` (≤2000), `address`, `preferredLang`. **`username` is NOT in this DTO.** |
-| POST | `/v1/providers/me/username` | `{ username }` — set-once. Rules: lowercase `^[a-z0-9_]{3,30}$` (DTO regex), blocklist (`admin`, `api`, `www`, `support`, `uranium`, `auth`, `public`, `payments`, `health`, `docs`, `me`, `app`…) → `USERNAME_RESERVED`; already set → `USERNAME_ALREADY_SET`; taken (via `existsByUsername`, unique index as backstop → filter maps 23505) → `USERNAME_TAKEN`. |
+| POST | `/v1/providers/me/username` | `{ username }` — set-once. Rules: lowercase `^[a-z0-9_]{3,30}$` (DTO regex), blocklist (`admin`, `api`, `www`, `support`, `vaghty`, `auth`, `public`, `payments`, `health`, `docs`, `me`, `app`…) → `USERNAME_RESERVED`; already set → `USERNAME_ALREADY_SET`; taken (via `existsByUsername`, unique index as backstop → filter maps 23505) → `USERNAME_TAKEN`. |
 
 Set-once rationale (comment it in code): the username is a public URL that providers print on Instagram bios and business cards — silently changing it breaks every link in the wild. V1 changes go through the admin by hand.
 
@@ -1248,7 +1248,7 @@ Thin wrapper owning the repository fetches: gets working hours (`WorkingHoursRep
 
 ---
 
-## Phase 9 — Public Module (no auth — powers `uranium.com/:username`)
+## Phase 9 — Public Module (no auth — powers `vaghty.com/:username`)
 
 **Goal:** the three public read endpoints, safe to scrape, leaking nothing.
 
@@ -1600,7 +1600,7 @@ Work the list top to bottom; record the security sweep in `docs/security-review.
 - **Health** — upgrade `health.controller.ts`: liveness (`GET /v1/health` — process up) vs readiness (`GET /v1/health/ready` — Postgres `SELECT 1`, Redis `PING`, every BullMQ queue reachable + paused=false). Wire `docker-compose` healthcheck to readiness.
 - **Swagger completeness** — every DTO documented, bearer scheme on every authed route, the §E envelope schema defined once and referenced by `@ApiErrorResponses`, example values on the booking-flow DTOs (this doubles as the frontend's contract).
 - **Throttler audit** — OTP routes (Phase 5 numbers), payment callback (e.g. 30/min/IP), public routes (60/min/IP); everything else generous defaults. Supertest each limit.
-- **Security sweep, item by item against `docs/uranium.md` §12:**
+- **Security sweep, item by item against `docs/vaghty.md` §12:**
   - No confirmation path trusts redirect params — grep proves `Status`/`Authority` only reach decisions through `verify()` (12.4).
   - OTP rate limits per phone + per IP tested (Phase 5 DoD re-run).
   - **Route-table meta-test:** walk all registered routes (Nest's router explorer) and assert every non-`/public`, non-`/auth`, non-`/health`, non-callback route carries `JwtAuthGuard` + a roles/ownership requirement. New unguarded endpoints fail CI by construction.

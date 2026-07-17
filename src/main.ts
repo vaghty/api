@@ -100,8 +100,8 @@ async function bootstrap() {
   // Swagger — disabled in production unless explicitly opted in behind admin auth later (Phase 14)
   if (isDev) {
     const config = new DocumentBuilder()
-      .setTitle('Uranium API')
-      .setDescription('The Uranium reservation platform API')
+      .setTitle('Vaghty API')
+      .setDescription('The Vaghty reservation platform API')
       .setVersion('1.0')
       .addBearerAuth()
       .addTag('health', 'Liveness/readiness — unauthenticated, unthrottled')
@@ -113,7 +113,7 @@ async function bootstrap() {
       )
       .addTag(
         'public',
-        'Unauthenticated uranium.com/:username surface — profile, availability, next-available',
+        'Unauthenticated vaghty.com/:username surface — profile, availability, next-available',
       )
       .addTag(
         'reservations',

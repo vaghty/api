@@ -32,5 +32,7 @@
   "WORKING_HOURS_OVERLAP": "Working-hour ranges must not overlap.",
   "DATE_OUT_OF_RANGE": "The requested date is outside the booking window.",
   "TOO_MANY_REQUESTS": "Too many requests. Please try again later.",
-  "INTERNAL_SERVER_ERROR": "An unexpected error occurred. Please try again."
+  "INTERNAL_SERVER_ERROR": "An unexpected error occurred. Please try again.",
+  "INSUFFICIENT_WALLET_BALANCE": "Your wallet balance is not enough for this action.",
+  "INVALID_FEE_AMOUNT": "The fee amount is not valid."
 }

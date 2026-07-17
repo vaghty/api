@@ -10,7 +10,7 @@ import {
 import { i18nValidationMessage } from 'nestjs-i18n';
 
 // 10 billion Rial (1 billion Toman) — far above any realistic v1 service
-// price. Sized only to catch fat-finger extra-zero typos (docs/uranium.md
+// price. Sized only to catch fat-finger extra-zero typos (docs/vaghty.md
 // §12: "no negative or absurd values"), not to model a real business
 // ceiling, so it's defined once here rather than re-derived per DTO.
 export const MAX_PRICE_RIAL = 10_000_000_000;
@@ -18,7 +18,7 @@ export const MAX_PRICE_RIAL = 10_000_000_000;
 /**
  * Body for POST /providers/me/services. Bounds (5-480 min, 0 <= price <=
  * MAX_PRICE_RIAL) are the product spec's "no negative or absurd values" rule
- * (docs/uranium.md §12) made concrete — enforced here via class-validator,
+ * (docs/vaghty.md §12) made concrete — enforced here via class-validator,
  * which runs inside the global, backend-only I18nValidationPipe. That IS the
  * server-side check the roadmap calls for: nothing about it trusts the client.
  */

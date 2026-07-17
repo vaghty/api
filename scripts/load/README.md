@@ -31,7 +31,7 @@ Environment overrides (all optional, sensible defaults for a local compose stack
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `LOAD_BASE_URL` | `http://localhost:3000` | Where the running API is reachable |
-| `DATABASE_URL` | `postgresql://uranium:uranium@localhost:5432/uranium` | Direct fixture seeding |
+| `DATABASE_URL` | `postgresql://vaghty:vaghty@localhost:5432/vaghty` | Direct fixture seeding |
 | `JWT_ACCESS_SECRET` | *(required for `hold-race`)* | Must match the running API's own secret — mints client tokens directly, skipping OTP |
 | `LOAD_DURATION_SECONDS` | `30` | `availability-sustained` run length |
 | `LOAD_CONNECTIONS` | `10` | `availability-sustained` concurrent connections |

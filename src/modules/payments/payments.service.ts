@@ -64,7 +64,7 @@ export class PaymentsService {
       amount: reservation.totalPriceRial,
       reservationId: reservation.id,
       callbackUrl: `${publicBaseUrl}/api/v1/payments/callback/zarinpal`,
-      description: `Uranium reservation ${reservation.id}`,
+      description: `Vaghty reservation ${reservation.id}`,
     });
 
     if (existing) {

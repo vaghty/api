@@ -55,6 +55,7 @@ export enum PaymentGateway {
   ZARINPAL = 'zarinpal',
   IDPAY = 'idpay',
   ZIBAL = 'zibal',
+  VANDAR = 'vandar',
 }
 
 export enum PaymentStatus {
@@ -62,6 +63,42 @@ export enum PaymentStatus {
   SUCCEEDED = 'succeeded',
   FAILED = 'failed',
   REFUNDED = 'refunded',
+}
+
+/**
+ * Tracks a SUCCEEDED payment's money through the Vandar escrow wallet
+ * (docs/final-product.md §8): `held` from the moment payment succeeds until
+ * a settlement decision is known; `released` once SettlementService has
+ * decided the provider/platform get some or all of it (the payout
+ * aggregation then performs the actual gateway release call); `refunded`
+ * when the settlement decision is a full refund to the client's wallet —
+ * nothing left in escrow for this reservation, so there is nothing left to
+ * release. A partial (late-cancellation) split is still `released`: the
+ * client's 10% share is a wallet credit recorded on WalletLedgerEntry, not a
+ * distinct escrow state — this column only tracks whether provider/platform
+ * money is still sitting in escrow or has moved.
+ */
+export enum EscrowStatus {
+  HELD = 'held',
+  RELEASED = 'released',
+  REFUNDED = 'refunded',
+}
+
+/**
+ * Every reason a client's wallet balance can move. Mirrors the settlement
+ * outcomes in settlement.calculator.ts one-for-one on the credit side, plus
+ * `applied_to_reservation` (debit: balance spent on a new booking) and
+ * `manual_admin_adjustment` (the escape hatch for a case none of the
+ * automated rules cover — docs/roadmap-v1-core.md §1.3's ledger design).
+ */
+export enum WalletLedgerReason {
+  REFUND_FULL_CANCEL = 'refund_full_cancel',
+  REFUND_PARTIAL_CANCEL = 'refund_partial_cancel',
+  REFUND_PROVIDER_CANCEL = 'refund_provider_cancel',
+  REFUND_PROVIDER_NO_SHOW = 'refund_provider_no_show',
+  REFUND_DISPUTE_OVERTURNED = 'refund_dispute_overturned',
+  APPLIED_TO_RESERVATION = 'applied_to_reservation',
+  MANUAL_ADMIN_ADJUSTMENT = 'manual_admin_adjustment',
 }
 
 export enum PayoutStatus {

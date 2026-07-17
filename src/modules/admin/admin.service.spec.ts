@@ -18,7 +18,7 @@ function makeDeps() {
   const publicCacheService = { invalidate: jest.fn() };
   const notificationsService = { notify: jest.fn() };
   const config = {
-    getOrThrow: jest.fn().mockReturnValue('https://uranium.example'),
+    getOrThrow: jest.fn().mockReturnValue('https://vaghty.example'),
   };
   return {
     providerRepository, reservationRepository, disputeRepository,
@@ -83,7 +83,7 @@ describe('AdminService', () => {
       expect(deps.publicCacheService.invalidate).toHaveBeenCalledWith('sara');
       expect(deps.notificationsService.notify).toHaveBeenCalledWith(
         expect.objectContaining({
-          params: { profileUrl: 'https://uranium.example/sara' },
+          params: { profileUrl: 'https://vaghty.example/sara' },
         }),
       );
       expect(result.status).toBe(ProviderStatus.APPROVED);

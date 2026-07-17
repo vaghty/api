@@ -7,7 +7,7 @@ import { QUEUES, jobIds } from '../queue.constants';
 /**
  * Schedules the job that silently defaults an unmarked confirmed reservation
  * to `completed` once the provider's outcome-recording window closes
- * (docs/uranium.md §6 — silence defaults to "completed", never to an
+ * (docs/vaghty.md §6 — silence defaults to "completed", never to an
  * unresolved limbo state, since the provider is the one being paid).
  */
 @Injectable()

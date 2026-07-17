@@ -11,7 +11,7 @@ import { DomainException } from '../../common/exceptions/domain.exception';
  * 5-480 min, price >= 0) are enforced by CreateServiceDto/UpdateServiceDto's
  * class-validator decorators, which run inside the global, backend-only
  * I18nValidationPipe — that already IS the "server-side, not client-trusted"
- * check the product spec calls for (docs/uranium.md §12), so it isn't
+ * check the product spec calls for (docs/vaghty.md §12), so it isn't
  * re-implemented here.
  */
 @Injectable()

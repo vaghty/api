@@ -1,26 +1,26 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: uranium-postgres
+    container_name: vaghty-postgres
     environment:
-      POSTGRES_USER: uranium
-      POSTGRES_PASSWORD: uranium
-      POSTGRES_DB: uranium
+      POSTGRES_USER: vaghty
+      POSTGRES_PASSWORD: vaghty
+      POSTGRES_DB: vaghty
     ports:
       - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U uranium']
+      test: ['CMD-SHELL', 'pg_isready -U vaghty']
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - uranium
+      - vaghty
 
   redis:
     image: redis:7-alpine
-    container_name: uranium-redis
+    container_name: vaghty-redis
     # AOF on (docs/roadmap.md §I): BullMQ's delayed jobs (hold-expiry,
     # reminders, outcome-default) live only in Redis until they fire — an
     # unpersisted Redis restart would silently drop them.
@@ -35,7 +35,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - uranium
+      - vaghty
 
   # Not started by a plain `docker compose up` (Phase 0 only requires
   # postgres+redis). Use `docker compose --profile full up --build` to also
@@ -45,13 +45,13 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: uranium-api
+    container_name: vaghty-api
     ports:
       - '3000:3000'
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://uranium:uranium@postgres:5432/uranium
+      DATABASE_URL: postgresql://vaghty:vaghty@postgres:5432/vaghty
       REDIS_URL: redis://redis:6379
     depends_on:
       postgres:
@@ -75,12 +75,12 @@ services:
       retries: 5
       start_period: 20s
     networks:
-      - uranium
+      - vaghty
 
 volumes:
   postgres_data:
   redis_data:
 
 networks:
-  uranium:
+  vaghty:
     driver: bridge

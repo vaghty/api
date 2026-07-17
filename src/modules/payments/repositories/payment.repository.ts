@@ -9,7 +9,7 @@ import {
   Repository,
 } from 'typeorm';
 import { Payment } from '../entities/payment.entity';
-import { PaymentStatus } from '../../../common/enums';
+import { EscrowStatus, PaymentStatus } from '../../../common/enums';
 
 type PaymentInsertData = Pick<
   Payment,
@@ -132,6 +132,28 @@ export class PaymentRepository {
     const repo = this.scoped(em);
     await repo.update({ id: paymentId }, { reservationId: newReservationId });
     return repo.findOneOrFail({ where: { id: paymentId } });
+  }
+
+  /** SettlementService, when its decision leaves nothing in escrow (a full refund) — `em` REQUIRED, always part of the same transaction as the wallet credit and settlement columns that decision produced. */
+  async markEscrowRefunded(
+    reservationId: string,
+    em: EntityManager,
+  ): Promise<void> {
+    await this.scoped(em).update(
+      { reservationId },
+      { escrowStatus: EscrowStatus.REFUNDED },
+    );
+  }
+
+  /** PayoutsService, after the actual gateway release() call for this reservation's payment succeeds — see reservation.repository.ts's findPayableInPeriod for how a payment becomes eligible. */
+  async markEscrowReleased(
+    reservationId: string,
+    em?: EntityManager,
+  ): Promise<void> {
+    await this.scoped(em).update(
+      { reservationId },
+      { escrowStatus: EscrowStatus.RELEASED },
+    );
   }
 
   async getSuccessRate(range: {

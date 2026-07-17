@@ -42,6 +42,8 @@ export const ErrorCodes = {
   DATE_OUT_OF_RANGE: { status: HttpStatus.UNPROCESSABLE_ENTITY },
   TOO_MANY_REQUESTS: { status: HttpStatus.TOO_MANY_REQUESTS },
   INTERNAL_SERVER_ERROR: { status: HttpStatus.INTERNAL_SERVER_ERROR },
+  INSUFFICIENT_WALLET_BALANCE: { status: HttpStatus.CONFLICT },
+  INVALID_FEE_AMOUNT: { status: HttpStatus.UNPROCESSABLE_ENTITY },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCodes;

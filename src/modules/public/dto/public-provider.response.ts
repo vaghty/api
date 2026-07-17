@@ -56,7 +56,7 @@ export class PublicServiceResponse {
  * Security-critical by omission: there is no `id`, `phone`, `status`, or
  * `subscriptionStatus` field anywhere on this class, so leaking any of them
  * is a compile error waiting to happen, not a runtime filter that could be
- * forgotten (docs/uranium.md §12 — never expose a phone number pre-payment;
+ * forgotten (docs/vaghty.md §12 — never expose a phone number pre-payment;
  * "no status oracle" — pending/suspended/unknown all reach this the same way,
  * via PublicService.loadApprovedProvider throwing PROVIDER_NOT_FOUND first).
  */

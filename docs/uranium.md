@@ -1,3 +1,13 @@
+> **Superseded.** This is the internal "Uranium" spec (v2.0) referenced in
+> `docs/final-product.md`'s opening line as one of the documents that final
+> product doc consolidates and supersedes. Kept as-is, filename and brand
+> references included, as a frozen historical record of the pre-pivot plan
+> (percentage/subscription revenue model, "Uranium" brand, no escrow/wallet)
+> — **do not treat anything below as current**. For the live spec, brand, and
+> revenue model, read `docs/final-product.md`. Cross-references elsewhere in
+> this codebase's comments (`docs/uranium.md §N`) point here deliberately, to
+> this historical document, not to a renamed file.
+
 # Uranium — Reservation Platform: Spec & Roadmap (v1)
 
 **One-liner:** Uranium gives independent service professionals (barbers, tattoo artists, makeup artists, and similar appointment-based providers) a public booking page — `uranium.com/username` — with a live hour-by-hour calendar, upfront payment, and a no-show-proof revenue guarantee, monetized through a provider subscription.

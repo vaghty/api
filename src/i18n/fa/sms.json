@@ -1,5 +1,5 @@
 {
-  "otp_code": "کد تأیید اورانیوم: {code}",
+  "otp_code": "کد تأیید وقتی: {code}",
   "reservation_confirmed": "رزرو شما برای {providerName} در {time} تأیید شد. تلفن: {counterpartPhone}",
   "reservation_cancelled": "رزرو {time} لغو شد. {detail}",
   "reminder_24h": "یادآوری: فردا ساعت {time} نوبت دارید ({providerName}).",

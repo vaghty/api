@@ -1,6 +1,6 @@
-# Uranium — Technical Architecture & API Reference (v1)
+# Vaghty — Technical Architecture & API Reference (v1)
 
-Companion to `uranium-product-spec-v1.md`. That doc covers the product; this one covers how to build it — stack, structure, every endpoint, and how they wire together through the queue.
+Companion to `vaghty-product-spec-v1.md`. That doc covers the product; this one covers how to build it — stack, structure, every endpoint, and how they wire together through the queue.
 
 **Contents:** [Feature Recap](#1-feature-recap) · [Tech Stack](#2-tech-stack--why) · [Project Structure](#3-project-structure) · [Data Model](#4-data-model-reference) · [API Endpoints](#5-api-endpoints) · [Queuing Strategy](#6-queuing-strategy) · [End-to-End Flow](#7-end-to-end-flow-mapped-to-the-implementation) · [Cross-Cutting Concerns](#8-cross-cutting-concerns) · [Deliberately Not an Endpoint Yet](#9-deliberately-not-an-endpoint-yet)
 
@@ -47,7 +47,7 @@ Prisma's day-to-day developer experience (generated client, autocomplete, migrat
 ## 3. Project Structure
 
 ```
-uranium-api/
+vaghty-api/
 ├── src/
 │   ├── main.ts                    # Fastify adapter bootstrap, global pipes/filters
 │   ├── app.module.ts
@@ -146,7 +146,7 @@ All authenticated routes take `Authorization: Bearer <jwt>`. "Owner" means the g
 | GET    | `/providers/me/reservations?from=&to=&status=` | Own calendar/reservation list                                 | Provider         |
 | GET    | `/providers/me/payouts`                        | Own payout history                                            | Provider         |
 
-### Public profile (`/public`) — powers `uranium.com/:username`, no auth
+### Public profile (`/public`) — powers `vaghty.com/:username`, no auth
 
 | Method | Path                                                        | Description                                                                                                                                       |
 | ------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |

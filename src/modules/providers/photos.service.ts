@@ -14,7 +14,7 @@ type ImageExt = 'jpg' | 'png' | 'webp';
 /**
  * Portfolio photo upload/removal. Extension and Content-Type are
  * attacker-controlled; the magic-byte sniff below is the actual gate on what
- * gets written to disk (docs/uranium.md §12, docs/roadmap.md Phase 7.2).
+ * gets written to disk (docs/vaghty.md §12, docs/roadmap.md Phase 7.2).
  */
 @Injectable()
 export class PhotosService {

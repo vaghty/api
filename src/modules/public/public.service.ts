@@ -11,7 +11,7 @@ import { NextAvailableResponse } from './dto/next-available.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
 
 /**
- * The read-only surface behind uranium.com/:username — zero auth, zero
+ * The read-only surface behind vaghty.com/:username — zero auth, zero
  * business-rule mutation, safe to scrape. Every method routes through
  * loadApprovedProvider so "pending/suspended/unknown username all 404
  * identically" is enforced in exactly one place, matching

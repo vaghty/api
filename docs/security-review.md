@@ -1,6 +1,6 @@
 # Security Review — Phase 16 Cross-Cutting Hardening Pass
 
-Sweep against `docs/uranium.md` §12 ("Security Checklist"), performed as part of `docs/roadmap.md` §G. Each item states the requirement, how it was verified, the verdict, and — for the three genuine gaps found — the fix applied. This is a point-in-time record; re-verify claims against current source before relying on it in a future audit (see the repo's own memory-hygiene convention: a past finding is a claim about the code *at the time it was written*, not a live guarantee).
+Sweep against `docs/vaghty.md` §12 ("Security Checklist"), performed as part of `docs/roadmap.md` §G. Each item states the requirement, how it was verified, the verdict, and — for the three genuine gaps found — the fix applied. This is a point-in-time record; re-verify claims against current source before relying on it in a future audit (see the repo's own memory-hygiene convention: a past finding is a claim about the code *at the time it was written*, not a live guarantee).
 
 ## 1. Payment verification — never trust the redirect
 

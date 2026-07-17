@@ -15,7 +15,7 @@ import { connect, seedApprovedProvider, seedClients, seedFullWeekWorkingHours, s
 import { mintAccessToken } from './jwt';
 
 const BASE_URL = process.env.LOAD_BASE_URL ?? 'http://localhost:3000';
-const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://uranium:uranium@localhost:5432/uranium';
+const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://vaghty:vaghty@localhost:5432/vaghty';
 const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
 const CONCURRENCY = 50;
 

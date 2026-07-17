@@ -19,7 +19,7 @@ end
 
 /**
  * The ephemeral Redis half of the two-layer no-double-booking defense
- * (docs/uranium.md §10 / docs/roadmap.md §11.2). This absorbs contention
+ * (docs/vaghty.md §10 / docs/roadmap.md §11.2). This absorbs contention
  * during the checkout window cheaply and self-expires; the Postgres
  * `no_overlapping_reservations` EXCLUDE constraint is the correctness
  * guarantee that survives a Redis restart/flush — neither layer alone is

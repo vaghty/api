@@ -13,7 +13,7 @@ import { Admin } from '../../modules/admin/entities/admin.entity';
  */
 async function seedAdmin(): Promise<void> {
   const phone = process.env.ADMIN_SEED_PHONE ?? '+989000000000';
-  const name = process.env.ADMIN_SEED_NAME ?? 'Uranium Admin';
+  const name = process.env.ADMIN_SEED_NAME ?? 'Vaghty Admin';
 
   await AppDataSource.initialize();
 

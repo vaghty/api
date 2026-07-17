@@ -1,4 +1,12 @@
-import { Entity, Column, Index, OneToMany, Check } from 'typeorm';
+import {
+  Entity,
+  Column,
+  Index,
+  ManyToOne,
+  JoinColumn,
+  OneToMany,
+  Check,
+} from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import {
   ProviderStatus,
@@ -16,7 +24,7 @@ import { Payout } from '../../payouts/entities/payout.entity';
 @Entity('providers')
 @Check(`"category" IN ('barber', 'tattoo_artist', 'makeup_artist', 'other')`)
 export class Provider extends BaseEntity {
-  /** Public URL slug: uranium.com/:username. Lowercase/slug-format is enforced in the DTO layer, not here. */
+  /** Public URL slug: vaghty.com/:username. Lowercase/slug-format is enforced in the DTO layer, not here. */
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 40 })
   username: string;
@@ -64,6 +72,14 @@ export class Provider extends BaseEntity {
    */
   @Column({ type: 'enum', enum: Language, default: Language.FA })
   preferredLang: Language;
+
+  /** Nullable self-reference (provider-to-provider) for referral-chain measurement — same pattern and rationale as Client.referredBy. Instrumentation only in this pass. */
+  @ManyToOne(() => Provider, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'referred_by_id' })
+  referredBy: Provider | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  referredById: string | null;
 
   @OneToMany(() => ProviderPhoto, (photo) => photo.provider)
   photos: ProviderPhoto[];

@@ -8,7 +8,7 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
 
 /**
  * The Phase 9 public module: three unauthenticated GET routes powering
- * uranium.com/:username. Depends on ProvidersModule (ProviderRepository,
+ * vaghty.com/:username. Depends on ProvidersModule (ProviderRepository,
  * ProviderPhotoRepository, ServiceRepository — all already exported there)
  * and AvailabilityModule (AvailabilityService) rather than re-registering
  * any entity here, per docs/roadmap.md §C.6. PublicThrottlerGuard is listed

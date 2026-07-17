@@ -1,4 +1,4 @@
-# Uranium API — Entities & Schema (v1)
+# Vaghty API — Entities & Schema (v1)
 
 21 files: 16 entities, the shared enum/base-entity/transformer utilities they depend on, the hand-written migration for the two exclusion constraints, and the `DataSource` config that wires it all together.
 

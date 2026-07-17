@@ -56,9 +56,20 @@ export class Reservation extends BaseEntity {
   @Column({ type: 'timestamptz' })
   endTime: Date;
 
-  /** Sum of the line items' priceRialSnapshot at creation time — denormalized here for fast reads. */
+  /** Sum of the line items' priceRialSnapshot at creation time — denormalized here for fast reads. This is the SERVICE price only; it does not include bookingFeeRial below. */
   @Column({ type: 'bigint', transformer: bigintNumberTransformer })
   totalPriceRial: number;
+
+  /**
+   * The platform's fixed fee, snapshotted from PlatformSettingsService at
+   * hold-creation time (docs/final-product.md §6, docs/roadmap-v1-core.md
+   * §1.2) — never re-read later, so an admin changing the fee mid-flight
+   * can never alter an already-held reservation's numbers. The client's
+   * total due is totalPriceRial + bookingFeeRial, computed at the DTO/
+   * response layer, never stored as a third redundant column.
+   */
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer })
+  bookingFeeRial: number;
 
   @Column({ type: 'int' })
   totalDurationMin: number;
@@ -81,9 +92,28 @@ export class Reservation extends BaseEntity {
   @Column({ type: 'timestamptz', nullable: true })
   cancelledAt: Date | null;
 
+  /** Optional client-supplied reason on cancellation (docs/final-product.md §19) — free text, never required, turns "why didn't this happen" into a pattern later. Not surfaced to the counterparty. */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  cancellationReason: string | null;
+
   /** Set when the provider records completed / no_show_client via PATCH /reservations/:id/outcome. */
   @Column({ type: 'timestamptz', nullable: true })
   outcomeRecordedAt: Date | null;
+
+  /**
+   * SettlementService's decision (settlement.calculator.ts), persisted once
+   * at cancel/outcome time and read later — never recomputed — by the
+   * payout aggregation, exactly mirroring how bookingFeeRial above is
+   * snapshotted rather than re-derived. Null until a settlement decision
+   * exists (a HELD or freshly-CONFIRMED reservation has neither). Zero is a
+   * valid, meaningful value (a full-refund outcome pays the provider/
+   * platform nothing) — distinct from null ("not decided yet").
+   */
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer, nullable: true })
+  settlementProviderPayableRial: number | null;
+
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer, nullable: true })
+  settlementPlatformFeeRial: number | null;
 
   @OneToMany(() => ReservationLineItem, (lineItem) => lineItem.reservation, {
     cascade: true,

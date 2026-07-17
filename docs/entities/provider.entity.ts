@@ -11,7 +11,7 @@ import { Payout } from '../../payouts/entities/payout.entity';
 @Entity('providers')
 @Check(`"category" IN ('barber', 'tattoo_artist', 'makeup_artist', 'other')`)
 export class Provider extends BaseEntity {
-  /** Public URL slug: uranium.com/:username. Lowercase/slug-format is enforced in the DTO layer, not here. */
+  /** Public URL slug: vaghty.com/:username. Lowercase/slug-format is enforced in the DTO layer, not here. */
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 40 })
   username: string;

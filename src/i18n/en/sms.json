@@ -1,5 +1,5 @@
 {
-  "otp_code": "Your Uranium verification code: {code}",
+  "otp_code": "Your Vaghty verification code: {code}",
   "reservation_confirmed": "Your booking with {providerName} at {time} is confirmed. Phone: {counterpartPhone}",
   "reservation_cancelled": "Your {time} booking was cancelled. {detail}",
   "reminder_24h": "Reminder: you have an appointment tomorrow at {time} ({providerName}).",

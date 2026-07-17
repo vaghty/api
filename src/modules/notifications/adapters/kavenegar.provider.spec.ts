@@ -4,7 +4,7 @@ import { Language } from '../../../common/enums';
 const CONFIG_VALUES: Record<string, string> = {
   'sms.kavenegarApiKey': 'api-key-123',
   'sms.kavenegarSender': '10001234',
-  'sms.kavenegarOtpTemplate': 'uranium-otp',
+  'sms.kavenegarOtpTemplate': 'vaghty-otp',
 };
 
 function makeProvider(): KavenegarSmsProvider {
@@ -36,7 +36,7 @@ describe('KavenegarSmsProvider', () => {
       expect(url).toContain('/api-key-123/verify/lookup.json');
       expect(url).toContain('receptor=09120000001');
       expect(url).toContain('token=12345');
-      expect(url).toContain('template=uranium-otp');
+      expect(url).toContain('template=vaghty-otp');
     });
 
     it('Kavenegar return.status !== 200 throws', async () => {

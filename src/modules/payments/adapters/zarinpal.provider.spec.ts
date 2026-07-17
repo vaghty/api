@@ -32,7 +32,7 @@ describe('ZarinpalPaymentProvider', () => {
       const session = await provider.createSession({
         amount: 500_000,
         reservationId: 'res-1',
-        callbackUrl: 'https://uranium.example/callback',
+        callbackUrl: 'https://vaghty.example/callback',
         description: 'desc',
       });
 

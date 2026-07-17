@@ -22,6 +22,7 @@ type HoldInsertData = Pick<
   | 'startTime'
   | 'endTime'
   | 'totalPriceRial'
+  | 'bookingFeeRial'
   | 'totalDurationMin'
   | 'holdExpiresAt'
 > & {
@@ -128,6 +129,24 @@ export class ReservationRepository {
   }
 
   /**
+   * Persists SettlementService's decision (settlement.calculator.ts) onto
+   * the reservation it was computed for. `em` REQUIRED — always called from
+   * inside the same transaction as the status transition and any wallet
+   * credit it produced, so a reservation can never end up with a status
+   * change but no settlement decision (or vice versa).
+   */
+  async updateSettlement(
+    id: string,
+    settlement: {
+      settlementProviderPayableRial: number;
+      settlementPlatformFeeRial: number;
+    },
+    em: EntityManager,
+  ): Promise<void> {
+    await this.scoped(em).update({ id }, settlement);
+  }
+
+  /**
    * tstzrange overlap: start_time < endUtc AND end_time > startUtc, for the
    * given statuses. Defaults to [HELD, CONFIRMED] — deliberately the exact
    * same set the `no_overlapping_reservations` constraint's WHERE clause
@@ -207,15 +226,26 @@ export class ReservationRepository {
   }
 
   /**
-   * The payout aggregation input query. Business rules it encodes:
-   * `completed` and `no_show_client` both pay (the provider keeps 100% on a
-   * client no-show — the product's core guarantee); a reservation already
-   * paid out (present in payout_line_items) never appears again; an open
-   * dispute excludes a reservation from THIS run (it can pay in a later run
-   * once resolved); an `overturned` dispute excludes it forever. Built with
-   * the query builder (not raw SQL) so bigint/rial columns still pass
-   * through bigintNumberTransformer and the result is a properly-hydrated
-   * Reservation[], not a snake_case row dump.
+   * The payout aggregation input query — and, as of the money-layer rebuild
+   * (docs/roadmap-v1-core.md §1.7), the query that decides which
+   * reservations are ready for their ACTUAL Vandar escrow release, not just
+   * a reporting rollup: PayoutsService calls paymentProvider.release() for
+   * every row this returns. `settlement_provider_payable_rial > 0` is now
+   * the primary payability signal (SettlementService persists it at
+   * cancel/outcome time — see Reservation's own doc comment) rather than a
+   * hardcoded status list, so a late-cancellation's 90% provider share
+   * (status CANCELLED_CLIENT) is picked up by the exact same query as a
+   * completed/no-show reservation's 100% share — one release path, not two.
+   * The `status IN (...)` clause stays as defense-in-depth (a reservation in
+   * any OTHER status should never have a positive settlement figure; this
+   * catches that as a bug rather than silently paying it out).
+   *
+   * Other rules unchanged from the pre-rebuild version: a reservation
+   * already paid out (present in payout_line_items) never appears again; an
+   * open dispute excludes a reservation from THIS run (it can pay in a
+   * later run once resolved); an `overturned` dispute excludes it forever
+   * (and — new in this rebuild — triggers an automatic client wallet refund
+   * instead, via AdminService.resolveDispute -> SettlementService).
    */
   findPayableInPeriod(
     periodStartIso: string,
@@ -224,10 +254,12 @@ export class ReservationRepository {
     return this.repo
       .createQueryBuilder('r')
       .leftJoin('r.dispute', 'd')
-      .where('r.status IN (:...statuses)', {
+      .where('r.settlement_provider_payable_rial > 0')
+      .andWhere('r.status IN (:...statuses)', {
         statuses: [
           ReservationStatus.COMPLETED,
           ReservationStatus.NO_SHOW_CLIENT,
+          ReservationStatus.CANCELLED_CLIENT,
         ],
       })
       .andWhere('r.end_time >= :periodStart', { periodStart: periodStartIso })

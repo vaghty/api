@@ -12,7 +12,7 @@ interface OutcomeDefaultJobData {
 }
 
 /**
- * docs/uranium.md §6: if the provider never records an outcome within the
+ * docs/vaghty.md §6: if the provider never records an outcome within the
  * response window, the reservation defaults to `completed` rather than
  * being left in limbo (silence must not let a bad-faith provider avoid ever
  * being paid OR avoid ever having a no-show counted against them — it

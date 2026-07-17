@@ -30,10 +30,13 @@ export interface Config {
     kavenegarOtpTemplate?: string;
   };
   payment: {
-    provider: 'zarinpal' | 'mock';
+    provider: 'zarinpal' | 'vandar' | 'mock';
     zarinpalMerchantId?: string;
     zarinpalSandbox: boolean;
     zarinpalCallbackBaseUrl?: string;
+    vandarApiToken?: string;
+    vandarBusinessToken?: string;
+    vandarBaseUrl: string;
   };
   currency: {
     unit: 'IRR' | 'TMN';
@@ -41,8 +44,26 @@ export interface Config {
   hold: {
     ttlSeconds: number;
   };
+  /**
+   * The 4-hour boundary between "cancel free" and "10/90 late-cancel split"
+   * (docs/final-product.md §17) — no longer a hard cutoff that blocks
+   * cancellation outright (that was the pre-pivot model; see
+   * docs/uranium.md). settlement.calculator.ts is the only place this value
+   * changes behavior.
+   */
   cancel: {
     windowMinutes: number;
+  };
+  /**
+   * Fallback fee (Rial) used only if PlatformSettingsService finds no
+   * platform_settings row yet — e.g. a fresh database before an admin has
+   * ever set one via POST /admin/settings/fee. Never read directly by
+   * ReservationsService; always goes through PlatformSettingsService so the
+   * fee-snapshot-on-hold-creation rule (docs/roadmap-v1-core.md §1.2) has
+   * exactly one source.
+   */
+  fee: {
+    defaultBookingFeeRial: number;
   };
   booking: {
     minLeadTimeMinutes: number;
@@ -112,10 +133,16 @@ export default (): Config => ({
     kavenegarOtpTemplate: process.env.KAVENEGAR_OTP_TEMPLATE,
   },
   payment: {
-    provider: (process.env.PAYMENT_PROVIDER || 'mock') as 'zarinpal' | 'mock',
+    provider: (process.env.PAYMENT_PROVIDER || 'mock') as
+      | 'zarinpal'
+      | 'vandar'
+      | 'mock',
     zarinpalMerchantId: process.env.ZARINPAL_MERCHANT_ID,
     zarinpalSandbox: process.env.ZARINPAL_SANDBOX === 'true',
     zarinpalCallbackBaseUrl: process.env.ZARINPAL_CALLBACK_BASE_URL,
+    vandarApiToken: process.env.VANDAR_API_TOKEN,
+    vandarBusinessToken: process.env.VANDAR_BUSINESS_TOKEN,
+    vandarBaseUrl: process.env.VANDAR_BASE_URL || 'https://api.vandar.io',
   },
   currency: {
     unit: (process.env.CURRENCY_UNIT || 'IRR') as 'IRR' | 'TMN',
@@ -124,7 +151,13 @@ export default (): Config => ({
     ttlSeconds: parseInt(process.env.HOLD_TTL_SECONDS || '600', 10),
   },
   cancel: {
-    windowMinutes: parseInt(process.env.CANCEL_WINDOW_MINUTES || '180', 10),
+    windowMinutes: parseInt(process.env.CANCEL_WINDOW_MINUTES || '240', 10),
+  },
+  fee: {
+    defaultBookingFeeRial: parseInt(
+      process.env.DEFAULT_BOOKING_FEE_RIAL || '500000',
+      10,
+    ),
   },
   booking: {
     minLeadTimeMinutes: parseInt(process.env.MIN_LEAD_TIME_MINUTES || '60', 10),
@@ -189,6 +222,6 @@ export default (): Config => ({
   },
   adminSeed: {
     phone: process.env.ADMIN_SEED_PHONE || '+989000000000',
-    name: process.env.ADMIN_SEED_NAME || 'Uranium Admin',
+    name: process.env.ADMIN_SEED_NAME || 'Vaghty Admin',
   },
 });

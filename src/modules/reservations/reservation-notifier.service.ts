@@ -57,7 +57,7 @@ export class ReservationNotifier {
     });
   }
 
-  /** Lets the client know a no-show was recorded against them, so they know to dispute it if they disagree (docs/uranium.md §6). */
+  /** Lets the client know a no-show was recorded against them, so they know to dispute it if they disagree (docs/vaghty.md §6). */
   async notifyNoShow(clientId: string, startTimeUtc: Date): Promise<void> {
     await this.notificationsService.notify({
       recipientType: AuthSubjectType.CLIENT,
@@ -68,7 +68,7 @@ export class ReservationNotifier {
   }
 
   /**
-   * The contact-exchange moment (docs/uranium.md §4/§12): once a payment
+   * The contact-exchange moment (docs/vaghty.md §4/§12): once a payment
    * verifies, each party gets an SMS with the OTHER party's phone number.
    * `reservation` must be loaded with `client`/`provider` relations (e.g. via
    * ReservationRepository.findByIdWithDetails) — both are read here. Both

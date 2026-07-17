@@ -1,8 +1,8 @@
 {
-  "name": "uranium-api",
+  "name": "vaghty-api",
   "version": "0.0.1",
-  "description": "Uranium reservation platform backend",
-  "author": "Uranium Team",
+  "description": "Vaghty reservation platform backend",
+  "author": "Vaghty Team",
   "private": true,
   "license": "UNLICENSED",
   "packageManager": "yarn@4.17.0",

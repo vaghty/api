@@ -23,7 +23,7 @@ export interface PayoutPeriod {
  * `timestamptz` query bounds (`periodStartUtc`/`periodEndUtc`) are derived
  * from the SAME Tehran-local `DateTime` values, so the two representations
  * of "the same boundary" can never silently drift apart — the exact class of
- * bug docs/uranium.md §7 warns about for currency units applies just as much
+ * bug docs/vaghty.md §7 warns about for currency units applies just as much
  * to date/instant conversions.
  */
 export function computeClosedPayoutPeriod(now: Date): PayoutPeriod {

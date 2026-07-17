@@ -142,7 +142,7 @@ describe('Providers module (e2e)', () => {
     await setup.runMigrations();
     await setup.destroy(); // Nest opens its own connection below
 
-    uploadDir = mkdtempSync(join(tmpdir(), 'uranium-photos-'));
+    uploadDir = mkdtempSync(join(tmpdir(), 'vaghty-photos-'));
 
     overrideEnv({
       DATABASE_URL: container.getConnectionUri(),
@@ -548,7 +548,7 @@ describe('Providers module (e2e)', () => {
     });
   });
 
-  describe('GET /reservations — phone-exposure rule (docs/uranium.md §12)', () => {
+  describe('GET /reservations — phone-exposure rule (docs/vaghty.md §12)', () => {
     it('omits clientPhone for a held reservation, includes it once confirmed', async () => {
       const provider = await seedProvider();
       const token = providerToken(provider);

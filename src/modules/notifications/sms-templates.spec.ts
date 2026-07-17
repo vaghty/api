@@ -26,7 +26,7 @@ const FIXTURES: { [K in NotificationTemplate]: SmsTemplateParams[K] } = {
     periodEnd: '2026/08/15',
     amount: '1,500,000',
   },
-  [NotificationTemplate.PROVIDER_APPROVED]: { profileUrl: 'https://uranium.example/sara' },
+  [NotificationTemplate.PROVIDER_APPROVED]: { profileUrl: 'https://vaghty.example/sara' },
   [NotificationTemplate.NO_SHOW_RECORDED]: { time: '2026/08/10 09:00' },
   [NotificationTemplate.PAYMENT_ISSUE_APOLOGY]: {},
 };

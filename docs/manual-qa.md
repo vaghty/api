@@ -53,12 +53,12 @@ automatically.
 
 ## 3. Real mobile browser, real booking
 
-Most clients book from a phone (`docs/uranium.md`'s own stated assumption) —
+Most clients book from a phone (`docs/vaghty.md`'s own stated assumption) —
 none of the automated suite drives an actual mobile browser.
 
 1. On an actual phone (not a desktop dev-tools device emulation — real
    touch input, real mobile Safari/Chrome), open a provider's public page
-   (`uranium.com/:username` once a frontend exists, or the API responses
+   (`vaghty.com/:username` once a frontend exists, or the API responses
    directly if the frontend isn't built yet — confirm at minimum that JSON
    responses render sensibly and the flow is completable via whatever UI
    exists at QA time).

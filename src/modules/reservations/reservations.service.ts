@@ -576,7 +576,7 @@ export class ReservationsService {
   /**
    * PATCH /reservations/:id/outcome — the provider's recorded visit result,
    * only within the response window after the appointment ends
-   * (docs/uranium.md §6: a client no-show still pays the provider in full).
+   * (docs/vaghty.md §6: a client no-show still pays the provider in full).
    */
   async recordOutcome(
     id: string,
@@ -624,7 +624,7 @@ export class ReservationsService {
 
   /**
    * POST /reservations/:id/dispute — flags a `no_show_client` mark for
-   * manual admin review (docs/uranium.md §6). No automation; while open, the
+   * manual admin review (docs/vaghty.md §6). No automation; while open, the
    * payout aggregation query (Phase 2) already excludes this reservation.
    */
   async fileDispute(

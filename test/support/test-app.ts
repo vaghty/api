@@ -63,7 +63,7 @@ export async function createTestApp(
   infra: TestInfra,
   options: TestAppOptions = {},
 ): Promise<TestApp> {
-  const uploadDir = mkdtempSync(join(tmpdir(), 'uranium-test-uploads-'));
+  const uploadDir = mkdtempSync(join(tmpdir(), 'vaghty-test-uploads-'));
 
   overrideEnv({
     DATABASE_URL: infra.postgresUrl,

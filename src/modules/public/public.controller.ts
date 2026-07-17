@@ -11,7 +11,7 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
 
 /**
- * The unauthenticated surface that powers uranium.com/:username — the page a
+ * The unauthenticated surface that powers vaghty.com/:username — the page a
  * provider shares on Instagram/WhatsApp. No JwtAuthGuard/RolesGuard anywhere
  * here on purpose: there is no global auth guard registered in app.module,
  * so simply not applying one is what keeps this public. Zero business logic

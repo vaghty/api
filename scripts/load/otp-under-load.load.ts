@@ -10,7 +10,7 @@
 import { connect, countOtpCodesForPhone } from './db';
 
 const BASE_URL = process.env.LOAD_BASE_URL ?? 'http://localhost:3000';
-const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://uranium:uranium@localhost:5432/uranium';
+const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://vaghty:vaghty@localhost:5432/vaghty';
 const PER_PHONE_LIMIT = Number(process.env.THROTTLE_OTP_PER_PHONE_PER_HOUR ?? 5);
 const PER_IP_LIMIT = Number(process.env.THROTTLE_OTP_PER_IP_PER_HOUR ?? 20);
 

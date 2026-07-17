@@ -144,7 +144,7 @@ import { QueueModule } from './modules/queue/queue.module';
     PaymentsModule,
     PayoutsModule,
     // Phase 9: the unauthenticated /public/providers/:username/* surface
-    // that powers uranium.com/:username.
+    // that powers vaghty.com/:username.
     PublicModule,
     // Phase 10: BullMQ queues (hold expiry, SMS, reminders, payment
     // verification, payouts, outcome defaults) — every module above that

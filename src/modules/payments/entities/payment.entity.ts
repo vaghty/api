@@ -1,7 +1,11 @@
 import { Entity, Column, OneToOne, JoinColumn, Index, Check } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Reservation } from '../../reservations/entities/reservation.entity';
-import { PaymentGateway, PaymentStatus } from '../../../common/enums';
+import {
+  EscrowStatus,
+  PaymentGateway,
+  PaymentStatus,
+} from '../../../common/enums';
 import { bigintNumberTransformer } from '../../../common/transformers/bigint-number.transformer';
 
 /**
@@ -55,4 +59,21 @@ export class Payment extends BaseEntity {
   /** Set only after the server-to-server verify call succeeds — never from the client-side redirect alone. */
   @Column({ type: 'timestamptz', nullable: true })
   verifiedAt: Date | null;
+
+  /**
+   * Only meaningful once status = 'succeeded' — the escrow-wallet lifecycle
+   * (docs/final-product.md §8, docs/roadmap-v1-core.md §1.4): 'held' from
+   * the moment payment succeeds, 'released' once SettlementService has
+   * decided provider/platform get some or all of it and the payout
+   * aggregation has actually called the gateway's release, 'refunded' when
+   * the settlement decision left nothing in escrow for this reservation
+   * (full refund to the client's wallet). See EscrowStatus's own doc
+   * comment in common/enums for the full state meaning.
+   */
+  @Column({
+    type: 'enum',
+    enum: EscrowStatus,
+    default: EscrowStatus.HELD,
+  })
+  escrowStatus: EscrowStatus;
 }

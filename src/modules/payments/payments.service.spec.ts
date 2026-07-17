@@ -4,7 +4,7 @@ import { PaymentStatus } from '../../common/enums';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 
 const CONFIG_VALUES: Record<string, string> = {
-  'uploads.publicBaseUrl': 'https://uranium.example',
+  'uploads.publicBaseUrl': 'https://vaghty.example',
   'frontend.paymentSuccessUrl': 'https://web.example/payment/success',
   'frontend.paymentFailureUrl': 'https://web.example/payment/failure',
 };

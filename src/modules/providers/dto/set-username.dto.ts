@@ -4,7 +4,7 @@ import { i18nValidationMessage } from 'nestjs-i18n';
 
 /**
  * Body for POST /providers/me/username — the set-once public URL slug
- * (uranium.com/:username). Lowercase-only, no leading/trailing punctuation
+ * (vaghty.com/:username). Lowercase-only, no leading/trailing punctuation
  * ambiguity: exactly `[a-z0-9_]`, 3-30 chars. The reserved-word blocklist and
  * the set-once/uniqueness rules are business logic (ProvidersService), not
  * shape validation, so they live outside this DTO.

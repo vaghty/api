@@ -57,7 +57,7 @@ real steps 2–4 above once a target exists.
 | What | Policy | Why |
 | --- | --- | --- |
 | `uploads/` (portfolio photos, local-disk `StoragePort` adapter) | Mount on a persisted volume; back it up on the same cadence as the database. | The only copy of provider photos — losing it loses real user content, not just derived data. |
-| Postgres | Nightly `pg_dump`, e.g. `pg_dump "$DATABASE_URL" -Fc -f "uranium-$(date +%F).dump"`; retain at least 14 daily + 3 monthly. | System of record for every entity — clients, providers, reservations, payments, payouts. |
+| Postgres | Nightly `pg_dump`, e.g. `pg_dump "$DATABASE_URL" -Fc -f "vaghty-$(date +%F).dump"`; retain at least 14 daily + 3 monthly. | System of record for every entity — clients, providers, reservations, payments, payouts. |
 | Redis | AOF persistence is on (`docker-compose.yml`: `redis` service now runs `redis-server --appendonly yes`; a bare-metal/managed Redis must set `appendonly yes` the same way). | BullMQ's delayed jobs — hold-expiry (+10 min), reminders (T-24h/T-2h), outcome-default, payment-verification retries — exist **only** in Redis until they fire. An unpersisted Redis restart silently drops every pending job with no error anywhere; a client whose reminder never arrives has no way to know why. |
 
 ## 4. Runbook procedures
@@ -121,7 +121,7 @@ dispute records who was *right*, not a new attendance fact.
 ### 4.5 Restore from backup
 
 1. Provision (or wipe) the target Postgres instance and restore:
-   `pg_restore -d "$DATABASE_URL" --clean --if-exists uranium-<date>.dump`.
+   `pg_restore -d "$DATABASE_URL" --clean --if-exists vaghty-<date>.dump`.
 2. Run `yarn migration:run` — it must report no pending migrations if the
    dump is from a schema version at or after the last deploy; if it tries to
    apply anything, stop and reconcile the dump's age against migration
@@ -209,3 +209,11 @@ is `git@github.com:Uraniumcalendar/uranium-backend.git` (GitHub) — no GitLab
 remote/project exists yet. `.gitlab-ci.yml` is written and ready, but cannot
 be exercised end-to-end until this repository (or a mirror of it) is pushed
 to an actual GitLab project with a privileged runner attached.
+
+**Rebrand note:** the GitHub org (`Uraniumcalendar`) and this repo's name
+(`uranium-backend`) still carry the old codename — renaming a GitHub org/repo
+is an account-level action outside this codebase, not something a rebrand
+commit can do, and it changes the clone URL for anyone with it configured.
+Track it as a manual follow-up (`docs/roadmap-v1-core.md` Phase 0) rather
+than assuming it's done; the URL above is accurate to what actually exists
+today, not aspirational.

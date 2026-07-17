@@ -21,7 +21,7 @@ import { DateTime } from 'luxon';
 import { connect, seedApprovedProvider, seedFullWeekWorkingHours, seedService } from './db';
 
 const BASE_URL = process.env.LOAD_BASE_URL ?? 'http://localhost:3000';
-const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://uranium:uranium@localhost:5432/uranium';
+const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://vaghty:vaghty@localhost:5432/vaghty';
 const DURATION_SECONDS = Number(process.env.LOAD_DURATION_SECONDS ?? 30);
 const CONNECTIONS = Number(process.env.LOAD_CONNECTIONS ?? 10);
 const P95_TARGET_MS = 200;

@@ -1,4 +1,4 @@
-# Uranium backend CI/CD pipeline (docs/roadmap.md §I — Phase 18).
+# Vaghty backend CI/CD pipeline (docs/roadmap.md §I — Phase 18).
 #
 # Stages, strictly in the order the roadmap prescribes:
 #   lint -> unit -> integration -> build -> deploy

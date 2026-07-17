@@ -50,7 +50,7 @@ No code change should be required to flip `PAYMENT_PROVIDER` from `mock` to
    browser) — should redirect to the success URL again with **no** second SMS
    in the logs and no duplicate reminder jobs.
 
-## 4. The unit gotcha (docs/uranium.md §7)
+## 4. The unit gotcha (docs/vaghty.md §7)
 
 Confirm which unit **your specific Zarinpal integration mode** actually
 expects (Rial vs Toman) before trusting `CURRENCY_UNIT=IRR`. Getting this

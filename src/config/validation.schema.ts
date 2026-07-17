@@ -33,7 +33,9 @@ export const configValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional().allow(''),
   }),
-  PAYMENT_PROVIDER: Joi.string().valid('zarinpal', 'mock').default('mock'),
+  PAYMENT_PROVIDER: Joi.string()
+    .valid('zarinpal', 'vandar', 'mock')
+    .default('mock'),
   ZARINPAL_MERCHANT_ID: Joi.string().when('PAYMENT_PROVIDER', {
     is: 'zarinpal',
     then: Joi.required(),
@@ -45,9 +47,23 @@ export const configValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional(),
   }),
+  // Vandar: escrow business-wallet gateway (docs/final-product.md §10) — the
+  // primary MVP payment target. Exact field names are provisional pending
+  // Vandar's own API docs; VandarPaymentProvider is currently mock-backed
+  // (docs/roadmap-v1-core.md §1.4) until real credentials are provisioned,
+  // so these two stay optional even when PAYMENT_PROVIDER=vandar rather than
+  // required — tightening this is part of wiring up the real integration.
+  VANDAR_API_TOKEN: Joi.string().optional().allow(''),
+  VANDAR_BUSINESS_TOKEN: Joi.string().optional().allow(''),
+  VANDAR_BASE_URL: Joi.string().uri().default('https://api.vandar.io'),
   CURRENCY_UNIT: Joi.string().valid('IRR', 'TMN').default('IRR'),
   HOLD_TTL_SECONDS: Joi.number().default(600),
-  CANCEL_WINDOW_MINUTES: Joi.number().default(180),
+  // 4-hour free-cancellation boundary (docs/final-product.md §17) — was 180
+  // (3h) under the pre-pivot spec (docs/uranium.md).
+  CANCEL_WINDOW_MINUTES: Joi.number().default(240),
+  // Fallback only — see configuration.ts's `fee` namespace doc comment.
+  // 500,000 Rial = 50,000 Toman, final-product.md §6's working default.
+  DEFAULT_BOOKING_FEE_RIAL: Joi.number().default(500000),
   MIN_LEAD_TIME_MINUTES: Joi.number().default(60),
   MAX_BOOKING_HORIZON_DAYS: Joi.number().default(60),
   BUFFER_MINUTES_DEFAULT: Joi.number().default(0),
@@ -64,7 +80,7 @@ export const configValidationSchema = Joi.object({
   UPLOAD_MAX_PHOTOS: Joi.number().default(12),
   PUBLIC_BASE_URL: Joi.string().uri().default('http://localhost:3000'),
   ADMIN_SEED_PHONE: Joi.string().default('+989000000000'),
-  ADMIN_SEED_NAME: Joi.string().default('Uranium Admin'),
+  ADMIN_SEED_NAME: Joi.string().default('Vaghty Admin'),
   FRONTEND_PAYMENT_SUCCESS_URL: Joi.string()
     .uri()
     .default('http://localhost:5173/payment/success'),
