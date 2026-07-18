@@ -24,13 +24,19 @@ export class OtpCodeRepository {
     return em ? em.getRepository(OtpCode) : this.repo;
   }
 
-  /** consumedAt IS NULL AND expiresAt > now, newest first — the single-active-code lookup for verify. */
+  /**
+   * consumedAt IS NULL AND expiresAt > now, newest first — the single-active-code
+   * lookup, used both by verify() and by issue()'s cooldown check. Accepts `em`
+   * (like the other transaction-aware methods here) because issue() calls this
+   * inside the same advisory-locked transaction as its cap check and insert.
+   */
   findActive(
     phone: string,
     purpose: OtpPurpose,
     now: Date,
+    em?: EntityManager,
   ): Promise<OtpCode | null> {
-    return this.repo.findOne({
+    return this.scoped(em).findOne({
       where: { phone, purpose, consumedAt: IsNull(), expiresAt: MoreThan(now) },
       order: { createdAt: 'DESC' },
     });

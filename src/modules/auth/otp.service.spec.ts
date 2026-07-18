@@ -6,7 +6,7 @@ const CONFIG_VALUES: Record<string, number> = {
   'throttle.otpPerPhonePerHour': 5,
   'otp.length': 5,
   'otp.ttlSeconds': 120,
-  'otp.maxAttempts': 5,
+  'otp.maxAttempts': 6,
 };
 
 function makeConfig(overrides: Record<string, number> = {}) {
@@ -46,6 +46,7 @@ describe('OtpService', () => {
   describe('issue', () => {
     it('acquires a per-phone advisory lock before checking the rate limit — this is what serializes concurrent requests for the same phone', async () => {
       const repo = makeRepo();
+      repo.findActive.mockResolvedValue(null);
       const { dataSource, em } = makeDataSource();
       const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
@@ -66,6 +67,7 @@ describe('OtpService', () => {
 
     it('at or above the per-phone hourly cap -> OTP_RATE_LIMITED, no code minted', async () => {
       const repo = makeRepo();
+      repo.findActive.mockResolvedValue(null);
       repo.countRequestsSince.mockResolvedValue(5);
       const { dataSource } = makeDataSource();
       const service = new OtpService(repo as never, makeConfig(), dataSource as never);
@@ -76,8 +78,9 @@ describe('OtpService', () => {
       expect(repo.insert).not.toHaveBeenCalled();
     });
 
-    it('under the cap: invalidates the previous active code, inserts a hashed new one, returns the plaintext once', async () => {
+    it('no active code: invalidates any stale expired-unconsumed row, inserts a hashed new one, returns the plaintext once', async () => {
       const repo = makeRepo();
+      repo.findActive.mockResolvedValue(null);
       const { dataSource } = makeDataSource();
       const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
@@ -95,6 +98,20 @@ describe('OtpService', () => {
       expect(insertedArg.codeHash).toBe(hashWithPepper(result.code));
       expect(insertedArg.codeHash).not.toBe(result.code); // never stored in the clear
     });
+
+    it('an active code already exists -> OTP_COOLDOWN, no new code minted', async () => {
+      const repo = makeRepo();
+      repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: 'irrelevant' });
+      const { dataSource } = makeDataSource();
+      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+
+      await expect(
+        service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN),
+      ).rejects.toMatchObject({ code: 'OTP_COOLDOWN' });
+      expect(repo.countRequestsSince).not.toHaveBeenCalled();
+      expect(repo.invalidateActive).not.toHaveBeenCalled();
+      expect(repo.insert).not.toHaveBeenCalled();
+    });
   });
 
   describe('verify', () => {
@@ -109,10 +126,10 @@ describe('OtpService', () => {
       ).rejects.toMatchObject({ code: 'OTP_EXPIRED' });
     });
 
-    it('exceeding max attempts burns the code and throws OTP_MAX_ATTEMPTS', async () => {
+    it('a wrong guess on the Nth attempt (== maxAttempts) burns the code and throws OTP_MAX_ATTEMPTS', async () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('99999') });
-      repo.incrementAttempts.mockResolvedValue(6); // > maxAttempts (5)
+      repo.incrementAttempts.mockResolvedValue(6); // === maxAttempts (6)
       const { dataSource } = makeDataSource();
       const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 
@@ -151,10 +168,10 @@ describe('OtpService', () => {
       expect(repo.markConsumed).toHaveBeenCalledWith('otp-1');
     });
 
-    it('exactly at maxAttempts (not over) still allows a correct-code verify', async () => {
+    it('a correct guess on the Nth attempt (== maxAttempts) still succeeds — only a WRONG guess burns the code', async () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('54321') });
-      repo.incrementAttempts.mockResolvedValue(5); // === maxAttempts, not >
+      repo.incrementAttempts.mockResolvedValue(6); // === maxAttempts, and correct
       const { dataSource } = makeDataSource();
       const service = new OtpService(repo as never, makeConfig(), dataSource as never);
 

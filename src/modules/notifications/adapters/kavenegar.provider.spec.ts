@@ -1,5 +1,8 @@
+import { KavenegarApi } from 'kavenegar';
 import { KavenegarSmsProvider } from './kavenegar.provider';
 import { Language } from '../../../common/enums';
+
+jest.mock('kavenegar', () => ({ KavenegarApi: jest.fn() }));
 
 const CONFIG_VALUES: Record<string, string> = {
   'sms.kavenegarApiKey': 'api-key-123',
@@ -12,83 +15,106 @@ function makeProvider(): KavenegarSmsProvider {
   return new KavenegarSmsProvider(config as never);
 }
 
-function mockFetchOnce(ok: boolean, status: number, body: unknown): void {
-  (global.fetch as jest.Mock).mockResolvedValueOnce({
-    ok,
-    status,
-    json: async () => body,
+/** Stubs the SDK client returned by KavenegarApi() with the given method mocks. */
+function mockClient(methods: {
+  VerifyLookup?: jest.Mock;
+  Send?: jest.Mock;
+}): void {
+  (KavenegarApi as jest.Mock).mockReturnValue({
+    VerifyLookup: methods.VerifyLookup ?? jest.fn(),
+    Send: methods.Send ?? jest.fn(),
   });
 }
 
 describe('KavenegarSmsProvider', () => {
   beforeEach(() => {
-    (global as unknown as { fetch: jest.Mock }).fetch = jest.fn();
+    jest.clearAllMocks();
   });
 
-  describe('sendOtp — Verify/Lookup API', () => {
-    it('builds the lookup URL with the local-format receptor, code as token, and configured template', async () => {
-      mockFetchOnce(true, 200, { return: { status: 200 } });
+  describe('sendOtp — VerifyLookup', () => {
+    it('calls VerifyLookup with the local-format receptor, code as token, and configured template', async () => {
+      const VerifyLookup = jest.fn((_data, cb) => cb([], 200, 'OK'));
+      mockClient({ VerifyLookup });
       const provider = makeProvider();
 
       await provider.sendOtp('+989120000001', '12345', Language.FA);
 
-      const [url] = (global.fetch as jest.Mock).mock.calls[0];
-      expect(url).toContain('/api-key-123/verify/lookup.json');
-      expect(url).toContain('receptor=09120000001');
-      expect(url).toContain('token=12345');
-      expect(url).toContain('template=vaghty-otp');
+      expect(KavenegarApi).toHaveBeenCalledWith({ apikey: 'api-key-123' });
+      expect(VerifyLookup).toHaveBeenCalledWith(
+        { receptor: '09120000001', token: '12345', template: 'vaghty-otp' },
+        expect.any(Function),
+      );
     });
 
-    it('Kavenegar return.status !== 200 throws', async () => {
-      mockFetchOnce(true, 200, { return: { status: 400, message: 'bad receptor' } });
+    it('Kavenegar status !== 200 throws', async () => {
+      const VerifyLookup = jest.fn((_data, cb) =>
+        cb([], 400, 'bad receptor'),
+      );
+      mockClient({ VerifyLookup });
       const provider = makeProvider();
       await expect(
         provider.sendOtp('+989120000001', '12345', Language.FA),
       ).rejects.toThrow(/status=400/);
     });
 
-    it('a network/timeout error propagates unchanged (the adapter never retries internally)', async () => {
-      (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('network unreachable'));
+    it('a network error (SDK collapses the callback to one argument) is treated as a failure', async () => {
+      // Mirrors the real SDK's error branch: callback(JSON.stringify({ error })),
+      // leaving status/message undefined.
+      const VerifyLookup = jest.fn((_data, cb) =>
+        cb(JSON.stringify({ error: 'network unreachable' })),
+      );
+      mockClient({ VerifyLookup });
       const provider = makeProvider();
       await expect(
         provider.sendOtp('+989120000001', '12345', Language.FA),
-      ).rejects.toThrow('network unreachable');
+      ).rejects.toThrow(/status=undefined/);
     });
 
-    it('a non-ok HTTP response throws with the status code', async () => {
-      mockFetchOnce(false, 500, {});
+    it('times out if the SDK never invokes the callback (adapter enforces its own timeout)', async () => {
+      jest.useFakeTimers();
+      const VerifyLookup = jest.fn();
+      mockClient({ VerifyLookup });
       const provider = makeProvider();
-      await expect(
-        provider.sendOtp('+989120000001', '12345', Language.FA),
-      ).rejects.toThrow(/Kavenegar HTTP 500/);
+
+      const result = provider.sendOtp('+989120000001', '12345', Language.FA);
+      const assertion = expect(result).rejects.toThrow(
+        'Kavenegar request timed out',
+      );
+      await jest.advanceTimersByTimeAsync(5_000);
+      await assertion;
+
+      jest.useRealTimers();
     });
   });
 
-  describe('sendTemplate — regular Send API', () => {
+  describe('sendTemplate — Send', () => {
     it('sends the already-rendered body verbatim, never re-rendering it itself', async () => {
-      mockFetchOnce(true, 200, { return: { status: 200 } });
+      const Send = jest.fn((_data, cb) => cb([], 200, 'OK'));
+      mockClient({ Send });
       const provider = makeProvider();
 
       await provider.sendTemplate('+989120000001', 'reservation_confirmed', {
         body: 'Your booking is confirmed for 09:00',
       });
 
-      const [url] = (global.fetch as jest.Mock).mock.calls[0];
-      expect(url).toContain('/api-key-123/sms/send.json');
-      expect(url).toContain('sender=10001234');
-      expect(url).toContain('receptor=09120000001');
-      // URLSearchParams form-encodes spaces as '+', not '%20' — decode via
-      // the same query-string parser rather than decodeURIComponent, which
-      // leaves '+' untouched.
-      const message = new URLSearchParams(url.split('?')[1]).get('message');
-      expect(message).toBe('Your booking is confirmed for 09:00');
+      expect(Send).toHaveBeenCalledWith(
+        {
+          receptor: '09120000001',
+          sender: '10001234',
+          message: 'Your booking is confirmed for 09:00',
+        },
+        expect.any(Function),
+      );
     });
 
-    it('Kavenegar return.status !== 200 throws', async () => {
-      mockFetchOnce(true, 200, { return: { status: 402, message: 'insufficient credit' } });
+    it('Kavenegar status !== 200 throws', async () => {
+      const Send = jest.fn((_data, cb) => cb([], 402, 'insufficient credit'));
+      mockClient({ Send });
       const provider = makeProvider();
       await expect(
-        provider.sendTemplate('+989120000001', 'reservation_confirmed', { body: 'x' }),
+        provider.sendTemplate('+989120000001', 'reservation_confirmed', {
+          body: 'x',
+        }),
       ).rejects.toThrow(/insufficient credit/);
     });
   });

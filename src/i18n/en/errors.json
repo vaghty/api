@@ -5,6 +5,7 @@
   "OTP_EXPIRED": "The verification code has expired. Request a new one.",
   "OTP_MAX_ATTEMPTS": "Too many incorrect attempts. Request a new code.",
   "OTP_RATE_LIMITED": "Too many code requests. Please try again later.",
+  "OTP_COOLDOWN": "A code was already sent. Please wait before requesting a new one.",
   "REFRESH_TOKEN_INVALID": "Your session is no longer valid. Please sign in again.",
   "FORBIDDEN": "You do not have permission to perform this action.",
   "FORBIDDEN_NOT_OWNER": "You can only access your own resources.",

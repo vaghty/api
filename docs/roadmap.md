@@ -427,6 +427,7 @@ Adding a code later = add a row here **and** both JSON files **and** (if new) a 
 | `OTP_EXPIRED` | 401 | OTP past its TTL or already consumed | The verification code has expired. Request a new one. | کد تأیید منقضی شده است. کد جدیدی درخواست کنید. |
 | `OTP_MAX_ATTEMPTS` | 401 | Too many wrong guesses for one code | Too many incorrect attempts. Request a new code. | تعداد تلاش‌های ناموفق بیش از حد مجاز است. کد جدیدی درخواست کنید. |
 | `OTP_RATE_LIMITED` | 429 | Per-phone or per-IP OTP request cap hit | Too many code requests. Please try again later. | درخواست کد بیش از حد مجاز است. لطفاً بعداً دوباره تلاش کنید. |
+| `OTP_COOLDOWN` | 429 | Requested a new OTP while the previous one for the same (phone, purpose) is still active (< `OTP_TTL_SECONDS` old) | A code was already sent. Please wait before requesting a new one. | کد قبلی هنوز معتبر است. لطفاً کمی صبر کنید و دوباره تلاش کنید. |
 | `REFRESH_TOKEN_INVALID` | 401 | Unknown/expired/revoked refresh token (incl. reuse of a rotated token) | Your session is no longer valid. Please sign in again. | نشست شما دیگر معتبر نیست. لطفاً دوباره وارد شوید. |
 | `FORBIDDEN` | 403 | Authenticated but wrong role for the route | You do not have permission to perform this action. | شما اجازه انجام این عملیات را ندارید. |
 | `FORBIDDEN_NOT_OWNER` | 403 | OwnershipGuard: resource belongs to someone else | You can only access your own resources. | شما فقط به منابع خودتان دسترسی دارید. |
@@ -1053,17 +1054,19 @@ export const STORAGE_PORT = Symbol('STORAGE_PORT');
 
 **Request:**
 1. `normalizeIranPhone(phone)`.
-2. Per-phone limit: `OtpCodeRepository.countRequestsSince(phone, now − 1h)` ≥ `THROTTLE_OTP_PER_PHONE_PER_HOUR` → `DomainException('OTP_RATE_LIMITED')`. (Counted from the table — no Redis needed for this; the rows are already there.)
-3. `role='admin'` → `AdminRepository.findActiveByPhone` must return a row; **if not, return the same success response without sending anything** (no admin-phone oracle).
-4. `invalidateActive(phone, purpose)` — one active code per phone+purpose.
+2. Resend cooldown: `findActive(phone, purpose, now)` → a row exists (still unconsumed and under `OTP_TTL_SECONDS` old) → `DomainException('OTP_COOLDOWN')`. This is what makes "only one new code every 2 minutes" real — the cooldown window is exactly the TTL, so a code can only be replaced once it has expired.
+3. Per-phone limit: `OtpCodeRepository.countRequestsSince(phone, now − 1h)` ≥ `THROTTLE_OTP_PER_PHONE_PER_HOUR` → `DomainException('OTP_RATE_LIMITED')`. (Counted from the table — no Redis needed for this; the rows are already there.)
+4. `role='admin'` → `AdminRepository.findActiveByPhone` must return a row; **if not, return the same success response without sending anything** (no admin-phone oracle).
 5. Generate code (`OTP_LENGTH` digits), `insert({ phone, purpose, codeHash: hashWithPepper(code), expiresAt: now + OTP_TTL_SECONDS })`.
 6. Send via `NotificationsService.sendOtp(phone, code, lang)` — the facade enqueues through the SMS path once the queue exists (Phase 10); until then it calls the mock provider inline behind the same signature, so **call sites never change**. `lang` = request-resolved language (this is pre-signup; there's no stored preference yet).
 
+All three steps 2, 3, and 5 run inside one transaction serialized by a per-phone Postgres advisory lock (`pg_advisory_xact_lock(hashtext(phone))`) — see `otp.service.ts`'s `issue()` doc comment for why (closes a real concurrency race, not a theoretical one).
+
 **Verify:**
 1. Normalize; `findActive(phone, purpose, now)` → none → `OTP_EXPIRED`.
-2. `incrementAttempts` first, then compare — a failed compare must always cost an attempt even if the caller disconnects. Over `OTP_MAX_ATTEMPTS` → mark consumed → `OTP_MAX_ATTEMPTS`.
-3. `constantTimeEquals(hashWithPepper(code), row.codeHash)` — mismatch → `OTP_INVALID`.
-4. Match → `markConsumed` and continue to 5.4. A consumed code can never verify again (replay-proof).
+2. `incrementAttempts` first, then compare — a failed compare must always cost an attempt even if the caller disconnects.
+3. `constantTimeEquals(hashWithPepper(code), row.codeHash)` — match → `markConsumed`, succeed regardless of attempt count (continue to 5.4). A consumed code can never verify again (replay-proof).
+4. Mismatch → if this was the `OTP_MAX_ATTEMPTS`-th wrong guess (`attempts >= OTP_MAX_ATTEMPTS`), `markConsumed` in the same call → `OTP_MAX_ATTEMPTS` (a correct code can never be submitted for this row again). Otherwise → `OTP_INVALID`, code stays live for another try.
 
 ### 5.3 Rate limiting (defense in depth — spec §12)
 
@@ -1080,7 +1083,7 @@ export const STORAGE_PORT = Symbol('STORAGE_PORT');
 ### ✅ Phase 5 Definition of Done
 
 - [ ] Full happy path with mock SMS: request (code in logs) → verify → JWT works on a guarded route; runs for all three roles
-- [ ] Wrong code ×`OTP_MAX_ATTEMPTS` locks the code; expired code rejected; replay of a consumed code rejected; requesting a new code invalidates the old one
+- [ ] Wrong code ×`OTP_MAX_ATTEMPTS` locks the code (a correct code on that same attempt still succeeds); expired code rejected; replay of a consumed code rejected; requesting a new code while the previous one is still active is rejected with `OTP_COOLDOWN`
 - [ ] Refresh rotation works; reusing a rotated token revokes the whole family (subsequent valid token also 401s)
 - [ ] Supertest loop: 6th OTP request for one phone within an hour → 429 `OTP_RATE_LIMITED`; 21st from one IP → 429
 - [ ] `/auth/otp/request` responds identically for existing/non-existing phones and for non-admin phones with `role=admin`

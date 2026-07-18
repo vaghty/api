@@ -49,7 +49,7 @@ export class AuthController {
   @UseGuards(OtpThrottlerGuard)
   @SkipThrottle({ public: true, paymentCallback: true, api: true })
   @ApiOperation({ summary: 'Send an OTP to a phone number for a given role.' })
-  @ApiErrorResponses('VALIDATION_ERROR', 'OTP_RATE_LIMITED')
+  @ApiErrorResponses('VALIDATION_ERROR', 'OTP_RATE_LIMITED', 'OTP_COOLDOWN')
   requestOtp(
     @Body() dto: RequestOtpDto,
     // Resolved per-request language (?lang / x-lang / Accept-Language); used to

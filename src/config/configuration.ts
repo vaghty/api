@@ -123,7 +123,7 @@ export default (): Config => ({
   otp: {
     ttlSeconds: parseInt(process.env.OTP_TTL_SECONDS || '120', 10),
     length: parseInt(process.env.OTP_LENGTH || '5', 10),
-    maxAttempts: parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10),
+    maxAttempts: parseInt(process.env.OTP_MAX_ATTEMPTS || '6', 10),
     pepper: process.env.OTP_PEPPER || '',
   },
   sms: {

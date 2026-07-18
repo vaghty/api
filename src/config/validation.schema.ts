@@ -13,7 +13,7 @@ export const configValidationSchema = Joi.object({
   JWT_REFRESH_TTL: Joi.string().default('30d'),
   OTP_TTL_SECONDS: Joi.number().default(120),
   OTP_LENGTH: Joi.number().default(5),
-  OTP_MAX_ATTEMPTS: Joi.number().default(5),
+  OTP_MAX_ATTEMPTS: Joi.number().default(6),
   SMS_PROVIDER: Joi.string().valid('kavenegar', 'mock').default('mock'),
   KAVENEGAR_API_KEY: Joi.string().when('SMS_PROVIDER', {
     is: 'kavenegar',

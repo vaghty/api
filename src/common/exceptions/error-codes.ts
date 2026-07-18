@@ -14,6 +14,7 @@ export const ErrorCodes = {
   OTP_EXPIRED: { status: HttpStatus.UNAUTHORIZED },
   OTP_MAX_ATTEMPTS: { status: HttpStatus.UNAUTHORIZED },
   OTP_RATE_LIMITED: { status: HttpStatus.TOO_MANY_REQUESTS },
+  OTP_COOLDOWN: { status: HttpStatus.TOO_MANY_REQUESTS },
   REFRESH_TOKEN_INVALID: { status: HttpStatus.UNAUTHORIZED },
   FORBIDDEN: { status: HttpStatus.FORBIDDEN },
   FORBIDDEN_NOT_OWNER: { status: HttpStatus.FORBIDDEN },
