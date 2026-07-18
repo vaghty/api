@@ -26,6 +26,7 @@
     "migration:run": "dotenv -e .env -- typeorm migration:run -d ./dist/database/data-source.js",
     "migration:revert": "dotenv -e .env -- typeorm migration:revert -d ./dist/database/data-source.js",
     "seed:admin": "dotenv -e .env -- node dist/database/seeds/seed-admin.js",
+    "seed:mock": "dotenv -e .env -- node dist/database/seeds/seed-mock-data.js",
     "load:hold-race": "dotenv -e .env -- ts-node scripts/load/hold-race.load.ts",
     "load:availability": "dotenv -e .env -- ts-node scripts/load/availability-sustained.load.ts",
     "load:otp": "dotenv -e .env -- ts-node scripts/load/otp-under-load.load.ts",

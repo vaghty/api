@@ -49,12 +49,17 @@ export class Provider extends BaseEntity {
   @Column({ type: 'varchar', length: 255, nullable: true })
   address: string | null;
 
-  /** Gates public visibility — profile is only served at /public/providers/:username once 'approved'. */
+  /**
+   * Gates public visibility — profile is served at /public/providers/:username
+   * only while 'approved'. Providers are 'approved' by default: there is no
+   * admin-approval gate to go public (vetting is out-of-band). 'suspended'
+   * remains the admin disable switch to pull a profile back.
+   */
   @Index()
   @Column({
     type: 'enum',
     enum: ProviderStatus,
-    default: ProviderStatus.PENDING,
+    default: ProviderStatus.APPROVED,
   })
   status: ProviderStatus;
 

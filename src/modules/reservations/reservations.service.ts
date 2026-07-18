@@ -121,6 +121,15 @@ export class ReservationsService {
     const holdTtlSeconds = this.config.getOrThrow<number>('hold.ttlSeconds');
     const holdExpiresAt = new Date(Date.now() + holdTtlSeconds * 1000);
 
+    // Snapshot the platform booking fee onto the reservation at hold-creation
+    // time, so a later fee change never re-prices an already-created booking
+    // (docs/final-product-en.md §14 bookingFee: "stored, not hard-coded").
+    // TODO(money-loop M2): read the current fee from PlatformSettingsService
+    // instead of this config fallback once that module exists.
+    const bookingFeeRial = this.config.getOrThrow<number>(
+      'fee.defaultBookingFeeRial',
+    );
+
     let reservation: Reservation;
     try {
       reservation = await this.dataSource.transaction(async (em) => {
@@ -132,6 +141,7 @@ export class ReservationsService {
             startTime: startUtc,
             endTime: endUtc,
             totalPriceRial,
+            bookingFeeRial,
             totalDurationMin,
             holdExpiresAt,
           },
@@ -515,6 +525,10 @@ export class ReservationsService {
           startTime: newStartUtc,
           endTime: newEndUtc,
           totalPriceRial,
+          // Carry the ORIGINAL booking's fee snapshot — a reschedule is the same
+          // already-paid booking moved in time, and must match the amount paid
+          // (see the RESCHEDULE_PRICE_MISMATCH guard), never a fresh fee read.
+          bookingFeeRial: locked.bookingFeeRial,
           totalDurationMin,
           holdExpiresAt: null,
         },

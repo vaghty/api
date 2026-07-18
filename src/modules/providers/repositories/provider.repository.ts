@@ -69,8 +69,8 @@ export class ProviderRepository {
 
   /**
    * First-OTP-verification signup path for a provider. status defaults to
-   * 'pending' (entity default) — the admin-approval gate is untouched by
-   * this insert. displayName is seeded from the phone's last 4 digits as a
+   * 'approved' (entity/DB default) — providers go public immediately, with no
+   * admin-approval gate. displayName is seeded from the phone's last 4 digits as a
    * throwaway placeholder; profile completion (Phase 7) overwrites it.
    *
    * username has no DB default and is NOT NULL + unique, so a row can't be
