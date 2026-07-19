@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ProvidersModule } from '../providers/providers.module';
 import { AvailabilityModule } from '../availability/availability.module';
 import { PublicController } from './public.controller';
+import { PublicConfigController } from './public-config.controller';
 import { PublicService } from './public.service';
 import { PublicCacheService } from './public-cache.service';
 import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard';
@@ -18,7 +19,7 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
  */
 @Module({
   imports: [ProvidersModule, AvailabilityModule],
-  controllers: [PublicController],
+  controllers: [PublicController, PublicConfigController],
   providers: [PublicService, PublicCacheService, PublicThrottlerGuard],
   exports: [PublicCacheService],
 })

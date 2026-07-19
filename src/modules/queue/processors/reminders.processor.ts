@@ -39,10 +39,13 @@ export class RemindersProcessor extends WorkerHost {
       return;
     }
 
-    const template =
-      kind === 't24'
-        ? NotificationTemplate.REMINDER_24H
-        : NotificationTemplate.REMINDER_2H;
+    const isDayBefore = kind === 't24';
+    const template = isDayBefore
+      ? NotificationTemplate.REMINDER_24H
+      : NotificationTemplate.REMINDER_2H;
+    const providerTemplate = isDayBefore
+      ? NotificationTemplate.PROVIDER_REMINDER_24H
+      : NotificationTemplate.PROVIDER_REMINDER_2H;
 
     // Presentation-edge Tehran conversion only (docs/roadmap.md §C.2) — the
     // surrounding SMS copy already says "tomorrow"/"today", so the template
@@ -56,6 +59,21 @@ export class RemindersProcessor extends WorkerHost {
       recipientId: reservation.clientId,
       template,
       params: { providerName: reservation.provider.displayName, time },
+    });
+
+    // The provider gets the same reminder from their side. SMS is the only
+    // channel that reaches every phone in this market — subscribed-calendar
+    // alarms are ignored by most clients, and web push needs an installed PWA
+    // on iOS — so this, not the calendar feed, is what a provider relies on
+    // to not miss an appointment.
+    await this.notificationsService.notify({
+      recipientType: AuthSubjectType.PROVIDER,
+      recipientId: reservation.providerId,
+      template: providerTemplate,
+      params: {
+        clientName: reservation.client?.name?.trim() || 'مشتری',
+        time,
+      },
     });
   }
 }

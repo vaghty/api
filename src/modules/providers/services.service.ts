@@ -32,6 +32,9 @@ export class ServicesService {
       name: dto.name,
       durationMin: dto.durationMin,
       priceRial: dto.priceRial,
+      // Undefined lets the column default (true) stand rather than writing
+      // an explicit value the caller never asked for.
+      ...(dto.isFullPrice !== undefined ? { isFullPrice: dto.isFullPrice } : {}),
     });
     return ServiceResponse.fromEntity(service);
   }
@@ -43,11 +46,13 @@ export class ServicesService {
   ): Promise<ServiceResponse> {
     const existing = await this.findOwnedOrThrow(providerId, serviceId);
 
-    const patch: Partial<Pick<Service, 'name' | 'durationMin' | 'priceRial'>> =
-      {};
+    const patch: Partial<
+      Pick<Service, 'name' | 'durationMin' | 'priceRial' | 'isFullPrice'>
+    > = {};
     if (dto.name !== undefined) patch.name = dto.name;
     if (dto.durationMin !== undefined) patch.durationMin = dto.durationMin;
     if (dto.priceRial !== undefined) patch.priceRial = dto.priceRial;
+    if (dto.isFullPrice !== undefined) patch.isFullPrice = dto.isFullPrice;
 
     // Edits never retroactively touch historical reservations — line-item
     // snapshots captured at booking time guarantee that regardless of what

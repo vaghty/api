@@ -15,6 +15,21 @@ import { DomainException } from '../exceptions/domain.exception';
 import { ErrorCode, ErrorCodes } from '../exceptions/error-codes';
 import { isPostgresErrorCode } from '../utils/postgres-error.util';
 
+/**
+ * A pre-routing Fastify failure that is the client's fault.
+ *
+ * Fastify signals these with a plain Error carrying a numeric `statusCode`
+ * rather than an HttpException, because they are raised by the content-type
+ * parser before Nest ever sees the request. Only 4xx is claimed here — a 5xx
+ * carrying a statusCode is still a genuine server fault and must keep its
+ * stack logged by the unknown branch.
+ */
+function isClientSideFastifyError(exception: unknown): boolean {
+  if (typeof exception !== 'object' || exception === null) return false;
+  const status = (exception as { statusCode?: unknown }).statusCode;
+  return typeof status === 'number' && status >= 400 && status < 500;
+}
+
 interface Rendered {
   status: number;
   body: ErrorResponse;
@@ -97,7 +112,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       return this.renderHttpException(exception, i18n);
     }
+    if (isClientSideFastifyError(exception)) {
+      return this.renderBadRequest(i18n);
+    }
     return this.renderUnknown(exception, i18n, request);
+  }
+
+  // --- Branch: Fastify wire-level 4xx ---------------------------------------
+  /**
+   * Fastify raises plain Errors carrying a numeric `statusCode` for failures
+   * that happen before routing — a malformed JSON body, an oversized payload,
+   * an unsupported media type. They are not HttpExceptions, so without this
+   * branch they fall through to renderUnknown and surface as a 500, telling
+   * the client the server broke when in fact the request did.
+   */
+  private renderBadRequest(i18n: I18nContext | undefined): Rendered {
+    return this.toResponse('VALIDATION_ERROR', i18n);
   }
 
   // --- Branch: DomainException ----------------------------------------------

@@ -4,6 +4,8 @@
   "reservation_cancelled": "Your {time} booking was cancelled. {detail}",
   "reminder_24h": "Reminder: you have an appointment tomorrow at {time} ({providerName}).",
   "reminder_2h": "Reminder: you have an appointment today at {time} ({providerName}).",
+  "provider_reminder_24h": "Reminder: tomorrow at {time} you have an appointment with {clientName}.",
+  "provider_reminder_2h": "Reminder: today at {time} you have an appointment with {clientName}.",
   "payout_sent": "Your payout for {periodStart} to {periodEnd} of {amount} Rial has been sent.",
   "provider_approved": "Your profile has been approved! Your page is live: {profileUrl}",
   "no_show_recorded": "A no-show was recorded for your {time} booking. Contact support from your dashboard if you'd like to dispute it.",

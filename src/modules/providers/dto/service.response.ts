@@ -17,6 +17,13 @@ export class ServiceResponse {
   })
   active: boolean;
 
+  @ApiProperty({
+    description:
+      'true: client prepays the full price. false: deposit only, remainder ' +
+      'settled at the visit.',
+  })
+  isFullPrice: boolean;
+
   static fromEntity(service: Service): ServiceResponse {
     return {
       id: service.id,
@@ -24,6 +31,7 @@ export class ServiceResponse {
       durationMin: service.durationMin,
       priceRial: service.priceRial,
       active: service.active,
+      isFullPrice: service.isFullPrice,
     };
   }
 }

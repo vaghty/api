@@ -1,6 +1,7 @@
 {
   "required": "وارد کردن {property} الزامی است.",
   "string": "{property} باید متن باشد.",
+  "boolean": "{property} باید بله یا خیر باشد.",
   "phone": "{property} باید شماره موبایل معتبر ایرانی باشد.",
   "minLength": "{property} باید حداقل {constraints.0} کاراکتر باشد.",
   "maxLength": "{property} باید حداکثر {constraints.0} کاراکتر باشد.",

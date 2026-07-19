@@ -65,10 +65,31 @@ export interface Config {
   fee: {
     defaultBookingFeeRial: number;
   };
+  /**
+   * Master switch for anything that requires money to change hands.
+   *
+   * Defaults to FALSE: Vaghty has no live payment gateway yet, and a booking
+   * that cannot be paid for must not be created at all — a `held` row nobody
+   * can ever confirm just blocks a slot until it expires. While this is off,
+   * only zero-price (free) services are bookable; they confirm immediately
+   * with no payment and no platform fee. Flip to true in the same change that
+   * ships the gateway adapter.
+   */
+  payments: {
+    enabled: boolean;
+  };
   booking: {
     minLeadTimeMinutes: number;
     maxBookingHorizonDays: number;
     bufferMinutesDefault: number;
+    /**
+     * The grid clients book on, in minutes. `next-available` snaps its answer
+     * onto this so the returned instant is one the booking UI can actually
+     * render — the clients app draws a 30-minute grid, and an unaligned
+     * answer is unusable to it. Changing this must be done in step with the
+     * frontend's ROW_MINUTES.
+     */
+    slotGranularityMinutes: number;
   };
   outcome: {
     windowHours: number;
@@ -159,7 +180,16 @@ export default (): Config => ({
       10,
     ),
   },
+  payments: {
+    // Opt-in, not opt-out: an unset env must never accidentally expose a
+    // checkout that cannot complete.
+    enabled: process.env.PAYMENTS_ENABLED === 'true',
+  },
   booking: {
+    slotGranularityMinutes: parseInt(
+      process.env.SLOT_GRANULARITY_MINUTES || '30',
+      10,
+    ),
     minLeadTimeMinutes: parseInt(process.env.MIN_LEAD_TIME_MINUTES || '60', 10),
     maxBookingHorizonDays: parseInt(
       process.env.MAX_BOOKING_HORIZON_DAYS || '60',

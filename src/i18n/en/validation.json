@@ -1,6 +1,7 @@
 {
   "required": "{property} is required.",
   "string": "{property} must be a string.",
+  "boolean": "{property} must be a boolean.",
   "phone": "{property} must be a valid Iranian phone number.",
   "minLength": "{property} must be at least {constraints.0} characters.",
   "maxLength": "{property} must be at most {constraints.0} characters.",

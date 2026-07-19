@@ -20,9 +20,56 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 async function bootstrap() {
   const fastifyAdapter = new FastifyAdapter({ trustProxy: true });
 
+  // Treat an empty JSON body as `{}` instead of failing the request.
+  //
+  // Fastify's default parser throws "Body cannot be empty when content-type is
+  // set to 'application/json'", which the exception filter can only render as
+  // a 500 — the parser runs before routing, so no DomainException is involved.
+  // Several endpoints legitimately take no body (cancel, confirm,
+  // calendar-feed rotate), and any client that sets the header anyway — a
+  // stale cached frontend build, curl, a third-party integration — would hit
+  // it. An absent body on a route whose DTO requires fields still fails
+  // properly, at validation, with a 400 that names the missing fields.
+  //
+  // Paired with `bodyParser: false` on NestFactory.create below: Nest's
+  // Fastify adapter registers its own 'application/json' parser during
+  // app.init(), and Fastify refuses a duplicate outright
+  // (FST_ERR_CTP_ALREADY_PRESENT), which fails bootstrap. Opting out of Nest's
+  // registration leaves this one in sole charge of JSON. Multipart is
+  // unaffected — @fastify/multipart registers its own parser separately
+  // below.
+  fastifyAdapter
+    .getInstance()
+    .addContentTypeParser(
+      'application/json',
+      { parseAs: 'string' },
+      (_req, body: string, done) => {
+        if (body === undefined || body === null || body.trim() === '') {
+          done(null, {});
+          return;
+        }
+        try {
+          done(null, JSON.parse(body));
+        } catch {
+          // A raw SyntaxError carries no status, so it renders as a 500 —
+          // wrong, since malformed JSON is a client mistake. Fastify reads
+          // `statusCode` off the error at the wire level, which is exactly
+          // what Nest's own parser does; an HttpException does not survive
+          // the trip because parser errors are raised before routing.
+          const malformed = Object.assign(new Error('Malformed JSON body'), {
+            statusCode: 400,
+          });
+          done(malformed, undefined);
+        }
+      },
+    );
+
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     fastifyAdapter,
+    // See the content-type parser above — this stops Nest registering a
+    // competing 'application/json' parser.
+    { bodyParser: false },
   );
 
   const port = parseInt(process.env.PORT || '3000', 10);

@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -41,4 +42,13 @@ export class UpdateServiceDto {
   @Min(0, { message: i18nValidationMessage('validation.min') })
   @Max(MAX_PRICE_RIAL, { message: i18nValidationMessage('validation.max') })
   priceRial?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'true: client prepays the full price. false: deposit only, remainder ' +
+      'settled at the visit.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: i18nValidationMessage('validation.boolean') })
+  isFullPrice?: boolean;
 }

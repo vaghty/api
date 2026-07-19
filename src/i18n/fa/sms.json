@@ -4,6 +4,8 @@
   "reservation_cancelled": "رزرو {time} لغو شد. {detail}",
   "reminder_24h": "یادآوری: فردا ساعت {time} نوبت دارید ({providerName}).",
   "reminder_2h": "یادآوری: امروز ساعت {time} نوبت دارید ({providerName}).",
+  "provider_reminder_24h": "یادآوری: فردا ساعت {time} با {clientName} نوبت دارید.",
+  "provider_reminder_2h": "یادآوری: امروز ساعت {time} با {clientName} نوبت دارید.",
   "payout_sent": "تسویه دوره {periodStart} تا {periodEnd} به مبلغ {amount} ریال انجام شد.",
   "provider_approved": "پروفایل شما تأیید شد! صفحه شما فعال است: {profileUrl}",
   "no_show_recorded": "برای رزرو {time} عدم حضور ثبت شد. در صورت اعتراض از داشبورد اقدام کنید.",

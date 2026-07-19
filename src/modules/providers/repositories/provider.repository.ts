@@ -129,6 +129,18 @@ export class ProviderRepository {
   }
 
   /** Admin approve/suspend. */
+  findByCalendarFeedToken(token: string): Promise<Provider | null> {
+    return this.scoped().findOne({ where: { calendarFeedToken: token } });
+  }
+
+  async setCalendarFeedToken(
+    id: string,
+    token: string | null,
+    em?: EntityManager,
+  ): Promise<void> {
+    await this.scoped(em).update({ id }, { calendarFeedToken: token });
+  }
+
   async updateStatus(
     id: string,
     status: ProviderStatus,

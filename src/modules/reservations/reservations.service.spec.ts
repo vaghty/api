@@ -4,13 +4,17 @@ import { Reservation } from './entities/reservation.entity';
 import { AuthSubjectType, CancelledBy, Language, ReservationStatus } from '../../common/enums';
 import { DomainException } from '../../common/exceptions/domain.exception';
 
-const CONFIG_VALUES: Record<string, number> = {
+const CONFIG_VALUES: Record<string, number | boolean> = {
   'hold.ttlSeconds': 600,
   'cancel.windowMinutes': 180,
   'outcome.windowHours': 48,
+  'fee.defaultBookingFeeRial': 500_000,
+  // The paid-booking suites below all assume a working gateway; the
+  // payments-disabled behaviour has its own dedicated describe block.
+  'payments.enabled': true,
 };
 
-function makeConfig(overrides: Record<string, number> = {}) {
+function makeConfig(overrides: Record<string, number | boolean> = {}) {
   const values = { ...CONFIG_VALUES, ...overrides };
   return { getOrThrow: jest.fn((key: string) => values[key]) } as never;
 }
@@ -115,7 +119,7 @@ function makeDeps() {
 
 function makeService(
   deps: ReturnType<typeof makeDeps>,
-  configOverrides: Record<string, number> = {},
+  configOverrides: Record<string, number | boolean> = {},
 ): ReservationsService {
   return new ReservationsService(
     deps.dataSource as never,
@@ -140,6 +144,157 @@ function makeService(
 describe('ReservationsService', () => {
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  describe('payments disabled — free bookings only', () => {
+    function paidDeps() {
+      const deps = makeDeps();
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
+        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
+      ]);
+      return deps;
+    }
+
+    function freeDeps() {
+      const deps = makeDeps();
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
+        { id: 's1', durationMin: 30, priceRial: 0, name: 'Consultation' },
+      ]);
+      deps.reservationRepository.insertHold.mockImplementation((data: Partial<Reservation>) =>
+        Promise.resolve(makeReservation({ ...data, status: ReservationStatus.HELD })),
+      );
+      deps.reservationRepository.lockById.mockImplementation(() =>
+        Promise.resolve(makeReservation({ totalPriceRial: 0, status: ReservationStatus.HELD })),
+      );
+      deps.reservationRepository.save.mockImplementation((r: Reservation) => Promise.resolve(r));
+      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
+        makeReservation({ totalPriceRial: 0, status: ReservationStatus.CONFIRMED }),
+      );
+      return deps;
+    }
+
+    const freeBooking = {
+      providerUsername: 'sara',
+      serviceIds: ['s1'],
+      startTime: '2026-08-10T09:00:00Z',
+    };
+
+    it('refuses a paid booking outright rather than creating an unpayable hold', async () => {
+      const deps = paidDeps();
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      await expect(service.createHold('client-1', freeBooking)).rejects.toMatchObject({
+        code: 'PAYMENTS_DISABLED',
+      });
+      // The whole point: no row, and no slot taken out of circulation.
+      expect(deps.reservationRepository.insertHold).not.toHaveBeenCalled();
+      expect(deps.slotLock.acquire).not.toHaveBeenCalled();
+    });
+
+    it('leaks no slot lock when it refuses — checked before any lock is taken', async () => {
+      // Regression: the guard originally sat after slotLock.acquire, so every
+      // refused paid booking held a Redis lock for the full TTL and took the
+      // slot out of circulation — the exact harm the guard exists to avoid.
+      const deps = paidDeps();
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      await expect(service.createHold('client-1', freeBooking)).rejects.toMatchObject({
+        code: 'PAYMENTS_DISABLED',
+      });
+      expect(deps.slotLock.acquire).not.toHaveBeenCalled();
+      expect(deps.slotLock.release).not.toHaveBeenCalled();
+      expect(deps.availabilityService.validateSlot).not.toHaveBeenCalled();
+    });
+
+    it('still allows a free booking while payments are off', async () => {
+      const deps = freeDeps();
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      const result = await service.createHold('client-1', freeBooking);
+
+      expect(result.status).toBe(ReservationStatus.CONFIRMED);
+    });
+
+    it('charges no platform fee on a free booking', async () => {
+      const deps = freeDeps();
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      await service.createHold('client-1', freeBooking);
+
+      const inserted = deps.reservationRepository.insertHold.mock.calls[0][0];
+      expect(inserted.totalPriceRial).toBe(0);
+      expect(inserted.bookingFeeRial).toBe(0);
+    });
+
+    it('confirms a free booking immediately instead of parking it in a hold', async () => {
+      const deps = freeDeps();
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      await service.createHold('client-1', freeBooking);
+
+      // No payment will ever arrive to resolve a hold, so scheduling an
+      // expiry job would just cancel the booking ten minutes later.
+      expect(deps.holdExpiryProducer.schedule).not.toHaveBeenCalled();
+      const saved = deps.reservationRepository.save.mock.calls[0][0];
+      expect(saved.status).toBe(ReservationStatus.CONFIRMED);
+      expect(saved.holdExpiresAt).toBeNull();
+    });
+
+    it('runs the same post-confirm side effects as a paid booking', async () => {
+      const deps = freeDeps();
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      await service.createHold('client-1', freeBooking);
+
+      // A free booking that skipped its reminders or its outcome-default job
+      // would look fine until the appointment was never followed up.
+      expect(deps.notifier.notifyConfirmed).toHaveBeenCalled();
+      expect(deps.remindersProducer.scheduleBoth).toHaveBeenCalled();
+      expect(deps.outcomeDefaultProducer.schedule).toHaveBeenCalled();
+      expect(deps.slotLock.release).toHaveBeenCalled();
+    });
+
+    it('still charges the fee on a paid booking once payments are enabled', async () => {
+      const deps = paidDeps();
+      deps.reservationRepository.insertHold.mockImplementation((data: Partial<Reservation>) =>
+        Promise.resolve(makeReservation(data)),
+      );
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      await service.createHold('client-1', freeBooking);
+
+      const inserted = deps.reservationRepository.insertHold.mock.calls[0][0];
+      expect(inserted.bookingFeeRial).toBe(500_000);
+    });
+
+    it('rejects confirm() on a free reservation with an accurate reason', async () => {
+      const deps = makeDeps();
+      deps.reservationRepository.findById.mockResolvedValue(
+        makeReservation({ totalPriceRial: 0, status: ReservationStatus.CONFIRMED }),
+      );
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      // Not HOLD_EXPIRED — that would send the client off to re-book a slot
+      // they already hold.
+      await expect(service.confirm('res-1')).rejects.toMatchObject({
+        code: 'PAYMENT_NOT_REQUIRED',
+      });
+    });
+
+    it('rejects confirm() on a paid reservation while payments are off', async () => {
+      const deps = makeDeps();
+      deps.reservationRepository.findById.mockResolvedValue(
+        makeReservation({ totalPriceRial: 300_000, status: ReservationStatus.HELD }),
+      );
+      const service = makeService(deps, { 'payments.enabled': false });
+
+      await expect(service.confirm('res-1')).rejects.toMatchObject({
+        code: 'PAYMENTS_DISABLED',
+      });
+      expect(deps.paymentsService.createSession).not.toHaveBeenCalled();
+    });
   });
 
   describe('createHold — the 3-layer double-booking defense', () => {

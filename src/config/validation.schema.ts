@@ -64,7 +64,11 @@ export const configValidationSchema = Joi.object({
   // Fallback only — see configuration.ts's `fee` namespace doc comment.
   // 500,000 Rial = 50,000 Toman, final-product.md §6's working default.
   DEFAULT_BOOKING_FEE_RIAL: Joi.number().default(500000),
+  // Off until a real gateway is wired up. See configuration.ts `payments`.
+  PAYMENTS_ENABLED: Joi.boolean().default(false),
   MIN_LEAD_TIME_MINUTES: Joi.number().default(60),
+  // Must stay in step with the clients app's ROW_MINUTES (30).
+  SLOT_GRANULARITY_MINUTES: Joi.number().default(30),
   MAX_BOOKING_HORIZON_DAYS: Joi.number().default(60),
   BUFFER_MINUTES_DEFAULT: Joi.number().default(0),
   OUTCOME_WINDOW_HOURS: Joi.number().default(48),

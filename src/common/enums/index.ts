@@ -116,6 +116,11 @@ export enum NotificationTemplate {
   RESERVATION_CANCELLED = 'reservation_cancelled',
   REMINDER_24H = 'reminder_24h',
   REMINDER_2H = 'reminder_2h',
+  // Provider-facing counterparts. Separate templates rather than reusing the
+  // client ones because the copy is not symmetrical: a client is reminded who
+  // they are visiting, a provider who is coming to them.
+  PROVIDER_REMINDER_24H = 'provider_reminder_24h',
+  PROVIDER_REMINDER_2H = 'provider_reminder_2h',
   PAYOUT_SENT = 'payout_sent',
   // Additions — needed by admin approval (Phase 15), outcome recording
   // (Phase 11) and the paid-but-hold-expired edge case (Phase 12):

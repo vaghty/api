@@ -28,6 +28,14 @@ export interface SmsTemplateParams {
   };
   [NotificationTemplate.REMINDER_24H]: { providerName: string; time: string };
   [NotificationTemplate.REMINDER_2H]: { providerName: string; time: string };
+  [NotificationTemplate.PROVIDER_REMINDER_24H]: {
+    clientName: string;
+    time: string;
+  };
+  [NotificationTemplate.PROVIDER_REMINDER_2H]: {
+    clientName: string;
+    time: string;
+  };
   [NotificationTemplate.PAYOUT_SENT]: {
     periodStart: string;
     periodEnd: string;

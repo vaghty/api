@@ -125,22 +125,58 @@ export function containsInterval(
 }
 
 /**
+ * Rounds `instant` UP to the next `granularityMin` boundary, measured from
+ * that instant's own local midnight in `zone`.
+ *
+ * Anchored to local midnight rather than to the epoch because the booking
+ * grid a client sees is a local-day grid. Iran's +03:30 offset means a
+ * naive epoch-anchored rounding would land on the wrong half of every hour.
+ * An instant already on a boundary is returned unchanged.
+ */
+export function ceilToGrid(
+  instant: DateTime,
+  granularityMin: number,
+  zone: string,
+): DateTime {
+  if (granularityMin <= 1) return instant;
+
+  const local = instant.setZone(zone);
+  const dayStart = local.startOf('day');
+  const minutesIn = local.diff(dayStart, 'minutes').minutes;
+  const ceiled = Math.ceil(minutesIn / granularityMin) * granularityMin;
+  return dayStart.plus({ minutes: ceiled }).setZone(instant.zone);
+}
+
+/**
  * The first point in any of `free`, no earlier than `notBefore`, where a
  * `durationMin`-long slot fits before that interval's end. `free` does not
  * need to be pre-sorted — this sorts defensively so the first fit found is
  * always the earliest one. Returns null if nothing fits before the last
  * interval ends.
+ *
+ * `granularityMin` snaps the answer onto the booking grid the client actually
+ * renders. Without it this returns `notBefore` verbatim — an arbitrary
+ * wall-clock minute like 15:23 — which no 30-minute grid can represent. The
+ * client then fails to place the slot, silently walks forward a day at a
+ * time looking for one it can, and lands two or three days past a slot that
+ * was bookable today. Returning a slot the product cannot offer is a bug in
+ * this function, not in the caller that could not use it.
  */
 export function firstFitting(
   free: Interval[],
   durationMin: number,
   notBefore: DateTime,
+  granularityMin = 1,
+  zone = 'UTC',
 ): DateTime | null {
   for (const interval of sortByStart(free)) {
-    const candidateStart =
+    const earliest =
       interval.start > notBefore ? interval.start : notBefore;
+    const candidateStart = ceilToGrid(earliest, granularityMin, zone);
     const candidateEnd = candidateStart.plus({ minutes: durationMin });
-    if (candidateEnd <= interval.end) {
+    // Rounding up can push the candidate past this interval entirely, so the
+    // lower bound has to be re-checked, not assumed.
+    if (candidateStart >= interval.start && candidateEnd <= interval.end) {
       return candidateStart;
     }
   }

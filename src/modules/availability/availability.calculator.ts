@@ -193,6 +193,13 @@ export async function findNextAvailable(
   fetchDayInput: (dateIso: string) => Promise<ComputeDayInput>,
   durationMin: number,
   fromUtc: Date,
+  /**
+   * Snaps the answer onto the grid the booking UI renders. Defaults to 1
+   * (no alignment) only so existing callers keep compiling; real callers pass
+   * `booking.slotGranularityMinutes`. An unaligned answer is unusable to a
+   * 30-minute grid — see firstFitting's header for what that caused.
+   */
+  granularityMin = 1,
 ): Promise<Date | null> {
   const notBefore = fromUtcDate(fromUtc);
   let cursor = fromUtcDate(fromUtc).setZone(TEHRAN_ZONE).startOf('day');
@@ -212,7 +219,13 @@ export async function findNextAvailable(
       start: fromUtcDate(f.start),
       end: fromUtcDate(f.end),
     }));
-    const fit = firstFitting(freeIntervals, durationMin, notBefore);
+    const fit = firstFitting(
+      freeIntervals,
+      durationMin,
+      notBefore,
+      granularityMin,
+      TEHRAN_ZONE,
+    );
     if (fit) {
       return fit.toJSDate();
     }

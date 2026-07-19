@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import {
+  ceilToGrid,
   containsInterval,
   firstFitting,
   Interval,
@@ -178,6 +179,44 @@ describe('interval.util (pure, half-open [start, end) semantics)', () => {
     });
   });
 
+  describe('ceilToGrid', () => {
+    const tehran = (iso: string) =>
+      DateTime.fromISO(iso, { zone: 'Asia/Tehran' });
+
+    it('leaves an instant already on the grid alone', () => {
+      const on = tehran('2026-07-20T14:30');
+      expect(ceilToGrid(on, 30, 'Asia/Tehran').toISO()).toBe(on.toISO());
+    });
+
+    it('rounds up to the next boundary', () => {
+      expect(
+        ceilToGrid(tehran('2026-07-20T14:23'), 30, 'Asia/Tehran').toFormat(
+          'HH:mm',
+        ),
+      ).toBe('14:30');
+    });
+
+    it('rolls to the next hour when past the half', () => {
+      expect(
+        ceilToGrid(tehran('2026-07-20T14:31'), 30, 'Asia/Tehran').toFormat(
+          'HH:mm',
+        ),
+      ).toBe('15:00');
+    });
+
+    it('anchors to Tehran midnight, not the epoch', () => {
+      // Iran is +03:30. An epoch-anchored rounding would land on :00/:30 in
+      // UTC, which is :30/:00 in Tehran — the wrong half of every hour.
+      const aligned = ceilToGrid(tehran('2026-07-20T09:10'), 30, 'Asia/Tehran');
+      expect(aligned.setZone('Asia/Tehran').minute % 30).toBe(0);
+    });
+
+    it('is a no-op at granularity 1', () => {
+      const odd = tehran('2026-07-20T14:23');
+      expect(ceilToGrid(odd, 1, 'Asia/Tehran').toISO()).toBe(odd.toISO());
+    });
+  });
+
   describe('firstFitting', () => {
     it('fits in the first interval when it is large enough', () => {
       const base = DateTime.fromISO('2026-01-01T00:00:00Z');
@@ -223,6 +262,95 @@ describe('interval.util (pure, half-open [start, end) semantics)', () => {
     it('empty free set -> null', () => {
       const base = DateTime.fromISO('2026-01-01T00:00:00Z');
       expect(firstFitting([], 10, base)).toBeNull();
+    });
+
+    it('snaps the answer onto the booking grid', () => {
+      // Regression: returning `notBefore` verbatim (15:23) gave the client an
+      // instant its 30-minute grid could not render, so it walked forward a
+      // day at a time and landed two or three days past a slot that was
+      // bookable today.
+      const dayStart = DateTime.fromISO('2026-07-20T00:00', {
+        zone: 'Asia/Tehran',
+      });
+      const free = [
+        { start: dayStart.set({ hour: 9 }), end: dayStart.set({ hour: 20 }) },
+      ];
+      const now = dayStart.set({ hour: 15, minute: 23 });
+
+      const fit = firstFitting(free, 50, now, 30, 'Asia/Tehran');
+
+      expect(fit?.setZone('Asia/Tehran').toFormat('HH:mm')).toBe('15:30');
+    });
+
+    it('snaps an interval start that is itself off-grid', () => {
+      // A booking ending at 14:20 leaves free time starting at 14:20.
+      const dayStart = DateTime.fromISO('2026-07-20T00:00', {
+        zone: 'Asia/Tehran',
+      });
+      const free = [
+        {
+          start: dayStart.set({ hour: 14, minute: 20 }),
+          end: dayStart.set({ hour: 18 }),
+        },
+      ];
+      const fit = firstFitting(
+        free,
+        30,
+        dayStart.set({ hour: 9 }),
+        30,
+        'Asia/Tehran',
+      );
+      expect(fit?.setZone('Asia/Tehran').toFormat('HH:mm')).toBe('14:30');
+    });
+
+    it('rejects an interval that only fits before rounding, not after', () => {
+      // 14:20–15:00 fits 30 minutes unaligned, but the first grid point is
+      // 14:30 and 14:30+30 = 15:00, which still fits — so widen the gap to
+      // prove the re-check works.
+      const dayStart = DateTime.fromISO('2026-07-20T00:00', {
+        zone: 'Asia/Tehran',
+      });
+      const free = [
+        {
+          start: dayStart.set({ hour: 14, minute: 20 }),
+          end: dayStart.set({ hour: 14, minute: 55 }),
+        },
+      ];
+      expect(
+        firstFitting(free, 30, dayStart.set({ hour: 9 }), 30, 'Asia/Tehran'),
+      ).toBeNull();
+    });
+
+    it('falls through to a later interval when rounding kills the first', () => {
+      const dayStart = DateTime.fromISO('2026-07-20T00:00', {
+        zone: 'Asia/Tehran',
+      });
+      const free = [
+        {
+          start: dayStart.set({ hour: 14, minute: 20 }),
+          end: dayStart.set({ hour: 14, minute: 55 }),
+        },
+        { start: dayStart.set({ hour: 16 }), end: dayStart.set({ hour: 18 }) },
+      ];
+      const fit = firstFitting(
+        free,
+        30,
+        dayStart.set({ hour: 9 }),
+        30,
+        'Asia/Tehran',
+      );
+      expect(fit?.setZone('Asia/Tehran').toFormat('HH:mm')).toBe('16:00');
+    });
+
+    it('defaults to no alignment, preserving the previous contract', () => {
+      const dayStart = DateTime.fromISO('2026-07-20T00:00', {
+        zone: 'Asia/Tehran',
+      });
+      const free = [
+        { start: dayStart.set({ hour: 9 }), end: dayStart.set({ hour: 20 }) },
+      ];
+      const now = dayStart.set({ hour: 15, minute: 23 });
+      expect(firstFitting(free, 30, now)?.toISO()).toBe(now.toISO());
     });
   });
 });

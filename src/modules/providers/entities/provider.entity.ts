@@ -86,6 +86,28 @@ export class Provider extends BaseEntity {
   @Column({ type: 'uuid', nullable: true })
   referredById: string | null;
 
+  /**
+   * Secret path segment for this provider's read-only iCalendar feed
+   * (`/calendar/{token}.ics`). Null until they enable the feed.
+   *
+   * Stored in plaintext, unlike refresh tokens, and that is a deliberate
+   * trade-off rather than an oversight. A calendar URL has to be re-readable:
+   * the provider pastes it into a phone, then a tablet, then a replacement
+   * phone a year later, and a hash-only column would force a rotation — which
+   * silently breaks every device already subscribed — every time they need to
+   * see it again. What the token grants is read access to the provider's own
+   * booking times and client first names: no credentials, no money movement,
+   * no write path. Rotation is one tap, and revocation is immediate.
+   */
+  @Column({
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+    unique: true,
+    name: 'calendar_feed_token',
+  })
+  calendarFeedToken: string | null;
+
   @OneToMany(() => ProviderPhoto, (photo) => photo.provider)
   photos: ProviderPhoto[];
 

@@ -17,6 +17,8 @@
   "SERVICE_NOT_AVAILABLE": "One or more selected services are not available.",
   "SLOT_UNAVAILABLE": "This time slot is no longer available.",
   "HOLD_EXPIRED": "Your reservation hold has expired. Please pick a time again.",
+  "PAYMENTS_DISABLED": "Online payment is not available yet. Only free services can be booked for now.",
+  "PAYMENT_NOT_REQUIRED": "This reservation is free and needs no payment.",
   "INVALID_STATE_TRANSITION": "This action is not allowed in the reservation's current state.",
   "CANCEL_WINDOW_CLOSED": "It is too close to the appointment time to cancel or reschedule.",
   "RESCHEDULE_PRICE_MISMATCH": "The rescheduled booking must match the amount already paid.",

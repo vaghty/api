@@ -120,16 +120,37 @@ describe('ProvidersService', () => {
       expect(deps.providerRepository.existsByUsername).not.toHaveBeenCalled();
     });
 
-    it('rejects when the provider has already set a real username once', async () => {
+    // Deliberate behaviour change: this used to be set-once. A provider who
+    // typoed their shop name on day one had no way back, and hand-editing a
+    // unique column in support is a worse answer than allowing the rename.
+    it('allows renaming a username that was already chosen', async () => {
       const deps = makeDeps();
       deps.providerRepository.findByIdWithProfile.mockResolvedValue(
         makeProvider({ username: 'already-chosen' }),
       );
       const service = makeService(deps);
 
-      await expect(
-        service.setUsername('provider-1', { username: 'new-name' }),
-      ).rejects.toMatchObject({ code: 'USERNAME_ALREADY_SET' });
+      await service.setUsername('provider-1', { username: 'new-name' });
+
+      expect(deps.providerRepository.setUsername).toHaveBeenCalledWith(
+        'provider-1',
+        'new-name',
+      );
+    });
+
+    it('treats re-submitting the current username as a no-op, not a conflict', async () => {
+      const deps = makeDeps();
+      deps.providerRepository.findByIdWithProfile.mockResolvedValue(
+        makeProvider({ username: 'already-chosen' }),
+      );
+      const service = makeService(deps);
+
+      await service.setUsername('provider-1', { username: 'already-chosen' });
+
+      // No uniqueness probe and no write — a form that always sends its field
+      // must not fail on an unchanged save.
+      expect(deps.providerRepository.existsByUsername).not.toHaveBeenCalled();
+      expect(deps.providerRepository.setUsername).not.toHaveBeenCalled();
     });
 
     it('rejects a username already taken by someone else', async () => {

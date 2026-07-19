@@ -21,6 +21,14 @@ const FIXTURES: { [K in NotificationTemplate]: SmsTemplateParams[K] } = {
   },
   [NotificationTemplate.REMINDER_24H]: { providerName: 'Sara', time: '2026/08/10 09:00' },
   [NotificationTemplate.REMINDER_2H]: { providerName: 'Sara', time: '2026/08/10 09:00' },
+  [NotificationTemplate.PROVIDER_REMINDER_24H]: {
+    clientName: 'Reza',
+    time: '2026/08/10 09:00',
+  },
+  [NotificationTemplate.PROVIDER_REMINDER_2H]: {
+    clientName: 'Reza',
+    time: '2026/08/10 09:00',
+  },
   [NotificationTemplate.PAYOUT_SENT]: {
     periodStart: '2026/08/01',
     periodEnd: '2026/08/15',

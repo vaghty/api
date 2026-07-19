@@ -26,6 +26,15 @@ export const ErrorCodes = {
   SERVICE_NOT_AVAILABLE: { status: HttpStatus.UNPROCESSABLE_ENTITY },
   SLOT_UNAVAILABLE: { status: HttpStatus.CONFLICT },
   HOLD_EXPIRED: { status: HttpStatus.CONFLICT },
+  /**
+   * Online payment is switched off (config `payments.enabled`), so a booking
+   * with a non-zero total cannot be created. 503 rather than 422: the request
+   * is well-formed and will succeed unchanged once the gateway is live —
+   * this is a temporary capability gap, not a client mistake.
+   */
+  PAYMENTS_DISABLED: { status: HttpStatus.SERVICE_UNAVAILABLE },
+  /** Confirm/pay called on a reservation that costs nothing. */
+  PAYMENT_NOT_REQUIRED: { status: HttpStatus.CONFLICT },
   INVALID_STATE_TRANSITION: { status: HttpStatus.CONFLICT },
   CANCEL_WINDOW_CLOSED: { status: HttpStatus.CONFLICT },
   RESCHEDULE_PRICE_MISMATCH: { status: HttpStatus.CONFLICT },

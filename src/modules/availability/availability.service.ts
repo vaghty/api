@@ -82,6 +82,7 @@ export class AvailabilityService {
       (dateIso) => this.buildComputeDayInput(providerId, dateIso, now),
       durationMin,
       now,
+      this.config.getOrThrow<number>('booking.slotGranularityMinutes'),
     );
   }
 

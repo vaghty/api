@@ -10,7 +10,6 @@ import { ProviderResponse } from './dto/provider.response';
 import { ProviderReservationResponse } from './dto/provider-reservation.response';
 import { ListProviderReservationsQueryDto } from './dto/list-provider-reservations.query';
 import { RESERVED_USERNAMES } from './providers.constants';
-import { derivePlaceholderUsername } from './utils/username-placeholder.util';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { Paginated } from '../../common/dto/paginated.response';
 
@@ -66,13 +65,26 @@ export class ProvidersService {
   }
 
   /**
-   * Set-once: allowed exactly once, only while the stored username is still
-   * signup's own placeholder (see derivePlaceholderUsername's header for why
-   * a null-check can't detect this on a NOT NULL column). The reserved-word
-   * blocklist stops a provider impersonating the platform or a route
-   * segment; the pre-check against existsByUsername is a UX nicety, while
-   * the column's unique index (translated to USERNAME_TAKEN by the existing
-   * exception filter) is the real guarantee under a concurrent race.
+   * Changeable as often as the provider likes.
+   *
+   * This was originally set-once, guarded by comparing the stored username
+   * against signup's placeholder. That guard was removed deliberately: a
+   * provider who typos their own shop name on day one had no way back, and
+   * support-editing a unique column by hand is a worse answer than allowing
+   * the change.
+   *
+   * The cost is real and accepted — the public link `vaghty.com/{username}`
+   * is what providers put in an Instagram bio, so a rename breaks every link
+   * already shared and frees the old name for someone else to claim. The
+   * frontend warns about exactly that before submitting. If link rot bites in
+   * practice, the fix is a redirect table of retired usernames, not a return
+   * to set-once.
+   *
+   * The reserved-word blocklist still stops a provider impersonating the
+   * platform or shadowing a route segment; the existsByUsername pre-check is
+   * a UX nicety, while the column's unique index (translated to
+   * USERNAME_TAKEN by the exception filter) is the real guarantee under a
+   * concurrent race.
    */
   async setUsername(
     providerId: string,
@@ -83,8 +95,10 @@ export class ProvidersService {
     if (RESERVED_USERNAMES.has(dto.username)) {
       throw new DomainException('USERNAME_RESERVED');
     }
-    if (provider.username !== derivePlaceholderUsername(provider.phone)) {
-      throw new DomainException('USERNAME_ALREADY_SET');
+    // Re-submitting the current name is a no-op, not a conflict — otherwise a
+    // form that always sends its field would fail on an unchanged save.
+    if (provider.username === dto.username) {
+      return this.getMe(providerId);
     }
     if (await this.providerRepository.existsByUsername(dto.username)) {
       throw new DomainException('USERNAME_TAKEN');

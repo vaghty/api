@@ -180,6 +180,29 @@ export class ReservationRepository {
    * apply the contact-exchange rule (client name always shown, phone only
    * once canExposeCounterpartyPhone(status) is true).
    */
+  /**
+   * Bookings for the iCalendar subscription feed.
+   *
+   * Separate from listForProviderCalendar because it additionally loads
+   * `lineItems` — the feed puts service names in the event title, and without
+   * the relation they would silently render as a bare client name. Kept as
+   * its own method rather than widening the paged list query, which does not
+   * need the extra join on every dashboard page load.
+   */
+  listForCalendarFeed(
+    providerId: string,
+    from: Date,
+    to: Date,
+    limit = 500,
+  ): Promise<Reservation[]> {
+    return this.repo.find({
+      where: { providerId, startTime: Between(from, to) },
+      relations: { client: true, lineItems: true },
+      order: { startTime: 'ASC' },
+      take: limit,
+    });
+  }
+
   listForProviderCalendar(
     providerId: string,
     opts: {

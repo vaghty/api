@@ -97,6 +97,20 @@ export class ReservationsService {
       0,
     );
     const totalPriceRial = services.reduce((sum, s) => sum + s.priceRial, 0);
+    // A free booking needs no gateway, so it stays available while payments
+    // are switched off. A paid one is refused outright rather than held:
+    // creating a `held` row nobody can ever confirm would block the slot for
+    // the full hold TTL and hand the client a checkout that dead-ends.
+    //
+    // Checked here — before validateSlot and before the Redis lock is
+    // acquired — so a refusal costs nothing. Placing it after the lock leaks
+    // that lock on the throw, taking the slot out of circulation for the
+    // whole TTL: the precise failure this guard exists to prevent.
+    const isFree = totalPriceRial === 0;
+    if (!isFree && !this.config.getOrThrow<boolean>('payments.enabled')) {
+      throw new DomainException('PAYMENTS_DISABLED');
+    }
+
     const startUtc = new Date(dto.startTime);
     const endUtc = new Date(startUtc.getTime() + totalDurationMin * 60_000);
 
@@ -126,9 +140,13 @@ export class ReservationsService {
     // (docs/final-product-en.md §14 bookingFee: "stored, not hard-coded").
     // TODO(money-loop M2): read the current fee from PlatformSettingsService
     // instead of this config fallback once that module exists.
-    const bookingFeeRial = this.config.getOrThrow<number>(
-      'fee.defaultBookingFeeRial',
-    );
+    // No fee on a free booking. The platform fee is charged per
+    // revenue-generating reservation (docs/money-en.md), and a zero-price
+    // service generates none — there is also no payment in which to collect
+    // it while the gateway is offline.
+    const bookingFeeRial = isFree
+      ? 0
+      : this.config.getOrThrow<number>('fee.defaultBookingFeeRial');
 
     let reservation: Reservation;
     try {
@@ -169,6 +187,31 @@ export class ReservationsService {
       throw error;
     }
 
+    if (isFree) {
+      // Nothing to pay, so there is nothing to wait for: go straight to
+      // confirmed rather than parking the client in a hold that no payment
+      // will ever resolve. Routed through the state machine (held ->
+      // confirmed is a legal edge) rather than assigning `status` directly.
+      const confirmed = await this.dataSource.transaction(async (em) => {
+        const locked = await this.reservationRepository.lockById(
+          reservation.id,
+          em,
+        );
+        if (!locked) {
+          throw new DomainException('NOT_FOUND');
+        }
+        this.stateMachine.transition(locked, ReservationStatus.CONFIRMED);
+        // Clear the hold deadline: a confirmed booking has no expiry, and
+        // leaving one set would make it look expired to anything that reads
+        // the field.
+        locked.holdExpiresAt = null;
+        return this.reservationRepository.save(locked, em);
+      });
+
+      await this.applyConfirmedSideEffects(confirmed);
+      return CreateReservationResponse.fromEntity(confirmed);
+    }
+
     await this.holdExpiryProducer.schedule(
       reservation.id,
       holdTtlSeconds * 1000,
@@ -197,6 +240,15 @@ export class ReservationsService {
     const reservation = await this.reservationRepository.findById(id);
     if (!reservation) {
       throw new DomainException('NOT_FOUND');
+    }
+    // Checked before the hold guard so a free booking gets an accurate
+    // reason: it is already confirmed, and reporting HOLD_EXPIRED would send
+    // the client off to re-book a slot they already hold.
+    if (reservation.totalPriceRial === 0) {
+      throw new DomainException('PAYMENT_NOT_REQUIRED');
+    }
+    if (!this.config.getOrThrow<boolean>('payments.enabled')) {
+      throw new DomainException('PAYMENTS_DISABLED');
     }
     const now = Date.now();
     if (
@@ -252,7 +304,26 @@ export class ReservationsService {
     // the DB transaction above — queue/Redis calls must not participate in
     // a rollback, and a job scheduled just before a rollback would fire for
     // a reservation the DB never actually confirmed.
-    const { reservation } = result;
+    return this.applyConfirmedSideEffects(result.reservation);
+  }
+
+  /**
+   * Everything that must happen once a reservation is durably `confirmed`,
+   * regardless of *why* it confirmed.
+   *
+   * Shared by the paid path (a verified gateway payment) and the free path
+   * (a zero-price booking, which confirms at creation with no payment at
+   * all). Extracted rather than duplicated so the two can never drift — a
+   * free booking that silently skipped its reminders or its outcome-default
+   * job would look fine right up until the appointment was never followed up.
+   *
+   * Always post-commit: queue and Redis calls must not participate in a DB
+   * transaction that might still roll back.
+   */
+  private async applyConfirmedSideEffects(
+    reservation: Reservation,
+  ): Promise<Reservation> {
+    // A no-op when no hold-expiry job was ever scheduled (the free path).
     await this.holdExpiryProducer.cancel(reservation.id);
     await this.slotLock.release(
       reservation.providerId,

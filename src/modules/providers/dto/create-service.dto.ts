@@ -1,7 +1,9 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Max,
   MaxLength,
@@ -39,10 +41,30 @@ export class CreateServiceDto {
     minimum: 0,
     maximum: MAX_PRICE_RIAL,
     example: 500000,
-    description: 'Always Rial, never Toman.',
+    description:
+      'Always Rial, never Toman. 0 is valid and means a free service (a ' +
+      'consultation, a touch-up included with another booking) — the ' +
+      'no-show guarantee still applies via the platform fee.',
   })
   @IsInt({ message: i18nValidationMessage('validation.positiveInt') })
   @Min(0, { message: i18nValidationMessage('validation.min') })
   @Max(MAX_PRICE_RIAL, { message: i18nValidationMessage('validation.max') })
   priceRial: number;
+
+  /**
+   * Omitted means true, matching the column default — the overwhelmingly
+   * common case is full prepayment, and that is what makes the no-show
+   * guarantee work. The entity has carried this column since the schema was
+   * written; it was simply never surfaced on the DTO, so every request that
+   * sent it was rejected by `forbidNonWhitelisted`.
+   */
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'true: client prepays the full price. false: deposit only, remainder ' +
+      'settled at the visit.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: i18nValidationMessage('validation.boolean') })
+  isFullPrice?: boolean;
 }
