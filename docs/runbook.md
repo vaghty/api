@@ -175,8 +175,8 @@ ZARINPAL_CALLBACK_BASE_URL=<public https base url>
 
 SMS_PROVIDER=kavenegar
 KAVENEGAR_API_KEY=<real key>
-KAVENEGAR_SENDER=<approved sender line>
-KAVENEGAR_OTP_TEMPLATE=<template registered in the Kavenegar panel>
+KAVENEGAR_SENDER=            # optional — blank uses the account's default line
+KAVENEGAR_OTP_TEMPLATE=      # optional — blank uses the self-provisioned "vaghtyotp"
 ```
 
 Joi's `.when()` rules in `src/config/validation.schema.ts` make the
@@ -184,6 +184,49 @@ provider-specific variables above conditionally required — boot fails loudly
 if you flip the provider without also supplying its credentials, rather than
 silently falling back to mock. No source file needs to change either way; see
 `docs/zarinpal-sandbox.md` for the sandbox round-trip checklist.
+
+### 6.1 Kavenegar OTP template
+
+`KAVENEGAR_API_KEY` is the only Kavenegar variable that must be set.
+
+- **`KAVENEGAR_SENDER`** is optional: `sender` is an optional parameter of
+  Kavenegar's `sms/send`, and the account's default line is used when it is
+  omitted. The adapter drops the field entirely when the var is blank
+  (`kavenegar.provider.ts`) rather than sending `sender=`. The OTP path never
+  reads it — `verify/lookup` sends on the line bound to the template.
+- **`KAVENEGAR_OTP_TEMPLATE`** is optional and defaults to `vaghtyotp`. At boot,
+  `KavenegarTemplateCheck` (`notifications/adapters/`) calls
+  `verify/templatelist` and **warns** if no template of that name exists, or if
+  it exists but is not yet `Approved`. It runs only when `SMS_PROVIDER=kavenegar`
+  **and** an API key is present, never creates anything, and never fails boot —
+  any error is logged and startup continues.
+
+#### Creating the template (manual, one-time)
+
+Programmatic creation is not available: `verify/addtemplate` returns status
+**402** (`عملیات ناموفق بود`) on our account, reproduced with plain curl outside
+the codebase. Create it in the Kavenegar panel instead
+(**خدمات → وریفای/لوکاپ → الگوی جدید**):
+
+| Field | Value |
+| --- | --- |
+| نام الگو (name) | `vaghtyotp` — must match `KAVENEGAR_OTP_TEMPLATE` |
+| متن الگو (body) | `کد ورود شما به وقتی: %token` |
+| نوع (sendMethod) | SMS |
+
+`%token` is the mandatory placeholder Kavenegar substitutes with the code passed
+to `VerifyLookup`; a template without it is rejected (error 432). Keep the body
+free of URLs — links are a common rejection reason for verification templates.
+
+The backend then sends OTP through `verify/lookup` with `template` set to this
+name and `token` set to the generated code (`kavenegar.provider.ts` `sendOtp`) —
+the code is never sent as free text, and Kavenegar renders the body server-side.
+
+> **New templates are not usable immediately.** Kavenegar manually reviews them
+> (`PendingReview` → `Approved`/`Rejected`). Until yours is approved,
+> `verify/lookup` fails with status **424** and no OTP is delivered. The boot
+> log warns in both the missing and unapproved cases. Plan the review lag into
+> any launch that depends on login working.
 
 ## 7. CI/CD reference
 

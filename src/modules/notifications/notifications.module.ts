@@ -7,6 +7,7 @@ import { NotificationRepository } from './repositories/notification.repository';
 import { NotificationsService } from './notifications.service';
 import { MockSmsProvider } from './adapters/mock-sms.provider';
 import { KavenegarSmsProvider } from './adapters/kavenegar.provider';
+import { KavenegarTemplateCheck } from './adapters/kavenegar-template.check';
 import { QueueModule } from '../queue/queue.module';
 
 /**
@@ -40,6 +41,11 @@ import { QueueModule } from '../queue/queue.module';
     NotificationsService,
     MockSmsProvider,
     KavenegarSmsProvider,
+    // Read-only boot check that the Verify/Lookup OTP template exists on the
+    // account (it is created by hand in the Kavenegar panel). Self-gating on
+    // SMS_PROVIDER (no-op under mock), so it is registered unconditionally
+    // alongside the two adapters rather than being wired into the factory.
+    KavenegarTemplateCheck,
     {
       provide: SMS_PROVIDER,
       useFactory: (

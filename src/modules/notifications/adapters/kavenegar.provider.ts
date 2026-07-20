@@ -38,8 +38,15 @@ export class KavenegarSmsProvider implements SmsProvider {
     return this.config.getOrThrow<string>('sms.kavenegarApiKey');
   }
 
-  private sender(): string {
-    return this.config.getOrThrow<string>('sms.kavenegarSender');
+  /**
+   * Optional: `sender` is an optional parameter of sms/send, and Kavenegar
+   * routes on the account's default line when it is omitted. Returns undefined
+   * for an unset OR empty-string KAVENEGAR_SENDER so the key is dropped from
+   * the payload entirely — passing `sender: ''` would be sending a blank line
+   * number, which is not the same thing as not asking for one.
+   */
+  private sender(): string | undefined {
+    return this.config.get<string>('sms.kavenegarSender') || undefined;
   }
 
   private otpTemplate(): string {
@@ -85,9 +92,17 @@ export class KavenegarSmsProvider implements SmsProvider {
     params: Record<string, string>,
   ): Promise<void> {
     const receptor = toLocalIranFormat(phone);
+    const sender = this.sender();
     const { status, message } = await this.call((cb) =>
       this.client().Send(
-        { receptor, sender: this.sender(), message: params.body },
+        {
+          receptor,
+          message: params.body,
+          // Spread rather than `sender: this.sender()`: the SDK form-encodes
+          // with querystring.stringify, which turns an explicit `undefined`
+          // into `sender=` (an empty line number) instead of dropping it.
+          ...(sender ? { sender } : {}),
+        },
         cb,
       ),
     );

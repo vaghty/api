@@ -14,7 +14,10 @@ describe('MockSmsProvider', () => {
       imports: [
         I18nModule.forRoot({
           fallbackLanguage: 'fa',
-          loaderOptions: { path: join(__dirname, '..', '..', '..', 'i18n'), watch: false },
+          loaderOptions: {
+            path: join(__dirname, '..', '..', '..', 'i18n'),
+            watch: false,
+          },
         }),
       ],
     }).compile();
@@ -34,7 +37,9 @@ describe('MockSmsProvider', () => {
       const provider = new MockSmsProvider(i18n);
       await provider.sendOtp('+989120000001', '12345', Language.FA);
 
-      const logged = logSpy.mock.calls.map((call) => String(call[0])).join('\n');
+      const logged = logSpy.mock.calls
+        .map((call) => String(call[0]))
+        .join('\n');
       expect(logged).toContain('+989120000001');
       expect(logged).toContain('12345');
     });
@@ -67,7 +72,7 @@ describe('MockSmsProvider', () => {
       const provider = new MockSmsProvider(i18n);
       await provider.sendTemplate('+989120000001', 'reservation_confirmed', {
         someField: 'x',
-      } as never);
+      });
 
       const logged = String(logSpy.mock.calls[0][0]);
       expect(logged).toContain('someField');

@@ -1,4 +1,5 @@
 import * as Joi from 'joi';
+import { DEFAULT_OTP_TEMPLATE } from './configuration';
 
 export const configValidationSchema = Joi.object({
   NODE_ENV: Joi.string()
@@ -20,19 +21,17 @@ export const configValidationSchema = Joi.object({
     then: Joi.required(),
     otherwise: Joi.optional().allow(''),
   }),
-  KAVENEGAR_SENDER: Joi.string().when('SMS_PROVIDER', {
-    is: 'kavenegar',
-    then: Joi.required(),
-    otherwise: Joi.optional().allow(''),
-  }),
+  // Optional even when SMS_PROVIDER=kavenegar: `sender` is documented as an
+  // optional parameter of sms/send, and Kavenegar falls back to the account's
+  // default line when it is omitted. The OTP path never consults it at all —
+  // verify/lookup sends on the line bound to the template itself.
+  KAVENEGAR_SENDER: Joi.string().optional().allow(''),
   // Kavenegar's Verify/Lookup API renders the OTP SMS from a template
-  // pre-registered in the Kavenegar panel, not from client-provided text —
-  // this must name that template exactly.
-  KAVENEGAR_OTP_TEMPLATE: Joi.string().when('SMS_PROVIDER', {
-    is: 'kavenegar',
-    then: Joi.required(),
-    otherwise: Joi.optional().allow(''),
-  }),
+  // registered on the account, not from client-provided text — this names that
+  // template. Defaulted (not required); create the panel template under that
+  // default name, or set this to match whatever you named it. See
+  // docs/runbook.md §6.1 for the template body to register.
+  KAVENEGAR_OTP_TEMPLATE: Joi.string().empty('').default(DEFAULT_OTP_TEMPLATE),
   PAYMENT_PROVIDER: Joi.string()
     .valid('zarinpal', 'vandar', 'mock')
     .default('mock'),

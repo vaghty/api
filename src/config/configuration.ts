@@ -1,3 +1,17 @@
+/**
+ * Name of the Kavenegar Verify/Lookup template the OTP SMS is rendered from.
+ * The template itself is created by hand in the Kavenegar panel — the API's
+ * verify/addtemplate refuses programmatic creation on our account (status 402)
+ * and new templates need manual approval regardless. KavenegarTemplateCheck
+ * only verifies at boot that a template of this name is present.
+ *
+ * Defaulted so KAVENEGAR_API_KEY stays the single required Kavenegar variable;
+ * register the panel template under this exact name, or override the var to
+ * match whatever you named it. Kavenegar requires template names to be English
+ * with no spaces or underscores, hence the run-together spelling.
+ */
+export const DEFAULT_OTP_TEMPLATE = 'vaghtyotp';
+
 export interface Config {
   app: {
     nodeEnv: string;
@@ -151,13 +165,12 @@ export default (): Config => ({
     provider: (process.env.SMS_PROVIDER || 'mock') as 'kavenegar' | 'mock',
     kavenegarApiKey: process.env.KAVENEGAR_API_KEY,
     kavenegarSender: process.env.KAVENEGAR_SENDER,
-    kavenegarOtpTemplate: process.env.KAVENEGAR_OTP_TEMPLATE,
+    kavenegarOtpTemplate:
+      process.env.KAVENEGAR_OTP_TEMPLATE || DEFAULT_OTP_TEMPLATE,
   },
   payment: {
     provider: (process.env.PAYMENT_PROVIDER || 'mock') as
-      | 'zarinpal'
-      | 'vandar'
-      | 'mock',
+      'zarinpal' | 'vandar' | 'mock',
     zarinpalMerchantId: process.env.ZARINPAL_MERCHANT_ID,
     zarinpalSandbox: process.env.ZARINPAL_SANDBOX === 'true',
     zarinpalCallbackBaseUrl: process.env.ZARINPAL_CALLBACK_BASE_URL,

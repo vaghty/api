@@ -1,5 +1,9 @@
 import { NotificationsService } from './notifications.service';
-import { AuthSubjectType, Language, NotificationTemplate } from '../../common/enums';
+import {
+  AuthSubjectType,
+  Language,
+  NotificationTemplate,
+} from '../../common/enums';
 
 function makeDeps() {
   const smsProvider = { sendOtp: jest.fn(), sendTemplate: jest.fn() };
@@ -12,7 +16,7 @@ function makeDeps() {
 
 function makeService(deps: ReturnType<typeof makeDeps>): NotificationsService {
   return new NotificationsService(
-    deps.smsProvider as never,
+    deps.smsProvider,
     deps.notificationRepository as never,
     deps.smsProducer as never,
   );
@@ -26,7 +30,11 @@ describe('NotificationsService', () => {
 
       await service.sendOtp('+989120000001', '12345', Language.FA);
 
-      expect(deps.smsProvider.sendOtp).toHaveBeenCalledWith('+989120000001', '12345', Language.FA);
+      expect(deps.smsProvider.sendOtp).toHaveBeenCalledWith(
+        '+989120000001',
+        '12345',
+        Language.FA,
+      );
       expect(deps.notificationRepository.insertPending).not.toHaveBeenCalled();
       expect(deps.smsProducer.enqueue).not.toHaveBeenCalled();
     });
