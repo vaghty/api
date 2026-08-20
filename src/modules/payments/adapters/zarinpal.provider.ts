@@ -1,6 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PaymentProvider } from '../../../common/interfaces/payment-provider.interface';
+import {
+  GatewayCaptureInput,
+  GatewayCaptureResult,
+  GatewayInquiryResult,
+  GatewayVerifyResult,
+  PaymentGatewayPort,
+} from '../../../common/interfaces/payment-gateway.port';
 import { toGatewayAmount } from '../currency.util';
 
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -30,7 +36,7 @@ interface ZarinpalVerifyResponse {
 }
 
 /**
- * Reference PaymentProvider implementation for docs/roadmap.md §12.2 —
+ * Reference PaymentGatewayPort implementation for docs/roadmap.md §12.2 —
  * Zarinpal's v4 JSON REST API. Bound behind PAYMENT_PROVIDER only when
  * PAYMENT_PROVIDER=zarinpal (payments.module.ts); MockPaymentProvider is the
  * dev/test default. Config is read lazily inside each method rather than the
@@ -40,9 +46,14 @@ interface ZarinpalVerifyResponse {
  * PAYMENT_PROVIDER=mock. The Joi rule in config/validation.schema.ts
  * guarantees the merchant id exists by the time these methods actually run
  * (i.e. once this provider is genuinely selected).
+ *
+ * Implements the capture port ONLY. Zarinpal has no settlement or refund API,
+ * so under the escrow model it can never be the production gateway — it stays
+ * as a non-escrow fallback, and the ports it cannot honour it simply does not
+ * declare rather than throwing from stubs.
  */
 @Injectable()
-export class ZarinpalPaymentProvider implements PaymentProvider {
+export class ZarinpalPaymentProvider implements PaymentGatewayPort {
   private readonly logger = new Logger(ZarinpalPaymentProvider.name);
 
   constructor(private readonly config: ConfigService) {}
@@ -60,13 +71,11 @@ export class ZarinpalPaymentProvider implements PaymentProvider {
     return this.config.getOrThrow<'IRR' | 'TMN'>('currency.unit');
   }
 
-  async createSession(input: {
-    amount: number;
-    reservationId: string;
-    callbackUrl: string;
-    description: string;
-  }): Promise<{ authority: string; redirectUrl: string }> {
-    const gatewayAmount = toGatewayAmount(input.amount, this.currencyUnit());
+  async capture(input: GatewayCaptureInput): Promise<GatewayCaptureResult> {
+    const gatewayAmount = toGatewayAmount(
+      input.amountRial,
+      this.currencyUnit(),
+    );
     const body = {
       merchant_id: this.merchantId(),
       amount: gatewayAmount,
@@ -92,19 +101,19 @@ export class ZarinpalPaymentProvider implements PaymentProvider {
     }
 
     return {
-      authority,
+      reference: authority,
       redirectUrl: `${this.hosts().startPay}/${authority}`,
     };
   }
 
   async verify(input: {
-    authority: string;
-    amount: number;
-  }): Promise<{ ok: boolean; refId?: string; transient?: boolean }> {
+    reference: string;
+    amountRial: number;
+  }): Promise<GatewayVerifyResult> {
     const body = {
       merchant_id: this.merchantId(),
-      amount: toGatewayAmount(input.amount, this.currencyUnit()),
-      authority: input.authority,
+      amount: toGatewayAmount(input.amountRial, this.currencyUnit()),
+      authority: input.reference,
     };
 
     let json: ZarinpalVerifyResponse;
@@ -118,14 +127,18 @@ export class ZarinpalPaymentProvider implements PaymentProvider {
       // gateway's own failure, not a decline, so it's worth a retry rather
       // than telling the client their payment failed outright.
       this.logger.warn(
-        `Zarinpal verify request failed for authority=${input.authority}: ${(error as Error).message}`,
+        `Zarinpal verify request failed for authority=${input.reference}: ${(error as Error).message}`,
       );
-      return { ok: false, transient: true };
+      return {
+        status: 'failed',
+        transient: true,
+        reason: (error as Error).message,
+      };
     }
 
     const code = json.data?.code;
     this.logger.log(
-      `Zarinpal verify authority=${input.authority} code=${String(code)}`,
+      `Zarinpal verify authority=${input.reference} code=${String(code)}`,
     );
 
     if (typeof code !== 'number') {
@@ -134,23 +147,68 @@ export class ZarinpalPaymentProvider implements PaymentProvider {
       // the hard-failure path (PAYMENT_VERIFY_FAILED), not a silent retry
       // loop against a gateway that isn't answering sensibly.
       this.logger.warn(
-        `Zarinpal verify returned an unexpected response shape for authority=${input.authority}: ${JSON.stringify(json)}`,
+        `Zarinpal verify returned an unexpected response shape for authority=${input.reference}: ${JSON.stringify(json)}`,
       );
-      return { ok: false };
+      return {
+        status: 'failed',
+        transient: false,
+        reason: 'unexpected response shape',
+      };
     }
 
     // 100 = newly verified; 101 = already verified by an earlier call for
     // the SAME authority — both are success. Treating 101 as a failure
     // would break idempotent re-verification (docs/roadmap.md §12.2).
     if (code === 100 || code === 101) {
-      return { ok: true, refId: String(json.data?.ref_id ?? input.authority) };
+      return {
+        status: 'verified',
+        receiptRef: String(json.data?.ref_id ?? input.reference),
+        paidAmountRial: input.amountRial,
+        // Zarinpal does not report its fee on verify; recorded as zero rather
+        // than guessed, so the ledger never carries an invented expense.
+        gatewayWageRial: 0,
+      };
     }
 
     if (TRANSIENT_VERIFY_CODES.has(code)) {
-      return { ok: false, transient: true };
+      return {
+        status: 'failed',
+        transient: true,
+        reason: `transient gateway code ${code}`,
+      };
     }
 
-    return { ok: false };
+    return {
+      status: 'failed',
+      transient: false,
+      reason: `gateway declined with code ${code}`,
+    };
+  }
+
+  /**
+   * Zarinpal exposes no separate inquiry endpoint on the v4 payment API, and
+   * unlike Vandar its verify is safely repeatable (code 101 means "already
+   * verified"). Re-verifying is therefore the correct inquiry.
+   */
+  async inquire(input: { reference: string }): Promise<GatewayInquiryResult> {
+    const result = await this.verify({
+      reference: input.reference,
+      // Zarinpal validates the amount on verify; without the original we
+      // cannot assert payment, so this reports unknown rather than guessing.
+      amountRial: 0,
+    });
+    if (result.status === 'verified') {
+      return {
+        status: 'paid',
+        receiptRef: result.receiptRef,
+        paidAmountRial: result.paidAmountRial,
+      };
+    }
+    return {
+      status: 'unknown',
+      transient: result.transient,
+      reason: result.reason,
+    };
   }
 
   /** POST helper: JSON body, 5s timeout, throws on network error / timeout / 5xx so callers can classify those as transient. Never logs card data — none ever transits our servers. */

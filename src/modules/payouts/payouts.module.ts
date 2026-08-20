@@ -2,39 +2,80 @@ import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Payout } from './entities/payout.entity';
 import { PayoutLineItem } from './entities/payout-line-item.entity';
+import { ProviderPayoutAccount } from './entities/provider-payout-account.entity';
+import { VandarSettlement } from './entities/vandar-settlement.entity';
+import { VandarWebhookEvent } from './entities/vandar-webhook-event.entity';
 import { PayoutRepository } from './repositories/payout.repository';
 import { PayoutLineItemRepository } from './repositories/payout-line-item.repository';
+import { ProviderPayoutAccountRepository } from './repositories/provider-payout-account.repository';
+import { VandarSettlementRepository } from './repositories/vandar-settlement.repository';
+import { VandarWebhookEventRepository } from './repositories/vandar-webhook-event.repository';
 import { PayoutsService } from './payouts.service';
+import { PayoutAccountService } from './payout-account.service';
+import { PayoutExecutionService } from './payout-execution.service';
+import { SettlementReconcilerService } from './settlement-reconciler.service';
 import { PayoutsController } from './payouts.controller';
+import { PayoutAccountController } from './payout-account.controller';
+import { VandarWebhookController } from './vandar-webhook.controller';
 import { ReservationsModule } from '../reservations/reservations.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { LedgerModule } from '../ledger/ledger.module';
+import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
+import { PaymentsModule } from '../payments/payments.module';
+import { PaymentCallbackThrottlerGuard } from '../../common/guards/payment-callback-throttler.guard';
 
 /**
- * Owns the payout batching tables plus the Phase 14 aggregation/mark-paid
- * logic and its HTTP surface (provider payout history, admin
- * preview/run/mark-paid — docs/roadmap.md §14.2). Exports both repositories
- * (kept for parity with the Phase 1/2 shape) and PayoutsService, which the
- * queue's PayoutsProcessor depends on to run the cron-driven aggregation
- * through the exact same code path as an admin's ad hoc run.
+ * Getting a provider's money to their bank.
  *
- * Imports ReservationsModule (for ReservationRepository.findPayableInPeriod)
- * wrapped in forwardRef(), mirroring the identical precedent already set by
- * ProvidersModule: ReservationsModule transitively imports
- * forwardRef(() => QueueModule), and QueueModule now imports this module
- * (see queue.module.ts), so this edge sits on that same cycle. Imports
- * NotificationsModule (for NotificationsService.notify) plainly — it never
- * imports ReservationsModule or PayoutsModule, so that edge stays
- * one-directional, exactly as ReservationsModule's own header comment
- * explains for its identical NotificationsModule import.
+ * The old batching logic (PayoutsService) is kept for its read surface —
+ * provider history and the admin preview — but the money now moves through
+ * PayoutExecutionService, which drains wallet balances rather than
+ * aggregating reservations. The reason is in docs/api-gap.md §2.1: the
+ * aggregation filtered on a column nothing ever wrote, so it found no rows
+ * on every scheduled run and paid nobody, silently.
+ *
+ * PaymentsModule is imported for the PAYOUT_GATEWAY binding; it is @Optional
+ * at the injection points, because only Vandar can pay out and a mock or
+ * Zarinpal deployment must still boot.
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Payout, PayoutLineItem]),
+    TypeOrmModule.forFeature([
+      Payout,
+      PayoutLineItem,
+      ProviderPayoutAccount,
+      VandarSettlement,
+      VandarWebhookEvent,
+    ]),
     forwardRef(() => ReservationsModule),
     NotificationsModule,
+    LedgerModule,
+    PlatformSettingsModule,
+    forwardRef(() => PaymentsModule),
   ],
-  controllers: [PayoutsController],
-  providers: [PayoutRepository, PayoutLineItemRepository, PayoutsService],
-  exports: [PayoutRepository, PayoutLineItemRepository, PayoutsService],
+  controllers: [
+    PayoutsController,
+    PayoutAccountController,
+    VandarWebhookController,
+  ],
+  providers: [
+    PayoutRepository,
+    PayoutLineItemRepository,
+    ProviderPayoutAccountRepository,
+    VandarSettlementRepository,
+    VandarWebhookEventRepository,
+    PayoutsService,
+    PayoutAccountService,
+    PayoutExecutionService,
+    SettlementReconcilerService,
+    PaymentCallbackThrottlerGuard,
+  ],
+  exports: [
+    PayoutRepository,
+    PayoutLineItemRepository,
+    PayoutsService,
+    PayoutExecutionService,
+    SettlementReconcilerService,
+  ],
 })
 export class PayoutsModule {}

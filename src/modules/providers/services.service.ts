@@ -34,7 +34,9 @@ export class ServicesService {
       priceRial: dto.priceRial,
       // Undefined lets the column default (true) stand rather than writing
       // an explicit value the caller never asked for.
-      ...(dto.isFullPrice !== undefined ? { isFullPrice: dto.isFullPrice } : {}),
+      ...(dto.isFullPrice !== undefined
+        ? { isFullPrice: dto.isFullPrice }
+        : {}),
     });
     return ServiceResponse.fromEntity(service);
   }

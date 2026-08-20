@@ -126,9 +126,14 @@ export class ReservationsController {
     entity: Reservation,
     ownerFields: { client: 'clientId', provider: 'providerId' },
   })
-  @ApiOperation({ summary: 'Cancel a confirmed reservation.' })
+  @ApiOperation({
+    summary: 'Cancel a confirmed reservation.',
+    description:
+      'Always permitted — there is no cutoff. How close the cancellation is ' +
+      'to the appointment decides what it costs, not whether it is allowed ' +
+      '(docs/سند-مدل-درآمدی-Vaghty.md §4.2). Reschedule still has a window.',
+  })
   @ApiErrorResponses(
-    'CANCEL_WINDOW_CLOSED',
     'INVALID_STATE_TRANSITION',
     'NOT_FOUND',
     'UNAUTHORIZED',

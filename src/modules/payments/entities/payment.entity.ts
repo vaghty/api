@@ -1,9 +1,18 @@
-import { Entity, Column, OneToOne, JoinColumn, Index, Check } from 'typeorm';
+import {
+  Check,
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  Unique,
+} from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Reservation } from '../../reservations/entities/reservation.entity';
 import {
   EscrowStatus,
   PaymentGateway,
+  PaymentPurpose,
   PaymentStatus,
 } from '../../../common/enums';
 import { bigintNumberTransformer } from '../../../common/transformers/bigint-number.transformer';
@@ -16,17 +25,33 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
  * one successful payment.
  */
 @Entity('payments')
+@Unique('UQ_payments_reservation_purpose', ['reservationId', 'purpose'])
 @Check(`"amount_rial" >= 0`)
 export class Payment extends BaseEntity {
-  @OneToOne(() => Reservation, (reservation) => reservation.payment, {
+  // ManyToOne, not OneToOne: a booking can be captured twice (deposit, then
+  // remainder). The (reservationId, purpose) unique constraint is what keeps
+  // that from meaning "any number of payments".
+  @ManyToOne(() => Reservation, (reservation) => reservation.payments, {
     onDelete: 'RESTRICT',
   })
   @JoinColumn({ name: 'reservation_id' })
   reservation: Reservation;
 
-  @Index({ unique: true })
   @Column({ type: 'uuid' })
   reservationId: string;
+
+  /**
+   * Deposit or remainder. The unique index is on (reservationId, purpose)
+   * rather than reservationId alone — a booking legitimately has two
+   * captures once the client settles the balance in the app, but never two
+   * of the same kind.
+   */
+  @Column({
+    type: 'enum',
+    enum: PaymentPurpose,
+    default: PaymentPurpose.DEPOSIT,
+  })
+  purpose: PaymentPurpose;
 
   @Column({ type: 'enum', enum: PaymentGateway })
   gateway: PaymentGateway;

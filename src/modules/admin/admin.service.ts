@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
+import { SettlementService } from '../reservations/settlement.service';
+import { EscrowReleaseProducer } from '../queue/producers/escrow-release.producer';
 import { ProviderRepository } from '../providers/repositories/provider.repository';
 import { ReservationRepository } from '../reservations/repositories/reservation.repository';
 import { DisputeRepository } from '../reservations/repositories/dispute.repository';
@@ -19,6 +22,7 @@ import { Paginated } from '../../common/dto/paginated.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import {
   AuthSubjectType,
+  DisputeResolution,
   DisputeStatus,
   NotificationTemplate,
   ProviderStatus,
@@ -40,6 +44,9 @@ export class AdminService {
     private readonly publicCacheService: PublicCacheService,
     private readonly notificationsService: NotificationsService,
     private readonly config: ConfigService,
+    private readonly dataSource: DataSource,
+    private readonly settlement: SettlementService,
+    private readonly escrowReleaseProducer: EscrowReleaseProducer,
   ) {}
 
   /**
@@ -174,6 +181,32 @@ export class AdminService {
     }
 
     await this.disputeRepository.resolve(id, dto.resolution, adminId, dto.note);
+
+    // Resolving a dispute is the moment the money finally moves. Until now
+    // the escrow release has been held open by the dispute itself
+    // (EscrowReleaseProcessor refuses to release while one is open), so
+    // whichever way it goes, this is what unblocks it.
+    if (dto.resolution === DisputeResolution.OVERTURNED) {
+      // The client was right: refund everything, guarantee fee included.
+      await this.dataSource.transaction(async (em) => {
+        const reservation = await this.reservationRepository.lockById(
+          dispute.reservationId,
+          em,
+        );
+        if (reservation) {
+          await this.settlement.settle(
+            reservation,
+            'dispute_overturned',
+            new Date(),
+            em,
+          );
+        }
+      });
+    } else {
+      // The provider was right: release the escrow to them now rather than
+      // waiting out a window that has already elapsed.
+      await this.escrowReleaseProducer.schedule(dispute.reservationId, 0);
+    }
     // Re-fetch with the full relation shape for the response — resolve()
     // itself only returns the bare row. The dispute we just resolved is
     // guaranteed to still exist (disputes are RESTRICT-deleted, never

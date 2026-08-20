@@ -31,10 +31,15 @@ describe('MetricsService', () => {
       },
       providerCancellations: [],
     });
-    deps.paymentRepository.getSuccessRate.mockResolvedValue({ ratePercent: 92.5 });
+    deps.paymentRepository.getSuccessRate.mockResolvedValue({
+      ratePercent: 92.5,
+    });
     const service = makeService(deps);
 
-    const result = await service.getMetrics({ from: '2026-08-01', to: '2026-09-01' });
+    const result = await service.getMetrics({
+      from: '2026-08-01',
+      to: '2026-09-01',
+    });
 
     // terminal count = 6+2+1+1+0 = 10 (HELD excluded)
     expect(result.bookingsCreated).toBe(20);
@@ -54,7 +59,10 @@ describe('MetricsService', () => {
     deps.paymentRepository.getSuccessRate.mockResolvedValue({ ratePercent: 0 });
     const service = makeService(deps);
 
-    const result = await service.getMetrics({ from: '2026-08-01', to: '2026-09-01' });
+    const result = await service.getMetrics({
+      from: '2026-08-01',
+      to: '2026-09-01',
+    });
 
     expect(result.completionRatePercent).toBe(0);
     expect(result.noShowRateClientPercent).toBe(0);
@@ -64,13 +72,18 @@ describe('MetricsService', () => {
   it('openDisputeCount is a point-in-time snapshot, independent of the [from,to) window', async () => {
     const deps = makeDeps();
     deps.reservationRepository.getMetrics.mockResolvedValue({
-      totalCreated: 0, byStatus: {}, providerCancellations: [],
+      totalCreated: 0,
+      byStatus: {},
+      providerCancellations: [],
     });
     deps.paymentRepository.getSuccessRate.mockResolvedValue({ ratePercent: 0 });
     deps.disputeRepository.countOpen.mockResolvedValue(7);
     const service = makeService(deps);
 
-    const result = await service.getMetrics({ from: '2020-01-01', to: '2020-01-02' });
+    const result = await service.getMetrics({
+      from: '2020-01-01',
+      to: '2020-01-02',
+    });
 
     expect(result.openDisputeCount).toBe(7);
     expect(deps.disputeRepository.countOpen).toHaveBeenCalledWith();
@@ -79,14 +92,20 @@ describe('MetricsService', () => {
   it('passes providerCancellations through unchanged (the fraud-watch signal)', async () => {
     const deps = makeDeps();
     deps.reservationRepository.getMetrics.mockResolvedValue({
-      totalCreated: 0, byStatus: {},
+      totalCreated: 0,
+      byStatus: {},
       providerCancellations: [{ providerId: 'provider-1', count: 5 }],
     });
     deps.paymentRepository.getSuccessRate.mockResolvedValue({ ratePercent: 0 });
     const service = makeService(deps);
 
-    const result = await service.getMetrics({ from: '2026-08-01', to: '2026-09-01' });
+    const result = await service.getMetrics({
+      from: '2026-08-01',
+      to: '2026-09-01',
+    });
 
-    expect(result.providerCancellations).toEqual([{ providerId: 'provider-1', count: 5 }]);
+    expect(result.providerCancellations).toEqual([
+      { providerId: 'provider-1', count: 5 },
+    ]);
   });
 });

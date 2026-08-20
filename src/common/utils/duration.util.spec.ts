@@ -15,15 +15,10 @@ describe('parseDurationToMs', () => {
     expect(parseDurationToMs('  15m  ')).toBe(900_000);
   });
 
-  it.each([
-    'garbage',
-    '15',
-    '15x',
-    '',
-    '-5m',
-    '15 m',
-    '15.5m',
-  ])('rejects unsupported input %j', (input) => {
-    expect(() => parseDurationToMs(input)).toThrow(/unsupported duration/);
-  });
+  it.each(['garbage', '15', '15x', '', '-5m', '15 m', '15.5m'])(
+    'rejects unsupported input %j',
+    (input) => {
+      expect(() => parseDurationToMs(input)).toThrow(/unsupported duration/);
+    },
+  );
 });

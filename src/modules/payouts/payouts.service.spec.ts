@@ -1,6 +1,10 @@
 import { PayoutsService } from './payouts.service';
 import { PayoutPeriod } from './payout-period.util';
-import { PayoutStatus, AuthSubjectType, NotificationTemplate } from '../../common/enums';
+import {
+  PayoutStatus,
+  AuthSubjectType,
+  NotificationTemplate,
+} from '../../common/enums';
 
 function makePeriod(overrides: Partial<PayoutPeriod> = {}): PayoutPeriod {
   return {
@@ -26,7 +30,12 @@ function makeDeps() {
     findPayableInPeriod: jest.fn().mockResolvedValue([]),
   };
   const notificationsService = { notify: jest.fn() };
-  return { dataSource, payoutRepository, reservationRepository, notificationsService };
+  return {
+    dataSource,
+    payoutRepository,
+    reservationRepository,
+    notificationsService,
+  };
 }
 
 function makeService(deps: ReturnType<typeof makeDeps>): PayoutsService {
@@ -60,8 +69,14 @@ describe('PayoutsService', () => {
       expect(deps.payoutRepository.insertWithLineItems).toHaveBeenCalledWith(
         expect.objectContaining({ providerId: 'provider-a' }),
         expect.arrayContaining([
-          expect.objectContaining({ reservationId: 'res-1', amountRial: 100_000 }),
-          expect.objectContaining({ reservationId: 'res-2', amountRial: 200_000 }),
+          expect.objectContaining({
+            reservationId: 'res-1',
+            amountRial: 100_000,
+          }),
+          expect.objectContaining({
+            reservationId: 'res-2',
+            amountRial: 200_000,
+          }),
         ]),
         expect.anything(),
       );
@@ -72,7 +87,9 @@ describe('PayoutsService', () => {
       deps.reservationRepository.findPayableInPeriod.mockResolvedValue([
         { id: 'res-1', providerId: 'provider-a', totalPriceRial: 100_000 },
       ]);
-      deps.payoutRepository.findByProviderAndPeriod.mockResolvedValue({ id: 'existing-payout' });
+      deps.payoutRepository.findByProviderAndPeriod.mockResolvedValue({
+        id: 'existing-payout',
+      });
       const service = makeService(deps);
 
       const result = await service.runAggregation(makePeriod());
@@ -104,16 +121,22 @@ describe('PayoutsService', () => {
     it('periodStart >= periodEnd -> VALIDATION_ERROR before touching the DB', async () => {
       const deps = makeDeps();
       const service = makeService(deps);
-      await expect(service.runAdHoc('2026-08-15', '2026-08-01')).rejects.toMatchObject({
+      await expect(
+        service.runAdHoc('2026-08-15', '2026-08-01'),
+      ).rejects.toMatchObject({
         code: 'VALIDATION_ERROR',
       });
-      expect(deps.reservationRepository.findPayableInPeriod).not.toHaveBeenCalled();
+      expect(
+        deps.reservationRepository.findPayableInPeriod,
+      ).not.toHaveBeenCalled();
     });
 
     it('equal start/end is also rejected (not a valid non-empty window)', async () => {
       const deps = makeDeps();
       const service = makeService(deps);
-      await expect(service.runAdHoc('2026-08-01', '2026-08-01')).rejects.toMatchObject({
+      await expect(
+        service.runAdHoc('2026-08-01', '2026-08-01'),
+      ).rejects.toMatchObject({
         code: 'VALIDATION_ERROR',
       });
     });
@@ -121,7 +144,9 @@ describe('PayoutsService', () => {
     it('a valid window delegates to runAggregation', async () => {
       const deps = makeDeps();
       const service = makeService(deps);
-      await expect(service.runAdHoc('2026-08-01', '2026-08-15')).resolves.toEqual([]);
+      await expect(
+        service.runAdHoc('2026-08-01', '2026-08-15'),
+      ).resolves.toEqual([]);
     });
   });
 
@@ -130,13 +155,16 @@ describe('PayoutsService', () => {
       const deps = makeDeps();
       deps.payoutRepository.findByIdWithLineItems.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.markPaid('payout-x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(service.markPaid('payout-x')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     });
 
     it('an already-PAID payout is returned unchanged and does NOT re-notify', async () => {
       const deps = makeDeps();
       deps.payoutRepository.findByIdWithLineItems.mockResolvedValue({
-        id: 'payout-1', status: PayoutStatus.PAID,
+        id: 'payout-1',
+        status: PayoutStatus.PAID,
       });
       const service = makeService(deps);
 
@@ -149,13 +177,18 @@ describe('PayoutsService', () => {
     it('a pending payout is marked paid and the provider is notified exactly once', async () => {
       const deps = makeDeps();
       const payout = {
-        id: 'payout-1', providerId: 'provider-1', status: PayoutStatus.PENDING,
-        periodStart: '2026-08-01', periodEnd: '2026-08-15', totalAmountRial: 1_500_000,
+        id: 'payout-1',
+        providerId: 'provider-1',
+        status: PayoutStatus.PENDING,
+        periodStart: '2026-08-01',
+        periodEnd: '2026-08-15',
+        totalAmountRial: 1_500_000,
         paidAt: null,
       };
       deps.payoutRepository.findByIdWithLineItems.mockResolvedValue(payout);
       deps.payoutRepository.markPaid.mockResolvedValue({
-        status: PayoutStatus.PAID, paidAt: new Date('2026-08-16T00:00:00Z'),
+        status: PayoutStatus.PAID,
+        paidAt: new Date('2026-08-16T00:00:00Z'),
       });
       const service = makeService(deps);
 

@@ -44,6 +44,11 @@ export interface SmsTemplateParams {
   [NotificationTemplate.PROVIDER_APPROVED]: { profileUrl: string };
   [NotificationTemplate.NO_SHOW_RECORDED]: { time: string };
   [NotificationTemplate.PAYMENT_ISSUE_APOLOGY]: Record<string, never>;
+  [NotificationTemplate.SETTLEMENT_REQUESTED]: {
+    providerName: string;
+    amount: string;
+    payUrl: string;
+  };
 }
 
 /**

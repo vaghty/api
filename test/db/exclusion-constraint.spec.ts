@@ -2,8 +2,7 @@ import { DataSource } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { entities } from '../../src/database/entities';
-import { InitialSchema1783387893601 } from '../../src/database/migrations/1783387893601-InitialSchema';
-import { AddExclusionConstraints1783387953601 } from '../../src/database/migrations/1783387953601-AddExclusionConstraints';
+import { orderedMigrations } from '../../src/database/migrations';
 import { Provider } from '../../src/modules/providers/entities/provider.entity';
 import { Client } from '../../src/modules/clients/entities/client.entity';
 import { Reservation } from '../../src/modules/reservations/entities/reservation.entity';
@@ -41,7 +40,7 @@ describe('Postgres exclusion constraints', () => {
       // Migrations are imported directly (not glob-matched dist/*.js) so this
       // spec exercises the real TS migration files without depending on a
       // prior `yarn build`.
-      migrations: [InitialSchema1783387893601, AddExclusionConstraints1783387953601],
+      migrations: orderedMigrations,
       namingStrategy: new SnakeNamingStrategy(),
       synchronize: false,
     });
@@ -97,6 +96,9 @@ describe('Postgres exclusion constraints', () => {
       startTime: new Date(`${day}T${String(startHour).padStart(2, '0')}:00:00Z`),
       endTime: new Date(`${day}T${String(endHour).padStart(2, '0')}:00:00Z`),
       totalPriceRial: 100_000,
+      // NOT NULL since the platform fee was introduced. Irrelevant to
+      // what this spec asserts, but the schema requires it.
+      bookingFeeRial: 0,
       totalDurationMin: (endHour - startHour) * 60,
       status,
     });

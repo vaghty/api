@@ -3,12 +3,42 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { FastifyReply } from 'fastify';
+import { ConfigService } from '@nestjs/config';
 import {
   QueueHealthIndicator,
   DependencyStatus,
 } from './modules/queue/queue-health.indicator';
+import { VandarTokenService } from './modules/payments/vandar/vandar-token.service';
+import { ReconciliationService } from './modules/reconciliation/reconciliation.service';
 
 const CHECK_TIMEOUT_MS = 2_000;
+
+interface GatewayTokenCheck {
+  status: DependencyStatus | 'not_applicable';
+  /** Hours until the ACCESS token expires; it rotates automatically. */
+  accessExpiresInHours: number | null;
+  /**
+   * The one that actually matters. Once the refresh token dies there is no
+   * API recovery — a human must reissue from the Vandar dashboard — so this
+   * is what turns readiness red, early enough to act on.
+   */
+  refreshExpiresAt: string | null;
+  rotations: number | null;
+}
+
+/**
+ * How long since the books last provably agreed with the bank.
+ *
+ * Degraded rather than down: stale reconciliation means nobody has *checked*
+ * recently, which is a reason to page an operator, not a reason to pull the
+ * instance out of the load balancer. Refusing traffic would take the
+ * platform offline over a cron that did not fire.
+ */
+interface ReconciliationCheck {
+  status: 'up' | 'degraded' | 'unknown';
+  lastMatchedDate: string | null;
+  ageHours: number | null;
+}
 
 interface ReadinessBody {
   status: 'ok' | 'error';
@@ -16,6 +46,8 @@ interface ReadinessBody {
     database: DependencyStatus;
     redis: DependencyStatus;
     queues: Record<string, DependencyStatus | 'paused'>;
+    gatewayToken: GatewayTokenCheck;
+    reconciliation: ReconciliationCheck;
   };
 }
 
@@ -50,6 +82,9 @@ export class HealthController {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly queueHealth: QueueHealthIndicator,
+    private readonly config: ConfigService,
+    private readonly vandarTokens: VandarTokenService,
+    private readonly reconciliation: ReconciliationService,
   ) {}
 
   @Get()
@@ -66,15 +101,19 @@ export class HealthController {
   async ready(
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<ReadinessBody> {
-    const [database, queueResult] = await Promise.all([
-      this.checkDatabase(),
-      this.queueHealth.check(),
-    ]);
+    const [database, queueResult, gatewayToken, reconciliation] =
+      await Promise.all([
+        this.checkDatabase(),
+        this.queueHealth.check(),
+        this.checkGatewayToken(),
+        this.checkReconciliation(),
+      ]);
 
     const allUp =
       database === 'up' &&
       queueResult.redis === 'up' &&
-      Object.values(queueResult.queues).every((s) => s === 'up');
+      Object.values(queueResult.queues).every((s) => s === 'up') &&
+      gatewayToken.status !== 'down';
 
     if (!allUp) {
       reply.status(503);
@@ -86,8 +125,71 @@ export class HealthController {
         database,
         redis: queueResult.redis,
         queues: queueResult.queues,
+        gatewayToken,
+        reconciliation,
       },
     };
+  }
+
+  /**
+   * Only meaningful under Vandar. Under mock or Zarinpal there is no rotating
+   * credential, and reporting it as anything but not_applicable would make a
+   * perfectly healthy dev environment look broken.
+   */
+  private async checkGatewayToken(): Promise<GatewayTokenCheck> {
+    if (this.config.getOrThrow<string>('payment.provider') !== 'vandar') {
+      return {
+        status: 'not_applicable',
+        accessExpiresInHours: null,
+        refreshExpiresAt: null,
+        rotations: null,
+      };
+    }
+    try {
+      const freshness = await withTimeout(
+        this.vandarTokens.getFreshness(),
+        CHECK_TIMEOUT_MS,
+      );
+      return {
+        status: freshness.healthy ? 'up' : 'down',
+        accessExpiresInHours: freshness.hoursUntilAccessExpiry,
+        refreshExpiresAt:
+          freshness.refreshTokenExpiresAt?.toISOString() ?? null,
+        rotations: freshness.rotationCount,
+      };
+    } catch {
+      return {
+        status: 'down',
+        accessExpiresInHours: null,
+        refreshExpiresAt: null,
+        rotations: null,
+      };
+    }
+  }
+
+  /**
+   * Never contributes to `allUp`. A missed reconciliation is an operational
+   * alert, not a reason to stop serving bookings — see ReconciliationCheck.
+   */
+  private async checkReconciliation(): Promise<ReconciliationCheck> {
+    try {
+      const last = await withTimeout(
+        this.reconciliation.lastMatched(),
+        CHECK_TIMEOUT_MS,
+      );
+      if (!last) {
+        return { status: 'unknown', lastMatchedDate: null, ageHours: null };
+      }
+      return {
+        // A day and a half: one missed nightly run is a blip, two is a
+        // pattern worth waking someone for.
+        status: last.ageHours <= 36 ? 'up' : 'degraded',
+        lastMatchedDate: last.runDate,
+        ageHours: last.ageHours,
+      };
+    } catch {
+      return { status: 'unknown', lastMatchedDate: null, ageHours: null };
+    }
   }
 
   private async checkDatabase(): Promise<DependencyStatus> {

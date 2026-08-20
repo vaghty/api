@@ -37,7 +37,13 @@ describe('ServicesService', () => {
       const result = await service.list('provider-1');
 
       expect(result).toEqual([
-        { id: 'service-1', name: 'Haircut', durationMin: 30, priceRial: 500_000, active: true },
+        {
+          id: 'service-1',
+          name: 'Haircut',
+          durationMin: 30,
+          priceRial: 500_000,
+          active: true,
+        },
       ]);
     });
   });
@@ -79,7 +85,9 @@ describe('ServicesService', () => {
     it('builds a patch of only the provided fields', async () => {
       const deps = makeDeps();
       deps.serviceRepository.findOwned.mockResolvedValue(makeEntity());
-      deps.serviceRepository.update.mockResolvedValue(makeEntity({ priceRial: 600_000 }));
+      deps.serviceRepository.update.mockResolvedValue(
+        makeEntity({ priceRial: 600_000 }),
+      );
       const service = makeService(deps);
 
       const result = await service.update('provider-1', 'service-1', {
@@ -110,7 +118,9 @@ describe('ServicesService', () => {
       deps.serviceRepository.findOwned.mockResolvedValue(null);
       const service = makeService(deps);
 
-      await expect(service.deactivate('provider-1', 'service-x')).rejects.toMatchObject({
+      await expect(
+        service.deactivate('provider-1', 'service-x'),
+      ).rejects.toMatchObject({
         code: 'NOT_FOUND',
       });
       expect(deps.serviceRepository.deactivate).not.toHaveBeenCalled();
@@ -123,7 +133,9 @@ describe('ServicesService', () => {
 
       await service.deactivate('provider-1', 'service-1');
 
-      expect(deps.serviceRepository.deactivate).toHaveBeenCalledWith('service-1');
+      expect(deps.serviceRepository.deactivate).toHaveBeenCalledWith(
+        'service-1',
+      );
     });
   });
 });

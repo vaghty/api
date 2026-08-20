@@ -33,15 +33,23 @@ describe('ExceptionsService', () => {
       jest.setSystemTime(new Date('2026-08-10T21:00:00Z'));
       const deps = makeDeps();
       deps.exceptionRepository.insert.mockResolvedValue({
-        id: 'exc-1', providerId: 'provider-1', date: '2026-08-11', type: ExceptionType.DAY_OFF,
-        startTime: null, endTime: null, note: null,
+        id: 'exc-1',
+        providerId: 'provider-1',
+        date: '2026-08-11',
+        type: ExceptionType.DAY_OFF,
+        startTime: null,
+        endTime: null,
+        note: null,
       });
       const service = makeService(deps);
 
       // 2026-08-11 is "today" in Tehran at this instant, even though it's
       // still 2026-08-10 in UTC — proving the comparison is Tehran-local.
       await expect(
-        service.create('provider-1', { date: '2026-08-11', type: ExceptionType.DAY_OFF }),
+        service.create('provider-1', {
+          date: '2026-08-11',
+          type: ExceptionType.DAY_OFF,
+        }),
       ).resolves.toBeDefined();
     });
 
@@ -52,7 +60,10 @@ describe('ExceptionsService', () => {
       const service = makeService(deps);
 
       await expect(
-        service.create('provider-1', { date: '2026-08-10', type: ExceptionType.DAY_OFF }),
+        service.create('provider-1', {
+          date: '2026-08-10',
+          type: ExceptionType.DAY_OFF,
+        }),
       ).rejects.toMatchObject({ code: 'EXCEPTION_IN_PAST' });
     });
   });
@@ -111,15 +122,22 @@ describe('ExceptionsService', () => {
     it('day_off flags every confirmed reservation that day, unconditionally', async () => {
       const deps = makeDeps();
       deps.exceptionRepository.insert.mockResolvedValue({
-        id: 'exc-1', providerId: 'provider-1', date: '2026-09-01', type: ExceptionType.DAY_OFF,
-        startTime: null, endTime: null, note: null,
+        id: 'exc-1',
+        providerId: 'provider-1',
+        date: '2026-09-01',
+        type: ExceptionType.DAY_OFF,
+        startTime: null,
+        endTime: null,
+        note: null,
       });
       const reservation = {
         id: 'res-1',
         startTime: new Date('2026-09-01T09:00:00Z'),
         endTime: new Date('2026-09-01T09:30:00Z'),
       } as Reservation;
-      deps.reservationRepository.findManyOverlapping.mockResolvedValue([reservation]);
+      deps.reservationRepository.findManyOverlapping.mockResolvedValue([
+        reservation,
+      ]);
       const service = makeService(deps);
 
       const result = await service.create('provider-1', {
@@ -130,19 +148,23 @@ describe('ExceptionsService', () => {
       expect(result.warnings).toEqual([
         { reservationId: 'res-1', startTime: reservation.startTime },
       ]);
-      expect(deps.reservationRepository.findManyOverlapping).toHaveBeenCalledWith(
-        'provider-1',
-        expect.any(Date),
-        expect.any(Date),
-        [ReservationStatus.CONFIRMED],
-      );
+      expect(
+        deps.reservationRepository.findManyOverlapping,
+      ).toHaveBeenCalledWith('provider-1', expect.any(Date), expect.any(Date), [
+        ReservationStatus.CONFIRMED,
+      ]);
     });
 
     it('custom_block only flags reservations that actually overlap the blocked window', async () => {
       const deps = makeDeps();
       deps.exceptionRepository.insert.mockResolvedValue({
-        id: 'exc-1', providerId: 'provider-1', date: '2026-09-01', type: ExceptionType.CUSTOM_BLOCK,
-        startTime: '12:00', endTime: '13:00', note: null,
+        id: 'exc-1',
+        providerId: 'provider-1',
+        date: '2026-09-01',
+        type: ExceptionType.CUSTOM_BLOCK,
+        startTime: '12:00',
+        endTime: '13:00',
+        note: null,
       });
       const overlapping = {
         id: 'res-overlap',
@@ -154,7 +176,10 @@ describe('ExceptionsService', () => {
         startTime: new Date('2026-09-01T05:00:00Z'), // 08:30 Tehran, well outside the block
         endTime: new Date('2026-09-01T05:30:00Z'),
       } as Reservation;
-      deps.reservationRepository.findManyOverlapping.mockResolvedValue([overlapping, nonOverlapping]);
+      deps.reservationRepository.findManyOverlapping.mockResolvedValue([
+        overlapping,
+        nonOverlapping,
+      ]);
       const service = makeService(deps);
 
       const result = await service.create('provider-1', {
@@ -175,9 +200,11 @@ describe('ExceptionsService', () => {
       const deps = makeDeps();
       deps.exceptionRepository.findOwned.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.remove('provider-1', 'exc-x')).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
+      await expect(service.remove('provider-1', 'exc-x')).rejects.toMatchObject(
+        {
+          code: 'NOT_FOUND',
+        },
+      );
     });
 
     it('owned -> removed', async () => {

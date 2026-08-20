@@ -52,9 +52,47 @@ export const configValidationSchema = Joi.object({
   // (docs/roadmap-v1-core.md §1.4) until real credentials are provisioned,
   // so these two stay optional even when PAYMENT_PROVIDER=vandar rather than
   // required — tightening this is part of wiring up the real integration.
-  VANDAR_API_TOKEN: Joi.string().optional().allow(''),
-  VANDAR_BUSINESS_TOKEN: Joi.string().optional().allow(''),
+  // The IPG gateway key and the business name are both REQUIRED under
+  // PAYMENT_PROVIDER=vandar. Making them optional is how you get a service
+  // that boots happily and then fails on the first real payment.
+  VANDAR_API_KEY: Joi.string().when('PAYMENT_PROVIDER', {
+    is: 'vandar',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
+  VANDAR_BUSINESS_NAME: Joi.string().when('PAYMENT_PROVIDER', {
+    is: 'vandar',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
   VANDAR_BASE_URL: Joi.string().uri().default('https://api.vandar.io'),
+  VANDAR_IPG_BASE_URL: Joi.string().uri().default('https://ipg.vandar.io'),
+  // Vandar's docs claim 1,000; the gateway actually rejects below 16,200.
+  VANDAR_IPG_MIN_AMOUNT_RIAL: Joi.number().min(0).default(16200),
+  // Every 6 hours. Frequent relative to the 5-day access-token life on
+  // purpose: the cost of an unnecessary check is one cheap DB read, while
+  // the cost of missing the window is a manual dashboard reissue.
+  VANDAR_TOKEN_REFRESH_CRON: Joi.string().default('0 */6 * * *'),
+  // Bootstrap only — VandarTokenService owns the rotating pair once seeded,
+  // since a token refreshed at runtime cannot be written back to .env.
+  // Required whenever a Bearer-authenticated product is switched on.
+  VANDAR_ACCESS_TOKEN: Joi.string().when('VANDAR_SETTLEMENT_ENABLED', {
+    is: 'true',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
+  VANDAR_REFRESH_TOKEN: Joi.string().when('VANDAR_SETTLEMENT_ENABLED', {
+    is: 'true',
+    then: Joi.required(),
+    otherwise: Joi.optional().allow(''),
+  }),
+  VANDAR_SETTLEMENT_ENABLED: Joi.string()
+    .valid('true', 'false')
+    .default('false'),
+  VANDAR_REFUND_ENABLED: Joi.string().valid('true', 'false').default('false'),
+  VANDAR_INSTANT_SETTLEMENT_ENABLED: Joi.string()
+    .valid('true', 'false')
+    .default('false'),
   CURRENCY_UNIT: Joi.string().valid('IRR', 'TMN').default('IRR'),
   HOLD_TTL_SECONDS: Joi.number().default(600),
   // 4-hour free-cancellation boundary (docs/final-product.md §17) — was 180
@@ -72,6 +110,11 @@ export const configValidationSchema = Joi.object({
   BUFFER_MINUTES_DEFAULT: Joi.number().default(0),
   OUTCOME_WINDOW_HOURS: Joi.number().default(48),
   PAYOUT_CRON: Joi.string().default('0 3 1,15 * *'),
+  RECONCILIATION_CRON: Joi.string().default('30 0 * * *'),
+  // Revenue lines ship dark. Default false everywhere, including production.
+  FEATURE_SUBSCRIPTIONS: Joi.boolean().default(false),
+  FEATURE_VISIBILITY: Joi.boolean().default(false),
+  FEATURE_SMS_PACKAGES: Joi.boolean().default(false),
   THROTTLE_OTP_PER_PHONE_PER_HOUR: Joi.number().default(5),
   THROTTLE_OTP_PER_IP_PER_HOUR: Joi.number().default(20),
   THROTTLE_PUBLIC_PER_IP_PER_MINUTE: Joi.number().default(60),

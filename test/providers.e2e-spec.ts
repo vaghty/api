@@ -22,8 +22,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
 import { entities } from '../src/database/entities';
-import { InitialSchema1783387893601 } from '../src/database/migrations/1783387893601-InitialSchema';
-import { AddExclusionConstraints1783387953601 } from '../src/database/migrations/1783387953601-AddExclusionConstraints';
+import { orderedMigrations } from '../src/database/migrations';
 import { Provider } from '../src/modules/providers/entities/provider.entity';
 import { ProviderPhoto } from '../src/modules/providers/entities/provider-photo.entity';
 import { Service } from '../src/modules/providers/entities/service.entity';
@@ -77,11 +76,11 @@ describe('Providers module (e2e)', () => {
   let seedCounter = 0;
   function nextProviderPhone(): string {
     seedCounter += 1;
-    return `+9891${String(seedCounter).padStart(9, '0')}`;
+    return `+9891${String(seedCounter).padStart(8, '0')}`;
   }
   function nextClientPhone(): string {
     seedCounter += 1;
-    return `+9893${String(seedCounter).padStart(9, '0')}`;
+    return `+9893${String(seedCounter).padStart(8, '0')}`;
   }
   async function seedProvider(): Promise<Provider> {
     return providerRepository.createVerified(nextProviderPhone(), Language.FA);
@@ -134,7 +133,7 @@ describe('Providers module (e2e)', () => {
       type: 'postgres',
       url: container.getConnectionUri(),
       entities,
-      migrations: [InitialSchema1783387893601, AddExclusionConstraints1783387953601],
+      migrations: orderedMigrations,
       namingStrategy: new SnakeNamingStrategy(),
       synchronize: false,
     });

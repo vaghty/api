@@ -6,6 +6,7 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
 @Entity('services')
 @Check(`"duration_min" > 0`)
 @Check(`"price_rial" >= 0`)
+@Check(`"deposit_floor_bp" >= 0 AND "deposit_floor_bp" <= 10000`)
 export class Service extends BaseEntity {
   @ManyToOne(() => Provider, (provider) => provider.services, {
     onDelete: 'RESTRICT',
@@ -47,4 +48,24 @@ export class Service extends BaseEntity {
    */
   @Column({ type: 'boolean', default: true })
   isFullPrice: boolean;
+
+  /**
+   * How much of this service's price the client must put down, in basis
+   * points (3000 = 30%). Layer two of the three-layer deposit rule
+   * (docs/سند-مدل-درآمدی-Vaghty.md §2.1): the platform sets an absolute
+   * floor, the provider raises it per service, and the client then chooses
+   * anything from there up to 100%.
+   *
+   * Layer two is the one that earns its keep. A flat platform-wide 30% would
+   * leave a salon that blocks four hours and buys expensive materials for a
+   * bridal package exactly as exposed as one doing a fifteen-minute trim —
+   * and it is the same number that later decides the cancellation penalty,
+   * so raising it buys protection at both ends at once.
+   *
+   * Never trusted on its own: the effective floor is the strictest of this,
+   * the platform minimum, and the client's own credibility floor. See
+   * pricing/deposit.calculator.ts.
+   */
+  @Column({ type: 'int', default: 3000 })
+  depositFloorBp: number;
 }

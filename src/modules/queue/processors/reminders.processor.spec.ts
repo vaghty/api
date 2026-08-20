@@ -1,5 +1,9 @@
 import { RemindersProcessor } from './reminders.processor';
-import { AuthSubjectType, NotificationTemplate, ReservationStatus } from '../../../common/enums';
+import {
+  AuthSubjectType,
+  NotificationTemplate,
+  ReservationStatus,
+} from '../../../common/enums';
 
 function makeDeps() {
   const reservationRepository = { findByIdWithDetails: jest.fn() };

@@ -10,9 +10,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * unique index also gives the lookup on every feed fetch an index to use
  * rather than a sequential scan.
  */
-export class AddProviderCalendarFeedToken1784500000000
-  implements MigrationInterface
-{
+export class AddProviderCalendarFeedToken1784500000000 implements MigrationInterface {
   name = 'AddProviderCalendarFeedToken1784500000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

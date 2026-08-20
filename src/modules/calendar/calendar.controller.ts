@@ -96,7 +96,9 @@ export class CalendarFeedAdminController {
 
   @Delete()
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Disable the feed. Subscribed devices stop updating.' })
+  @ApiOperation({
+    summary: 'Disable the feed. Subscribed devices stop updating.',
+  })
   @ApiErrorResponses('UNAUTHORIZED')
   revoke(@CurrentUser() user: JwtPayload): Promise<void> {
     return this.calendarService.revoke(user.sub);

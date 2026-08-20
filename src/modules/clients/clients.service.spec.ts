@@ -52,7 +52,9 @@ describe('ClientsService', () => {
   describe('getMe', () => {
     it('maps the found client onto ClientResponse', async () => {
       const deps = makeDeps();
-      deps.clientRepository.findById.mockResolvedValue(makeClient({ name: 'Ali' }));
+      deps.clientRepository.findById.mockResolvedValue(
+        makeClient({ name: 'Ali' }),
+      );
       const service = makeService(deps);
 
       const result = await service.getMe('client-1');
@@ -87,9 +89,12 @@ describe('ClientsService', () => {
 
       const result = await service.updateMe('client-1', { name: 'New Name' });
 
-      expect(deps.clientRepository.updateProfile).toHaveBeenCalledWith('client-1', {
-        name: 'New Name',
-      });
+      expect(deps.clientRepository.updateProfile).toHaveBeenCalledWith(
+        'client-1',
+        {
+          name: 'New Name',
+        },
+      );
       expect(result.name).toBe('New Name');
     });
 
@@ -102,9 +107,12 @@ describe('ClientsService', () => {
 
       await service.updateMe('client-1', { preferredLang: Language.EN });
 
-      expect(deps.clientRepository.updateProfile).toHaveBeenCalledWith('client-1', {
-        preferredLang: Language.EN,
-      });
+      expect(deps.clientRepository.updateProfile).toHaveBeenCalledWith(
+        'client-1',
+        {
+          preferredLang: Language.EN,
+        },
+      );
     });
 
     it('short-circuits to a plain read (never calls updateProfile) for an empty patch', async () => {
@@ -123,7 +131,10 @@ describe('ClientsService', () => {
     it('maps rows through ClientReservationResponse.fromEntity and wraps them in Paginated', async () => {
       const deps = makeDeps();
       const reservation = makeReservation();
-      deps.reservationRepository.listForClient.mockResolvedValue([[reservation], 1]);
+      deps.reservationRepository.listForClient.mockResolvedValue([
+        [reservation],
+        1,
+      ]);
       const service = makeService(deps);
 
       const result = await service.listReservations('client-1', {
@@ -131,11 +142,14 @@ describe('ClientsService', () => {
         limit: 20,
       });
 
-      expect(deps.reservationRepository.listForClient).toHaveBeenCalledWith('client-1', {
-        status: undefined,
-        page: 1,
-        limit: 20,
-      });
+      expect(deps.reservationRepository.listForClient).toHaveBeenCalledWith(
+        'client-1',
+        {
+          status: undefined,
+          page: 1,
+          limit: 20,
+        },
+      );
       expect(result.total).toBe(1);
       expect(result.page).toBe(1);
       expect(result.limit).toBe(20);
@@ -157,11 +171,14 @@ describe('ClientsService', () => {
         limit: 10,
       });
 
-      expect(deps.reservationRepository.listForClient).toHaveBeenCalledWith('client-1', {
-        status: ReservationStatus.HELD,
-        page: 2,
-        limit: 10,
-      });
+      expect(deps.reservationRepository.listForClient).toHaveBeenCalledWith(
+        'client-1',
+        {
+          status: ReservationStatus.HELD,
+          page: 2,
+          limit: 10,
+        },
+      );
     });
   });
 });

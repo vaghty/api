@@ -1,3 +1,6 @@
+import { Payment } from '../../payments/entities/payment.entity';
+import { Reservation } from '../../reservations/entities/reservation.entity';
+import { PaymentPurpose } from '../../../common/enums';
 import { ApiProperty } from '@nestjs/swagger';
 import { Dispute } from '../../reservations/entities/dispute.entity';
 import {
@@ -104,9 +107,17 @@ export class AdminDisputeResponse {
       clientId: reservation.clientId,
       clientName: reservation.client.name,
       clientPhone: reservation.client.phone,
-      payment: reservation.payment
-        ? PaymentResponse.fromEntity(reservation.payment)
-        : null,
+      // The deposit is the payment a dispute is actually about; a remainder
+      // is only ever paid after a visit the client is not contesting.
+      payment: depositOf(reservation),
     };
   }
+}
+
+/** The deposit capture, or null if a booking somehow has none. */
+function depositOf(reservation: Reservation): PaymentResponse | null {
+  const deposit = (reservation.payments ?? []).find(
+    (payment: Payment) => payment.purpose === PaymentPurpose.DEPOSIT,
+  );
+  return deposit ? PaymentResponse.fromEntity(deposit) : null;
 }

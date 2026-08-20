@@ -66,7 +66,9 @@ describe('HoldExpiryProcessor', () => {
 
     expect(reservation.status).toBe(ReservationStatus.CANCELLED_CLIENT);
     expect(deps.slotLock.release).toHaveBeenCalledWith(
-      'provider-1', reservation.startTime, 'res-1',
+      'provider-1',
+      reservation.startTime,
+      'res-1',
     );
   });
 });

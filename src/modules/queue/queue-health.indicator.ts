@@ -39,6 +39,12 @@ export class QueueHealthIndicator {
     @InjectQueue(QUEUES.PAYMENT_VERIFICATION)
     private readonly paymentVerificationQueue: Queue,
     @InjectQueue(QUEUES.PAYOUTS) private readonly payoutsQueue: Queue,
+    @InjectQueue(QUEUES.VANDAR_TOKEN)
+    private readonly vandarTokenQueue: Queue,
+    @InjectQueue(QUEUES.ESCROW_RELEASE)
+    private readonly escrowReleaseQueue: Queue,
+    @InjectQueue(QUEUES.RECONCILIATION)
+    private readonly reconciliationQueue: Queue,
     @InjectQueue(QUEUES.OUTCOME_DEFAULT)
     private readonly outcomeDefaultQueue: Queue,
   ) {}
@@ -51,6 +57,9 @@ export class QueueHealthIndicator {
       [QUEUES.PAYMENT_VERIFICATION]: this.paymentVerificationQueue,
       [QUEUES.PAYOUTS]: this.payoutsQueue,
       [QUEUES.OUTCOME_DEFAULT]: this.outcomeDefaultQueue,
+      [QUEUES.VANDAR_TOKEN]: this.vandarTokenQueue,
+      [QUEUES.ESCROW_RELEASE]: this.escrowReleaseQueue,
+      [QUEUES.RECONCILIATION]: this.reconciliationQueue,
     };
   }
 

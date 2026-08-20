@@ -1,6 +1,12 @@
 import { ProvidersService } from './providers.service';
 import { derivePlaceholderUsername } from './utils/username-placeholder.util';
-import { ProviderCategory, ProviderStatus, SubscriptionStatus, Language, ReservationStatus } from '../../common/enums';
+import {
+  ProviderCategory,
+  ProviderStatus,
+  SubscriptionStatus,
+  Language,
+  ReservationStatus,
+} from '../../common/enums';
 
 function makeDeps() {
   const providerRepository = {
@@ -18,7 +24,12 @@ function makeDeps() {
   const reservationRepository = {
     listForProviderCalendar: jest.fn(),
   };
-  return { providerRepository, serviceRepository, workingHoursRepository, reservationRepository };
+  return {
+    providerRepository,
+    serviceRepository,
+    workingHoursRepository,
+    reservationRepository,
+  };
 }
 
 function makeService(deps: ReturnType<typeof makeDeps>): ProvidersService {
@@ -54,7 +65,9 @@ describe('ProvidersService', () => {
   describe('getMe', () => {
     it('combines the profile with computeProfileComplete', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findByIdWithProfile.mockResolvedValue(makeProvider());
+      deps.providerRepository.findByIdWithProfile.mockResolvedValue(
+        makeProvider(),
+      );
       deps.serviceRepository.countActiveByProvider.mockResolvedValue(1);
       deps.workingHoursRepository.countByProvider.mockResolvedValue(1);
       const service = makeService(deps);
@@ -87,17 +100,24 @@ describe('ProvidersService', () => {
       deps.workingHoursRepository.countByProvider.mockResolvedValue(0);
       const service = makeService(deps);
 
-      const result = await service.updateMe('provider-1', { displayName: 'New Name' });
-
-      expect(deps.providerRepository.updateProfile).toHaveBeenCalledWith('provider-1', {
+      const result = await service.updateMe('provider-1', {
         displayName: 'New Name',
       });
+
+      expect(deps.providerRepository.updateProfile).toHaveBeenCalledWith(
+        'provider-1',
+        {
+          displayName: 'New Name',
+        },
+      );
       expect(result.displayName).toBe('New Name');
     });
 
     it('short-circuits to a plain read for an empty patch', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findByIdWithProfile.mockResolvedValue(makeProvider());
+      deps.providerRepository.findByIdWithProfile.mockResolvedValue(
+        makeProvider(),
+      );
       deps.serviceRepository.countActiveByProvider.mockResolvedValue(0);
       deps.workingHoursRepository.countByProvider.mockResolvedValue(0);
       const service = makeService(deps);
@@ -111,7 +131,9 @@ describe('ProvidersService', () => {
   describe('setUsername', () => {
     it('rejects a reserved username', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findByIdWithProfile.mockResolvedValue(makeProvider());
+      deps.providerRepository.findByIdWithProfile.mockResolvedValue(
+        makeProvider(),
+      );
       const service = makeService(deps);
 
       await expect(
@@ -155,7 +177,9 @@ describe('ProvidersService', () => {
 
     it('rejects a username already taken by someone else', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findByIdWithProfile.mockResolvedValue(makeProvider());
+      deps.providerRepository.findByIdWithProfile.mockResolvedValue(
+        makeProvider(),
+      );
       deps.providerRepository.existsByUsername.mockResolvedValue(true);
       const service = makeService(deps);
 
@@ -175,9 +199,14 @@ describe('ProvidersService', () => {
       deps.workingHoursRepository.countByProvider.mockResolvedValue(0);
       const service = makeService(deps);
 
-      const result = await service.setUsername('provider-1', { username: 'sara' });
+      const result = await service.setUsername('provider-1', {
+        username: 'sara',
+      });
 
-      expect(deps.providerRepository.setUsername).toHaveBeenCalledWith('provider-1', 'sara');
+      expect(deps.providerRepository.setUsername).toHaveBeenCalledWith(
+        'provider-1',
+        'sara',
+      );
       expect(result.username).toBe('sara');
     });
   });
@@ -223,7 +252,10 @@ describe('ProvidersService', () => {
         totalDurationMin: 30,
         client: { name: 'Ali', phone: '+989120000000' },
       };
-      deps.reservationRepository.listForProviderCalendar.mockResolvedValue([[reservation], 1]);
+      deps.reservationRepository.listForProviderCalendar.mockResolvedValue([
+        [reservation],
+        1,
+      ]);
       const service = makeService(deps);
 
       const result = await service.listReservations('provider-1', {
@@ -233,31 +265,41 @@ describe('ProvidersService', () => {
         limit: 20,
       });
 
-      expect(deps.reservationRepository.listForProviderCalendar).toHaveBeenCalledWith(
-        'provider-1',
-        {
-          from: new Date('2026-05-01'),
-          to: new Date('2026-05-31'),
-          status: undefined,
-          page: 1,
-          limit: 20,
-        },
-      );
+      expect(
+        deps.reservationRepository.listForProviderCalendar,
+      ).toHaveBeenCalledWith('provider-1', {
+        from: new Date('2026-05-01'),
+        to: new Date('2026-05-31'),
+        status: undefined,
+        page: 1,
+        limit: 20,
+      });
       expect(result.total).toBe(1);
-      expect(result.items[0]).toMatchObject({ id: 'res-1', clientPhone: '+989120000000' });
+      expect(result.items[0]).toMatchObject({
+        id: 'res-1',
+        clientPhone: '+989120000000',
+      });
     });
 
     it('passes undefined from/to when the query omits them', async () => {
       const deps = makeDeps();
-      deps.reservationRepository.listForProviderCalendar.mockResolvedValue([[], 0]);
+      deps.reservationRepository.listForProviderCalendar.mockResolvedValue([
+        [],
+        0,
+      ]);
       const service = makeService(deps);
 
       await service.listReservations('provider-1', { page: 1, limit: 20 });
 
-      expect(deps.reservationRepository.listForProviderCalendar).toHaveBeenCalledWith(
-        'provider-1',
-        { from: undefined, to: undefined, status: undefined, page: 1, limit: 20 },
-      );
+      expect(
+        deps.reservationRepository.listForProviderCalendar,
+      ).toHaveBeenCalledWith('provider-1', {
+        from: undefined,
+        to: undefined,
+        status: undefined,
+        page: 1,
+        limit: 20,
+      });
     });
   });
 });

@@ -1,7 +1,12 @@
 import { ReservationsService } from './reservations.service';
 import { ReservationStateMachine } from './reservation-state.machine';
 import { Reservation } from './entities/reservation.entity';
-import { AuthSubjectType, CancelledBy, Language, ReservationStatus } from '../../common/enums';
+import {
+  AuthSubjectType,
+  CancelledBy,
+  Language,
+  ReservationStatus,
+} from '../../common/enums';
 import { DomainException } from '../../common/exceptions/domain.exception';
 
 const CONFIG_VALUES: Record<string, number | boolean> = {
@@ -34,8 +39,18 @@ function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
     cancelledAt: null,
     outcomeRecordedAt: null,
     lineItems: [],
-    client: { id: 'client-1', phone: '+989120000001', name: null, preferredLang: Language.FA } as never,
-    provider: { id: 'provider-1', phone: '+989350000001', displayName: 'Sara', preferredLang: Language.FA } as never,
+    client: {
+      id: 'client-1',
+      phone: '+989120000001',
+      name: null,
+      preferredLang: Language.FA,
+    } as never,
+    provider: {
+      id: 'provider-1',
+      phone: '+989350000001',
+      displayName: 'Sara',
+      preferredLang: Language.FA,
+    } as never,
     ...overrides,
   } as Reservation;
 }
@@ -66,7 +81,9 @@ function makeDeps() {
   };
   const disputeRepository = {
     findByReservationId: jest.fn().mockResolvedValue(null),
-    insert: jest.fn().mockResolvedValue({ id: 'dispute-1', reservationId: 'res-1' }),
+    insert: jest
+      .fn()
+      .mockResolvedValue({ id: 'dispute-1', reservationId: 'res-1' }),
   };
   const paymentRepository = {
     markSucceeded: jest.fn(),
@@ -87,7 +104,56 @@ function makeDeps() {
     validateSlot: jest.fn().mockResolvedValue(undefined),
   };
   const paymentsService = {
-    createSession: jest.fn().mockResolvedValue({ redirectUrl: 'https://gateway/pay' }),
+    createSession: jest
+      .fn()
+      .mockResolvedValue({ redirectUrl: 'https://gateway/pay' }),
+  };
+  // Money-layer collaborators added by the deposit pivot. Defaults describe
+  // the ordinary case: platform-default rates, a commissionable first
+  // booking, and a ledger that accepts what it is given.
+  const platformSettings = {
+    getSnapshot: jest.fn().mockResolvedValue({
+      guarantee_fee_rate_bp: 300,
+      guarantee_fee_cap_rial: 1_000_000,
+      commission_rate_bp: 1_000,
+      min_deposit_floor_bp: 3_000,
+      cancel_far_hours: 48,
+      cancel_near_hours: 24,
+      cancel_mid_penalty_bp: 5_000,
+      dispute_window_hours: 24,
+      instant_settlement_fee_bp: 150,
+      provider_compensation_rate_bp: 1_000,
+      no_show_window_days: 90,
+      no_show_strikes_to_max_floor: 2,
+    }),
+  };
+  const credibility = {
+    getMinDepositBp: jest.fn().mockResolvedValue(0),
+    recalculate: jest.fn().mockResolvedValue(undefined),
+  };
+  const attribution = {
+    decide: jest.fn().mockResolvedValue({
+      source: 'direct',
+      deeplinkId: null,
+      commissionApplies: true,
+      commissionRial: 0,
+      reason: 'first_booking_via_vaghty',
+    }),
+    record: jest.fn().mockResolvedValue(undefined),
+  };
+  const ledger = {
+    post: jest
+      .fn()
+      .mockResolvedValue({ created: true, transaction: { id: 'txn-1' } }),
+    getBalance: jest.fn().mockResolvedValue(0),
+  };
+  const settlement = { settle: jest.fn().mockResolvedValue(true) };
+  const escrowReleaseProducer = { schedule: jest.fn(), cancel: jest.fn() };
+  const settlementRequests = {
+    findByPaymentId: jest.fn().mockResolvedValue(null),
+    markPaid: jest.fn().mockResolvedValue(true),
+    findPending: jest.fn().mockResolvedValue(null),
+    cancel: jest.fn(),
   };
   const notifier = {
     notifyConfirmed: jest.fn(),
@@ -100,6 +166,13 @@ function makeDeps() {
   const outcomeDefaultProducer = { schedule: jest.fn(), cancel: jest.fn() };
 
   return {
+    platformSettings,
+    attribution,
+    credibility,
+    ledger,
+    settlement,
+    escrowReleaseProducer,
+    settlementRequests,
     dataSource,
     reservationRepository,
     lineItemRepository,
@@ -138,6 +211,13 @@ function makeService(
     deps.remindersProducer as never,
     deps.outcomeDefaultProducer as never,
     makeConfig(configOverrides),
+    deps.platformSettings as never,
+    deps.attribution as never,
+    deps.ledger as never,
+    deps.settlement as never,
+    deps.escrowReleaseProducer as never,
+    deps.settlementRequests as never,
+    deps.credibility as never,
   );
 }
 
@@ -149,28 +229,57 @@ describe('ReservationsService', () => {
   describe('payments disabled — free bookings only', () => {
     function paidDeps() {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
       ]);
       return deps;
     }
 
     function freeDeps() {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 0, name: 'Consultation' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 0,
+          name: 'Consultation',
+          depositFloorBp: 3_000,
+        },
       ]);
-      deps.reservationRepository.insertHold.mockImplementation((data: Partial<Reservation>) =>
-        Promise.resolve(makeReservation({ ...data, status: ReservationStatus.HELD })),
+      deps.reservationRepository.insertHold.mockImplementation(
+        (data: Partial<Reservation>) =>
+          Promise.resolve(
+            makeReservation({ ...data, status: ReservationStatus.HELD }),
+          ),
       );
       deps.reservationRepository.lockById.mockImplementation(() =>
-        Promise.resolve(makeReservation({ totalPriceRial: 0, status: ReservationStatus.HELD })),
+        Promise.resolve(
+          makeReservation({
+            totalPriceRial: 0,
+            status: ReservationStatus.HELD,
+          }),
+        ),
       );
-      deps.reservationRepository.save.mockImplementation((r: Reservation) => Promise.resolve(r));
+      deps.reservationRepository.save.mockImplementation((r: Reservation) =>
+        Promise.resolve(r),
+      );
       deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
-        makeReservation({ totalPriceRial: 0, status: ReservationStatus.CONFIRMED }),
+        makeReservation({
+          totalPriceRial: 0,
+          status: ReservationStatus.CONFIRMED,
+        }),
       );
       return deps;
     }
@@ -185,7 +294,9 @@ describe('ReservationsService', () => {
       const deps = paidDeps();
       const service = makeService(deps, { 'payments.enabled': false });
 
-      await expect(service.createHold('client-1', freeBooking)).rejects.toMatchObject({
+      await expect(
+        service.createHold('client-1', freeBooking),
+      ).rejects.toMatchObject({
         code: 'PAYMENTS_DISABLED',
       });
       // The whole point: no row, and no slot taken out of circulation.
@@ -200,7 +311,9 @@ describe('ReservationsService', () => {
       const deps = paidDeps();
       const service = makeService(deps, { 'payments.enabled': false });
 
-      await expect(service.createHold('client-1', freeBooking)).rejects.toMatchObject({
+      await expect(
+        service.createHold('client-1', freeBooking),
+      ).rejects.toMatchObject({
         code: 'PAYMENTS_DISABLED',
       });
       expect(deps.slotLock.acquire).not.toHaveBeenCalled();
@@ -256,23 +369,34 @@ describe('ReservationsService', () => {
       expect(deps.slotLock.release).toHaveBeenCalled();
     });
 
-    it('still charges the fee on a paid booking once payments are enabled', async () => {
+    it('charges the 3% guarantee fee on a paid booking once payments are enabled', async () => {
+      // The flat bookingFeeRial is retired: the client-side charge is now a
+      // share of the service price, capped (docs/سند-مدل-درآمدی-Vaghty.md §1).
       const deps = paidDeps();
-      deps.reservationRepository.insertHold.mockImplementation((data: Partial<Reservation>) =>
-        Promise.resolve(makeReservation(data)),
+      deps.reservationRepository.insertHold.mockImplementation(
+        (data: Partial<Reservation>) => Promise.resolve(makeReservation(data)),
       );
       const service = makeService(deps, { 'payments.enabled': true });
 
       await service.createHold('client-1', freeBooking);
 
       const inserted = deps.reservationRepository.insertHold.mock.calls[0][0];
-      expect(inserted.bookingFeeRial).toBe(500_000);
+      // 3% of the 100,000 Rial service.
+      expect(inserted.guaranteeFeeRial).toBe(3_000);
+      // Deposit defaults to the floor: 30% of 100,000.
+      expect(inserted.depositRial).toBe(30_000);
+      expect(inserted.remainderRial).toBe(70_000);
+      // The retired flat fee is no longer written.
+      expect(inserted.bookingFeeRial).toBe(0);
     });
 
     it('rejects confirm() on a free reservation with an accurate reason', async () => {
       const deps = makeDeps();
       deps.reservationRepository.findById.mockResolvedValue(
-        makeReservation({ totalPriceRial: 0, status: ReservationStatus.CONFIRMED }),
+        makeReservation({
+          totalPriceRial: 0,
+          status: ReservationStatus.CONFIRMED,
+        }),
       );
       const service = makeService(deps, { 'payments.enabled': false });
 
@@ -286,7 +410,10 @@ describe('ReservationsService', () => {
     it('rejects confirm() on a paid reservation while payments are off', async () => {
       const deps = makeDeps();
       deps.reservationRepository.findById.mockResolvedValue(
-        makeReservation({ totalPriceRial: 300_000, status: ReservationStatus.HELD }),
+        makeReservation({
+          totalPriceRial: 300_000,
+          status: ReservationStatus.HELD,
+        }),
       );
       const service = makeService(deps, { 'payments.enabled': false });
 
@@ -310,14 +437,24 @@ describe('ReservationsService', () => {
           startTime: '2026-08-10T09:00:00Z',
         }),
       ).rejects.toMatchObject({ code: 'PROVIDER_NOT_FOUND' });
-      expect(deps.serviceRepository.findActiveOwnedByIds).not.toHaveBeenCalled();
+      expect(
+        deps.serviceRepository.findActiveOwnedByIds,
+      ).not.toHaveBeenCalled();
     });
 
     it('a missing/inactive/foreign service id throws SERVICE_NOT_AVAILABLE', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
       ]); // only 1 of 2 requested ids resolved
       const service = makeService(deps);
 
@@ -332,9 +469,17 @@ describe('ReservationsService', () => {
 
     it('an unavailable slot (AvailabilityService throws) propagates and never reaches the Redis lock', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
       ]);
       deps.availabilityService.validateSlot.mockRejectedValue(
         new DomainException('SLOT_UNAVAILABLE'),
@@ -353,9 +498,17 @@ describe('ReservationsService', () => {
 
     it('a lost Redis lock race throws SLOT_UNAVAILABLE and never inserts a row', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
       ]);
       deps.slotLock.acquire.mockResolvedValue(false);
       const service = makeService(deps);
@@ -372,13 +525,27 @@ describe('ReservationsService', () => {
 
     it('happy path: sums totals, inserts the hold + line items, schedules hold-expiry', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
-        { id: 's2', durationMin: 20, priceRial: 50_000, name: 'Wash' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
+        {
+          id: 's2',
+          durationMin: 20,
+          priceRial: 50_000,
+          name: 'Wash',
+          depositFloorBp: 3_000,
+        },
       ]);
-      deps.reservationRepository.insertHold.mockImplementation((data: Partial<Reservation>) =>
-        Promise.resolve(makeReservation(data)),
+      deps.reservationRepository.insertHold.mockImplementation(
+        (data: Partial<Reservation>) => Promise.resolve(makeReservation(data)),
       );
       const service = makeService(deps, { 'hold.ttlSeconds': 600 });
 
@@ -388,13 +555,20 @@ describe('ReservationsService', () => {
         startTime: '2026-08-10T09:00:00Z',
       });
 
-      const insertedArg = deps.reservationRepository.insertHold.mock.calls[0][0];
+      const insertedArg =
+        deps.reservationRepository.insertHold.mock.calls[0][0];
       expect(insertedArg.totalPriceRial).toBe(150_000);
       expect(insertedArg.totalDurationMin).toBe(50);
       expect(deps.lineItemRepository.insertMany).toHaveBeenCalledWith(
         expect.arrayContaining([
-          expect.objectContaining({ serviceId: 's1', priceRialSnapshot: 100_000 }),
-          expect.objectContaining({ serviceId: 's2', priceRialSnapshot: 50_000 }),
+          expect.objectContaining({
+            serviceId: 's1',
+            priceRialSnapshot: 100_000,
+          }),
+          expect.objectContaining({
+            serviceId: 's2',
+            priceRialSnapshot: 50_000,
+          }),
         ]),
         expect.anything(),
       );
@@ -407,11 +581,21 @@ describe('ReservationsService', () => {
 
     it('a 23P01 exclusion-constraint violation on insert releases the lock and rethrows the ORIGINAL error unchanged', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
       ]);
-      const constraintError = Object.assign(new Error('exclusion violation'), { code: '23P01' });
+      const constraintError = Object.assign(new Error('exclusion violation'), {
+        code: '23P01',
+      });
       deps.dataSource.transaction.mockRejectedValueOnce(constraintError);
       const service = makeService(deps);
 
@@ -428,9 +612,17 @@ describe('ReservationsService', () => {
 
     it('any other transaction failure ALSO releases the lock before rethrowing', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue({ id: 'provider-1' });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1', durationMin: 30, priceRial: 100_000, name: 'Cut' },
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
       ]);
       const genericError = new Error('db is on fire');
       deps.dataSource.transaction.mockRejectedValueOnce(genericError);
@@ -452,12 +644,16 @@ describe('ReservationsService', () => {
       const deps = makeDeps();
       deps.reservationRepository.findByIdWithDetails.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.getById('res-x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(service.getById('res-x')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     });
 
     it('found -> maps through the detail response', async () => {
       const deps = makeDeps();
-      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(makeReservation());
+      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
+        makeReservation(),
+      );
       const service = makeService(deps);
       const result = await service.getById('res-1');
       expect(result.id).toBe('res-1');
@@ -469,7 +665,9 @@ describe('ReservationsService', () => {
       const deps = makeDeps();
       deps.reservationRepository.findById.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.confirm('res-x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(service.confirm('res-x')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     });
 
     it('status is not HELD -> HOLD_EXPIRED', async () => {
@@ -478,16 +676,23 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.CONFIRMED }),
       );
       const service = makeService(deps);
-      await expect(service.confirm('res-1')).rejects.toMatchObject({ code: 'HOLD_EXPIRED' });
+      await expect(service.confirm('res-1')).rejects.toMatchObject({
+        code: 'HOLD_EXPIRED',
+      });
     });
 
     it('holdExpiresAt is null -> HOLD_EXPIRED', async () => {
       const deps = makeDeps();
       deps.reservationRepository.findById.mockResolvedValue(
-        makeReservation({ status: ReservationStatus.HELD, holdExpiresAt: null }),
+        makeReservation({
+          status: ReservationStatus.HELD,
+          holdExpiresAt: null,
+        }),
       );
       const service = makeService(deps);
-      await expect(service.confirm('res-1')).rejects.toMatchObject({ code: 'HOLD_EXPIRED' });
+      await expect(service.confirm('res-1')).rejects.toMatchObject({
+        code: 'HOLD_EXPIRED',
+      });
     });
 
     it('holdExpiresAt already in the past -> HOLD_EXPIRED', async () => {
@@ -501,7 +706,9 @@ describe('ReservationsService', () => {
         }),
       );
       const service = makeService(deps);
-      await expect(service.confirm('res-1')).rejects.toMatchObject({ code: 'HOLD_EXPIRED' });
+      await expect(service.confirm('res-1')).rejects.toMatchObject({
+        code: 'HOLD_EXPIRED',
+      });
     });
 
     it('a live hold creates a payment session and returns its redirect URL', async () => {
@@ -527,7 +734,11 @@ describe('ReservationsService', () => {
       deps.reservationRepository.lockById.mockResolvedValue(null);
       const service = makeService(deps);
       await expect(
-        service.confirmPayment({ reservationId: 'res-1', paymentId: 'pay-1', refId: 'ref-1' }),
+        service.confirmPayment({
+          reservationId: 'res-1',
+          paymentId: 'pay-1',
+          refId: 'ref-1',
+        }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
 
@@ -569,8 +780,12 @@ describe('ReservationsService', () => {
       const deps = makeDeps();
       const held = makeReservation({ status: ReservationStatus.HELD });
       deps.reservationRepository.lockById.mockResolvedValue(held);
-      const withDetails = makeReservation({ status: ReservationStatus.CONFIRMED });
-      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(withDetails);
+      const withDetails = makeReservation({
+        status: ReservationStatus.CONFIRMED,
+      });
+      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
+        withDetails,
+      );
       const service = makeService(deps);
 
       const result = await service.confirmPayment({
@@ -623,9 +838,13 @@ describe('ReservationsService', () => {
 
     it('paid-after-expiry, slot LOST (23P01 on re-confirm): re-applies the payment, opens a dispute, apologizes — no confirmed side effects', async () => {
       const deps = makeDeps();
-      const constraintError = Object.assign(new Error('exclusion violation'), { code: '23P01' });
+      const constraintError = Object.assign(new Error('exclusion violation'), {
+        code: '23P01',
+      });
       deps.dataSource.transaction.mockRejectedValueOnce(constraintError);
-      const staleReservation = makeReservation({ status: ReservationStatus.CANCELLED_CLIENT });
+      const staleReservation = makeReservation({
+        status: ReservationStatus.CANCELLED_CLIENT,
+      });
       deps.reservationRepository.findById.mockResolvedValue(staleReservation);
       deps.disputeRepository.findByReservationId.mockResolvedValue(null);
       const service = makeService(deps);
@@ -638,7 +857,10 @@ describe('ReservationsService', () => {
 
       expect(result).toBe(staleReservation);
       expect(deps.disputeRepository.insert).toHaveBeenCalledWith(
-        expect.objectContaining({ reservationId: 'res-1', raisedByClientId: 'client-1' }),
+        expect.objectContaining({
+          reservationId: 'res-1',
+          raisedByClientId: 'client-1',
+        }),
         expect.anything(),
       );
       expect(deps.notifier.notifyPaymentIssue).toHaveBeenCalledWith('client-1');
@@ -648,15 +870,23 @@ describe('ReservationsService', () => {
 
     it('slot-lost path does not open a SECOND dispute if one already exists', async () => {
       const deps = makeDeps();
-      const constraintError = Object.assign(new Error('exclusion violation'), { code: '23P01' });
+      const constraintError = Object.assign(new Error('exclusion violation'), {
+        code: '23P01',
+      });
       deps.dataSource.transaction.mockRejectedValueOnce(constraintError);
       deps.reservationRepository.findById.mockResolvedValue(
         makeReservation({ status: ReservationStatus.CANCELLED_CLIENT }),
       );
-      deps.disputeRepository.findByReservationId.mockResolvedValue({ id: 'existing-dispute' });
+      deps.disputeRepository.findByReservationId.mockResolvedValue({
+        id: 'existing-dispute',
+      });
       const service = makeService(deps);
 
-      await service.confirmPayment({ reservationId: 'res-1', paymentId: 'pay-1', refId: 'ref-1' });
+      await service.confirmPayment({
+        reservationId: 'res-1',
+        paymentId: 'pay-1',
+        refId: 'ref-1',
+      });
 
       expect(deps.disputeRepository.insert).not.toHaveBeenCalled();
       expect(deps.notifier.notifyPaymentIssue).toHaveBeenCalled();
@@ -664,13 +894,19 @@ describe('ReservationsService', () => {
 
     it('slot-lost path with a vanished reservation on re-fetch throws NOT_FOUND', async () => {
       const deps = makeDeps();
-      const constraintError = Object.assign(new Error('exclusion violation'), { code: '23P01' });
+      const constraintError = Object.assign(new Error('exclusion violation'), {
+        code: '23P01',
+      });
       deps.dataSource.transaction.mockRejectedValueOnce(constraintError);
       deps.reservationRepository.findById.mockResolvedValue(null);
       const service = makeService(deps);
 
       await expect(
-        service.confirmPayment({ reservationId: 'res-1', paymentId: 'pay-1', refId: 'ref-1' }),
+        service.confirmPayment({
+          reservationId: 'res-1',
+          paymentId: 'pay-1',
+          refId: 'ref-1',
+        }),
       ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
 
@@ -681,7 +917,11 @@ describe('ReservationsService', () => {
       const service = makeService(deps);
 
       await expect(
-        service.confirmPayment({ reservationId: 'res-1', paymentId: 'pay-1', refId: 'ref-1' }),
+        service.confirmPayment({
+          reservationId: 'res-1',
+          paymentId: 'pay-1',
+          refId: 'ref-1',
+        }),
       ).rejects.toBe(genericError);
       expect(deps.reservationRepository.findById).not.toHaveBeenCalled();
       expect(deps.disputeRepository.insert).not.toHaveBeenCalled();
@@ -693,7 +933,9 @@ describe('ReservationsService', () => {
       const deps = makeDeps();
       deps.reservationRepository.lockById.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.releaseHold('res-x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(service.releaseHold('res-x')).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     });
 
     it('not HELD -> INVALID_STATE_TRANSITION', async () => {
@@ -716,7 +958,11 @@ describe('ReservationsService', () => {
       await service.releaseHold('res-1');
 
       expect(deps.holdExpiryProducer.cancel).toHaveBeenCalledWith('res-1');
-      expect(deps.slotLock.release).toHaveBeenCalledWith('provider-1', held.startTime, 'res-1');
+      expect(deps.slotLock.release).toHaveBeenCalledWith(
+        'provider-1',
+        held.startTime,
+        'res-1',
+      );
     });
   });
 
@@ -741,17 +987,62 @@ describe('ReservationsService', () => {
       });
     });
 
-    it('client cancelling inside the window -> CANCEL_WINDOW_CLOSED', async () => {
+    it('lets a client cancel late, and prices it instead of refusing', async () => {
+      // The old hard block is gone on purpose. Refusing a late cancellation
+      // never saved the slot — it just turned the cancellation into a
+      // no-show, because a client facing the same penalty either way has no
+      // reason to tell anyone (docs/سند-مدل-درآمدی-Vaghty.md §3.2).
       jest.useFakeTimers();
-      jest.setSystemTime(new Date('2026-08-10T08:00:00Z')); // 1h before a 09:00 start, window is 180min
+      jest.setSystemTime(new Date('2026-08-10T08:00:00Z')); // 1h before a 09:00 start
       const deps = makeDeps();
       deps.reservationRepository.lockById.mockResolvedValue(
-        makeReservation({ status: ReservationStatus.CONFIRMED, startTime: new Date('2026-08-10T09:00:00Z') }),
+        makeReservation({
+          status: ReservationStatus.CONFIRMED,
+          startTime: new Date('2026-08-10T09:00:00Z'),
+        }),
       );
       const service = makeService(deps);
-      await expect(service.cancel('res-1', 'client')).rejects.toMatchObject({
-        code: 'CANCEL_WINDOW_CLOSED',
-      });
+
+      await expect(service.cancel('res-1', 'client')).resolves.toBeUndefined();
+
+      // The four-tier policy decides the cost; the cancellation itself stands.
+      expect(deps.settlement.settle).toHaveBeenCalledWith(
+        expect.anything(),
+        'client_cancel',
+        expect.any(Date),
+        expect.anything(),
+      );
+    });
+
+    it('settles a provider cancellation as provider fault', async () => {
+      const deps = makeDeps();
+      deps.reservationRepository.lockById.mockResolvedValue(
+        makeReservation({ status: ReservationStatus.CONFIRMED }),
+      );
+      const service = makeService(deps);
+
+      await service.cancel('res-1', 'provider');
+
+      expect(deps.settlement.settle).toHaveBeenCalledWith(
+        expect.anything(),
+        'provider_cancel',
+        expect.any(Date),
+        expect.anything(),
+      );
+    });
+
+    it('cancels any pending escrow release when a booking is cancelled', async () => {
+      // Settlement already moved the money; a pending release would be a
+      // second attempt to move the same funds.
+      const deps = makeDeps();
+      deps.reservationRepository.lockById.mockResolvedValue(
+        makeReservation({ status: ReservationStatus.CONFIRMED }),
+      );
+      const service = makeService(deps);
+
+      await service.cancel('res-1', 'client');
+
+      expect(deps.escrowReleaseProducer.cancel).toHaveBeenCalledWith('res-1');
     });
 
     it('client cancelling outside the window succeeds and notifies the provider', async () => {
@@ -788,7 +1079,9 @@ describe('ReservationsService', () => {
         startTime: new Date('2026-08-10T09:00:00Z'),
       });
       deps.reservationRepository.lockById.mockResolvedValue(reservation);
-      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(reservation);
+      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
+        reservation,
+      );
       const service = makeService(deps);
 
       await service.cancel('res-1', 'provider');
@@ -814,18 +1107,36 @@ describe('ReservationsService', () => {
       deps.reservationRepository.findById.mockResolvedValue(oldReservation);
       deps.reservationRepository.lockById.mockResolvedValue(oldReservation);
       deps.lineItemRepository.listByReservation.mockResolvedValue([
-        { serviceId: 's1', serviceNameSnapshot: 'Cut', durationMinSnapshot: 30, priceRialSnapshot: 100_000 },
-        { serviceId: 's2', serviceNameSnapshot: 'Wash', durationMinSnapshot: 20, priceRialSnapshot: 50_000 },
+        {
+          serviceId: 's1',
+          serviceNameSnapshot: 'Cut',
+          durationMinSnapshot: 30,
+          priceRialSnapshot: 100_000,
+        },
+        {
+          serviceId: 's2',
+          serviceNameSnapshot: 'Wash',
+          durationMinSnapshot: 20,
+          priceRialSnapshot: 50_000,
+        },
       ]);
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
-        { id: 's1' }, { id: 's2' },
+        { id: 's1' },
+        { id: 's2' },
       ]);
       // insertHold's real-world default status is HELD (the entity's column
       // default — insertHold never sets it explicitly); reschedule() then
       // transitions HELD -> CONFIRMED itself, so the fixture must start HELD
       // for that transition to be legal.
-      deps.reservationRepository.insertHold.mockImplementation((data: Partial<Reservation>) =>
-        Promise.resolve(makeReservation({ ...data, id: 'res-2', status: ReservationStatus.HELD })),
+      deps.reservationRepository.insertHold.mockImplementation(
+        (data: Partial<Reservation>) =>
+          Promise.resolve(
+            makeReservation({
+              ...data,
+              id: 'res-2',
+              status: ReservationStatus.HELD,
+            }),
+          ),
       );
       deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
         makeReservation({ id: 'res-2', status: ReservationStatus.CONFIRMED }),
@@ -862,7 +1173,10 @@ describe('ReservationsService', () => {
       jest.setSystemTime(new Date('2026-08-10T08:00:00Z')); // 1h before a 09:00 old start
       const deps = makeDeps();
       deps.reservationRepository.findById.mockResolvedValue(
-        makeReservation({ status: ReservationStatus.CONFIRMED, startTime: new Date('2026-08-10T09:00:00Z') }),
+        makeReservation({
+          status: ReservationStatus.CONFIRMED,
+          startTime: new Date('2026-08-10T09:00:00Z'),
+        }),
       );
       const service = makeService(deps);
       await expect(
@@ -876,7 +1190,11 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.CONFIRMED }),
       );
       deps.lineItemRepository.listByReservation.mockResolvedValue([
-        { serviceId: 's1', priceRialSnapshot: 100_000, durationMinSnapshot: 30 },
+        {
+          serviceId: 's1',
+          priceRialSnapshot: 100_000,
+          durationMinSnapshot: 30,
+        },
       ]);
       deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([]); // s1 no longer active
       const service = makeService(deps);
@@ -888,12 +1206,21 @@ describe('ReservationsService', () => {
     it('a recomputed total that drifts from the original -> RESCHEDULE_PRICE_MISMATCH', async () => {
       const deps = makeDeps();
       deps.reservationRepository.findById.mockResolvedValue(
-        makeReservation({ status: ReservationStatus.CONFIRMED, totalPriceRial: 999_999 }),
+        makeReservation({
+          status: ReservationStatus.CONFIRMED,
+          totalPriceRial: 999_999,
+        }),
       );
       deps.lineItemRepository.listByReservation.mockResolvedValue([
-        { serviceId: 's1', priceRialSnapshot: 100_000, durationMinSnapshot: 30 },
+        {
+          serviceId: 's1',
+          priceRialSnapshot: 100_000,
+          durationMinSnapshot: 30,
+        },
       ]);
-      deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([{ id: 's1' }]);
+      deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
+        { id: 's1' },
+      ]);
       const service = makeService(deps);
       await expect(
         service.reschedule('res-1', { newStartTime: '2026-08-11T09:00:00Z' }),
@@ -927,10 +1254,14 @@ describe('ReservationsService', () => {
     it('happy path: carries services/total, links the existing payment, moves jobs old -> new', async () => {
       const deps = makeDeps();
       setupHappyPath(deps);
-      deps.paymentRepository.findByReservationId.mockResolvedValue({ id: 'pay-1' });
+      deps.paymentRepository.findByReservationId.mockResolvedValue({
+        id: 'pay-1',
+      });
       const service = makeService(deps);
 
-      const result = await service.reschedule('res-1', { newStartTime: '2026-08-11T09:00:00Z' });
+      const result = await service.reschedule('res-1', {
+        newStartTime: '2026-08-11T09:00:00Z',
+      });
 
       expect(deps.paymentRepository.relinkToReservation).toHaveBeenCalledWith(
         'pay-1',
@@ -956,7 +1287,9 @@ describe('ReservationsService', () => {
       deps.paymentRepository.findByReservationId.mockResolvedValue(null);
       const service = makeService(deps);
 
-      await service.reschedule('res-1', { newStartTime: '2026-08-11T09:00:00Z' });
+      await service.reschedule('res-1', {
+        newStartTime: '2026-08-11T09:00:00Z',
+      });
 
       expect(deps.paymentRepository.relinkToReservation).not.toHaveBeenCalled();
     });
@@ -971,7 +1304,9 @@ describe('ReservationsService', () => {
       const deps = makeDeps();
       deps.reservationRepository.lockById.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.recordOutcome('res-x', 'completed')).rejects.toMatchObject({
+      await expect(
+        service.recordOutcome('res-x', 'completed'),
+      ).rejects.toMatchObject({
         code: 'NOT_FOUND',
       });
     });
@@ -982,7 +1317,9 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.HELD }),
       );
       const service = makeService(deps);
-      await expect(service.recordOutcome('res-1', 'completed')).rejects.toMatchObject({
+      await expect(
+        service.recordOutcome('res-1', 'completed'),
+      ).rejects.toMatchObject({
         code: 'INVALID_STATE_TRANSITION',
       });
     });
@@ -994,7 +1331,9 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.CONFIRMED }),
       );
       const service = makeService(deps);
-      await expect(service.recordOutcome('res-1', 'completed')).rejects.toMatchObject({
+      await expect(
+        service.recordOutcome('res-1', 'completed'),
+      ).rejects.toMatchObject({
         code: 'OUTCOME_TOO_EARLY',
       });
     });
@@ -1006,7 +1345,9 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.CONFIRMED }),
       );
       const service = makeService(deps);
-      await expect(service.recordOutcome('res-1', 'completed')).rejects.toMatchObject({
+      await expect(
+        service.recordOutcome('res-1', 'completed'),
+      ).rejects.toMatchObject({
         code: 'OUTCOME_WINDOW_CLOSED',
       });
     });
@@ -1014,9 +1355,13 @@ describe('ReservationsService', () => {
     it("outcome='completed' transitions to COMPLETED and never notifies a no-show", async () => {
       jest.setSystemTime(new Date('2026-08-10T10:00:00Z'));
       const deps = makeDeps();
-      const reservation = makeReservation({ status: ReservationStatus.CONFIRMED });
+      const reservation = makeReservation({
+        status: ReservationStatus.CONFIRMED,
+      });
       deps.reservationRepository.lockById.mockResolvedValue(reservation);
-      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(reservation);
+      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
+        reservation,
+      );
       const service = makeService(deps);
 
       await service.recordOutcome('res-1', 'completed');
@@ -1029,15 +1374,22 @@ describe('ReservationsService', () => {
     it("outcome='no_show_client' transitions to NO_SHOW_CLIENT and notifies the client", async () => {
       jest.setSystemTime(new Date('2026-08-10T10:00:00Z'));
       const deps = makeDeps();
-      const reservation = makeReservation({ status: ReservationStatus.CONFIRMED });
+      const reservation = makeReservation({
+        status: ReservationStatus.CONFIRMED,
+      });
       deps.reservationRepository.lockById.mockResolvedValue(reservation);
-      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(reservation);
+      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
+        reservation,
+      );
       const service = makeService(deps);
 
       await service.recordOutcome('res-1', 'no_show_client');
 
       expect(reservation.status).toBe(ReservationStatus.NO_SHOW_CLIENT);
-      expect(deps.notifier.notifyNoShow).toHaveBeenCalledWith('client-1', reservation.startTime);
+      expect(deps.notifier.notifyNoShow).toHaveBeenCalledWith(
+        'client-1',
+        reservation.startTime,
+      );
     });
   });
 
@@ -1046,7 +1398,9 @@ describe('ReservationsService', () => {
       const deps = makeDeps();
       deps.reservationRepository.findById.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.fileDispute('client-1', 'res-x', 'reason')).rejects.toMatchObject({
+      await expect(
+        service.fileDispute('client-1', 'res-x', 'reason'),
+      ).rejects.toMatchObject({
         code: 'NOT_FOUND',
       });
     });
@@ -1057,7 +1411,9 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.COMPLETED }),
       );
       const service = makeService(deps);
-      await expect(service.fileDispute('client-1', 'res-1', 'reason')).rejects.toMatchObject({
+      await expect(
+        service.fileDispute('client-1', 'res-1', 'reason'),
+      ).rejects.toMatchObject({
         code: 'DISPUTE_NOT_ALLOWED',
       });
     });
@@ -1067,9 +1423,13 @@ describe('ReservationsService', () => {
       deps.reservationRepository.findById.mockResolvedValue(
         makeReservation({ status: ReservationStatus.NO_SHOW_CLIENT }),
       );
-      deps.disputeRepository.findByReservationId.mockResolvedValue({ id: 'existing' });
+      deps.disputeRepository.findByReservationId.mockResolvedValue({
+        id: 'existing',
+      });
       const service = makeService(deps);
-      await expect(service.fileDispute('client-1', 'res-1', 'reason')).rejects.toMatchObject({
+      await expect(
+        service.fileDispute('client-1', 'res-1', 'reason'),
+      ).rejects.toMatchObject({
         code: 'DISPUTE_ALREADY_EXISTS',
       });
     });
@@ -1101,9 +1461,11 @@ describe('ReservationsService', () => {
       const deps = makeDeps();
       deps.reservationRepository.lockById.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.reportProviderNoShow('res-x')).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
+      await expect(service.reportProviderNoShow('res-x')).rejects.toMatchObject(
+        {
+          code: 'NOT_FOUND',
+        },
+      );
     });
 
     it('not CONFIRMED -> INVALID_STATE_TRANSITION', async () => {
@@ -1112,9 +1474,11 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.HELD }),
       );
       const service = makeService(deps);
-      await expect(service.reportProviderNoShow('res-1')).rejects.toMatchObject({
-        code: 'INVALID_STATE_TRANSITION',
-      });
+      await expect(service.reportProviderNoShow('res-1')).rejects.toMatchObject(
+        {
+          code: 'INVALID_STATE_TRANSITION',
+        },
+      );
     });
 
     it('before endTime -> OUTCOME_TOO_EARLY', async () => {
@@ -1124,15 +1488,19 @@ describe('ReservationsService', () => {
         makeReservation({ status: ReservationStatus.CONFIRMED }),
       );
       const service = makeService(deps);
-      await expect(service.reportProviderNoShow('res-1')).rejects.toMatchObject({
-        code: 'OUTCOME_TOO_EARLY',
-      });
+      await expect(service.reportProviderNoShow('res-1')).rejects.toMatchObject(
+        {
+          code: 'OUTCOME_TOO_EARLY',
+        },
+      );
     });
 
     it('happy path transitions to NO_SHOW_PROVIDER and cleans up scheduled jobs', async () => {
       jest.setSystemTime(new Date('2026-08-10T10:00:00Z'));
       const deps = makeDeps();
-      const reservation = makeReservation({ status: ReservationStatus.CONFIRMED });
+      const reservation = makeReservation({
+        status: ReservationStatus.CONFIRMED,
+      });
       deps.reservationRepository.lockById.mockResolvedValue(reservation);
       const service = makeService(deps);
 

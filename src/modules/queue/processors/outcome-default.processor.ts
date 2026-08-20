@@ -3,6 +3,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { QUEUES } from '../queue.constants';
+import { EscrowReleaseProducer } from '../producers/escrow-release.producer';
 import { ReservationRepository } from '../../reservations/repositories/reservation.repository';
 import { ReservationStateMachine } from '../../reservations/reservation-state.machine';
 import { ReservationStatus } from '../../../common/enums';
@@ -26,6 +27,7 @@ export class OutcomeDefaultProcessor extends WorkerHost {
     private readonly dataSource: DataSource,
     private readonly reservationRepository: ReservationRepository,
     private readonly stateMachine: ReservationStateMachine,
+    private readonly escrowReleaseProducer: EscrowReleaseProducer,
   ) {
     super();
   }
@@ -51,10 +53,25 @@ export class OutcomeDefaultProcessor extends WorkerHost {
         return;
       }
       this.stateMachine.transition(reservation, ReservationStatus.COMPLETED);
-      await this.reservationRepository.save(reservation, em);
+      const saved = await this.reservationRepository.save(reservation, em);
       this.logger.log(
         `Reservation ${reservationId} defaulted to completed (no provider outcome recorded).`,
       );
+      return saved;
     });
+
+    // Arm the escrow release outside the transaction — a queue write must
+    // never join a database transaction that might still roll back.
+    const reservation =
+      await this.reservationRepository.findById(reservationId);
+    if (reservation?.status === ReservationStatus.COMPLETED) {
+      const releaseAt =
+        reservation.endTime.getTime() +
+        reservation.disputeWindowHours * 3_600_000;
+      await this.escrowReleaseProducer.schedule(
+        reservationId,
+        releaseAt - Date.now(),
+      );
+    }
   }
 }

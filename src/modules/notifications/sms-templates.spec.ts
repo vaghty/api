@@ -45,6 +45,11 @@ const FIXTURES: { [K in NotificationTemplate]: SmsTemplateParams[K] } = {
   },
   [NotificationTemplate.NO_SHOW_RECORDED]: { time: '2026/08/10 09:00' },
   [NotificationTemplate.PAYMENT_ISSUE_APOLOGY]: {},
+  [NotificationTemplate.SETTLEMENT_REQUESTED]: {
+    providerName: 'Sara',
+    amount: '۱۵۰٬۰۰۰',
+    payUrl: 'https://vaghty.com/pay/abc123',
+  },
 };
 
 describe('sms-templates', () => {

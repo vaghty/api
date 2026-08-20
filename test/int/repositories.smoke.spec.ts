@@ -2,19 +2,39 @@ import { DataSource } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { entities } from '../../src/database/entities';
-import { InitialSchema1783387893601 } from '../../src/database/migrations/1783387893601-InitialSchema';
-import { AddExclusionConstraints1783387953601 } from '../../src/database/migrations/1783387953601-AddExclusionConstraints';
+import { orderedMigrations } from '../../src/database/migrations';
 import { Client } from '../../src/modules/clients/entities/client.entity';
 import { Provider } from '../../src/modules/providers/entities/provider.entity';
 import { Reservation } from '../../src/modules/reservations/entities/reservation.entity';
 import { ClientRepository } from '../../src/modules/clients/repositories/client.repository';
 import { ProviderRepository } from '../../src/modules/providers/repositories/provider.repository';
 import { ReservationRepository } from '../../src/modules/reservations/repositories/reservation.repository';
-import { Language } from '../../src/common/enums';
+import { Language, RemainderStatus } from '../../src/common/enums';
 
 // Spinning up a real Postgres and running migrations can take longer than
 // Jest's 5s default, especially on a cold Docker image pull.
 jest.setTimeout(120_000);
+
+/**
+ * The pricing snapshot insertHold now requires. Irrelevant to what this spec
+ * asserts — it is about overlap detection and the exclusion constraint — so
+ * the values are the platform defaults rather than anything meaningful.
+ */
+const PRICING_SNAPSHOT = {
+  depositFloorBp: 3_000,
+  depositRial: 0,
+  guaranteeFeeRial: 0,
+  remainderRial: 0,
+  remainderStatus: RemainderStatus.NOT_DUE,
+  commissionRateBp: 0,
+  commissionApplies: false,
+  cancelFarHours: 48,
+  cancelNearHours: 24,
+  cancelMidPenaltyBp: 5_000,
+  disputeWindowHours: 24,
+  providerCompensationRateBp: 1_000,
+};
+
 
 /**
  * Phase 2 Definition of Done smoke test: proves the repository layer (not
@@ -42,8 +62,10 @@ describe('Repository smoke test (Phase 2 DoD)', () => {
       entities,
       // Migrations are imported directly (not glob-matched dist/*.js) so
       // this spec exercises the real TS migration files without depending
-      // on a prior `yarn build`.
-      migrations: [InitialSchema1783387893601, AddExclusionConstraints1783387953601],
+      // on a prior `yarn build`. The list comes from src/database/migrations.ts:
+      // an inline subset here had gone stale and left this spec running
+      // against a schema missing columns the entities require.
+      migrations: orderedMigrations,
       namingStrategy: new SnakeNamingStrategy(),
       synchronize: false,
     });
@@ -87,6 +109,8 @@ describe('Repository smoke test (Phase 2 DoD)', () => {
           startTime: start,
           endTime: end,
           totalPriceRial: 200_000,
+          bookingFeeRial: 0,
+          ...PRICING_SNAPSHOT,
           totalDurationMin: 60,
           holdExpiresAt: new Date(Date.now() + 5 * 60_000),
         },
@@ -112,6 +136,8 @@ describe('Repository smoke test (Phase 2 DoD)', () => {
             startTime: start,
             endTime: end,
             totalPriceRial: 100_000,
+            bookingFeeRial: 0,
+            ...PRICING_SNAPSHOT,
             totalDurationMin: 60,
             holdExpiresAt: new Date(),
           },

@@ -6,7 +6,8 @@ import { Service } from '../entities/service.entity';
 type InsertServiceData = Pick<
   Service,
   'providerId' | 'name' | 'durationMin' | 'priceRial'
->;
+> &
+  Partial<Pick<Service, 'depositFloorBp'>>;
 
 /**
  * The ONLY class allowed to touch TypeORM for the services table. There is
@@ -72,7 +73,9 @@ export class ServiceRepository {
 
   async update(
     id: string,
-    patch: Partial<Pick<Service, 'name' | 'durationMin' | 'priceRial'>>,
+    patch: Partial<
+      Pick<Service, 'name' | 'durationMin' | 'priceRial' | 'depositFloorBp'>
+    >,
     em?: EntityManager,
   ): Promise<Service> {
     const repo = this.scoped(em);

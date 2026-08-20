@@ -29,6 +29,14 @@ import { PayoutsModule } from './modules/payouts/payouts.module';
 import { PublicModule } from './modules/public/public.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
 import { QueueModule } from './modules/queue/queue.module';
+import { PlatformSettingsModule } from './modules/platform-settings/platform-settings.module';
+import { LedgerModule } from './modules/ledger/ledger.module';
+import { AttributionModule } from './modules/attribution/attribution.module';
+import { WalletModule } from './modules/wallet/wallet.module';
+import { CredibilityModule } from './modules/credibility/credibility.module';
+import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
+import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
+import { VisibilityModule } from './modules/visibility/visibility.module';
 
 @Module({
   imports: [
@@ -133,6 +141,29 @@ import { QueueModule } from './modules/queue/queue.module';
     // photo StoragePort (local disk in v1, S3-swappable later).
     CommonAuthModule,
     StorageModule,
+    // Owns every admin-tunable money rule. Registered ahead of the feature
+    // modules because reservations, payments and payouts all read a
+    // settings snapshot to price and settle a booking.
+    PlatformSettingsModule,
+    // The double-entry core. Registered before every module that moves
+    // money, and exporting only LedgerService so no one can write a balance
+    // without passing its validation, idempotency and overdraft guards.
+    LedgerModule,
+    // Decides whether a booking owes the first-booking commission.
+    AttributionModule,
+    // Read-only views over the ledger's two wallet account kinds.
+    WalletModule,
+    // Behavioural credibility: a no-show history follows a client to every
+    // salon, raising their deposit floor everywhere.
+    CredibilityModule,
+    // Nightly proof that the ledger and the real cash pool agree, plus the
+    // admin finance reporting that reads the same numbers.
+    ReconciliationModule,
+    // Non-GMV revenue lines (revenue doc §5). Built, tested, and shipped
+    // dark: with their flags off, entitlements grant everything and credits
+    // meter nothing, so importing them changes no existing behaviour.
+    SubscriptionsModule,
+    VisibilityModule,
     // Phase 2: repository-only feature modules — no controllers/services
     // exist in these yet (those land in their own later phases).
     ClientsModule,

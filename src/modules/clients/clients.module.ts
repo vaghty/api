@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Client } from './entities/client.entity';
 import { ClientRepository } from './repositories/client.repository';
@@ -20,7 +20,13 @@ import { ReservationsModule } from '../reservations/reservations.module';
  * back — that would turn this into a real circular dependency.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([Client]), ReservationsModule],
+  // forwardRef: ReservationsModule now reaches back here through
+  // AttributionModule, which resolves a client's phone to match the
+  // provider's known-client roster. A real cycle in the module graph.
+  imports: [
+    TypeOrmModule.forFeature([Client]),
+    forwardRef(() => ReservationsModule),
+  ],
   controllers: [ClientsController],
   providers: [ClientRepository, ClientsService],
   exports: [ClientRepository],

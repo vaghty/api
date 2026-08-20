@@ -70,7 +70,8 @@ describe('SlotLockService', () => {
   describe('release', () => {
     it('runs the compare-and-delete Lua script with the key and owning reservationId', async () => {
       const service = new SlotLockService(makeConfig());
-      const redis = (service as unknown as { redis: { eval: jest.Mock } }).redis;
+      const redis = (service as unknown as { redis: { eval: jest.Mock } })
+        .redis;
       redis.eval.mockResolvedValue(1);
 
       await service.release(providerId, startUtc, 'res-1');
@@ -84,7 +85,8 @@ describe('SlotLockService', () => {
 
     it('is a safe no-op (never throws) when the script returns 0 — key already gone or owned by someone else', async () => {
       const service = new SlotLockService(makeConfig());
-      const redis = (service as unknown as { redis: { eval: jest.Mock } }).redis;
+      const redis = (service as unknown as { redis: { eval: jest.Mock } })
+        .redis;
       redis.eval.mockResolvedValue(0);
 
       await expect(
@@ -96,7 +98,8 @@ describe('SlotLockService', () => {
   describe('onModuleDestroy', () => {
     it('closes the underlying Redis connection', async () => {
       const service = new SlotLockService(makeConfig());
-      const redis = (service as unknown as { redis: { quit: jest.Mock } }).redis;
+      const redis = (service as unknown as { redis: { quit: jest.Mock } })
+        .redis;
 
       await service.onModuleDestroy();
       expect(redis.quit).toHaveBeenCalled();

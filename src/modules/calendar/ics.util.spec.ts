@@ -53,7 +53,9 @@ describe('foldLine', () => {
     const folded = foldLine(`SUMMARY:${'a'.repeat(100)}`);
     expect(folded).toContain('\r\n ');
     const [first] = folded.split('\r\n');
-    expect(new TextEncoder().encode(first ?? '').length).toBeLessThanOrEqual(75);
+    expect(new TextEncoder().encode(first ?? '').length).toBeLessThanOrEqual(
+      75,
+    );
   });
 
   it('counts UTF-8 bytes, not characters', () => {

@@ -4,12 +4,15 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AdminService } from './admin.service';
+import { RefundService } from '../payments/refund.service';
+import { RefundPaymentDto } from './dto/refund-payment.dto';
 import { MetricsService } from './metrics.service';
 import { ListAdminProvidersQueryDto } from './dto/list-admin-providers.query';
 import { ListAdminReservationsQueryDto } from './dto/list-admin-reservations.query';
@@ -61,6 +64,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly metricsService: MetricsService,
+    private readonly refundService: RefundService,
   ) {}
 
   @Get('admin/providers')
@@ -173,5 +177,39 @@ export class AdminController {
     @Query() query: AdminMetricsQueryDto,
   ): Promise<AdminMetricsResponse> {
     return this.metricsService.getMetrics(query);
+  }
+
+  @Post('admin/payments/:id/refund')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'Send a captured payment back to the card it came from.',
+    description:
+      'The escape hatch, not the normal path — an ordinary cancellation ' +
+      'refunds to wallet credit. Funded from the client’s wallet balance, so ' +
+      'refunding more than they are owed is structurally impossible.',
+  })
+  @ApiErrorResponses(
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'REFUND_WINDOW_CLOSED',
+    'INSUFFICIENT_WALLET_BALANCE',
+  )
+  async refundPayment(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() dto: RefundPaymentDto,
+  ): Promise<{ id: string; status: string; amountRial: number }> {
+    const refund = await this.refundService.refund({
+      paymentId: id,
+      adminId: user.sub,
+      amountRial: dto.amountRial,
+      reason: dto.reason,
+    });
+    return {
+      id: refund.id,
+      status: refund.status,
+      amountRial: refund.amountRial,
+    };
   }
 }

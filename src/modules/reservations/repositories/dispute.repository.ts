@@ -51,7 +51,7 @@ export class DisputeRepository {
         reservation: {
           provider: true,
           client: true,
-          payment: true,
+          payments: true,
           lineItems: true,
         },
         raisedByClient: true,
@@ -74,7 +74,7 @@ export class DisputeRepository {
         reservation: {
           provider: true,
           client: true,
-          payment: true,
+          payments: true,
           lineItems: true,
         },
         raisedByClient: true,

@@ -30,6 +30,7 @@
     "load:hold-race": "dotenv -e .env -- ts-node scripts/load/hold-race.load.ts",
     "load:availability": "dotenv -e .env -- ts-node scripts/load/availability-sustained.load.ts",
     "load:otp": "dotenv -e .env -- ts-node scripts/load/otp-under-load.load.ts",
+    "load:wallet-race": "ts-node scripts/load/wallet-debit-race.load.ts",
     "ops:replay-payment-verification": "dotenv -e .env -- ts-node scripts/ops/replay-payment-verification.ts"
   },
   "engines": {
@@ -152,6 +153,66 @@
         "statements": 100
       },
       "./src/modules/payments/currency.util.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/ledger/journal-entry.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/common/utils/basis-points.util.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/pricing/deposit.calculator.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/pricing/guarantee-fee.calculator.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/pricing/commission.calculator.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/pricing/cancellation.calculator.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/pricing/settlement.calculator.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/visibility/density-cap.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/credibility/credibility.calculator.ts": {
+        "branches": 100,
+        "functions": 100,
+        "lines": 100,
+        "statements": 100
+      },
+      "./src/modules/reconciliation/csv.util.ts": {
         "branches": 100,
         "functions": 100,
         "lines": 100,

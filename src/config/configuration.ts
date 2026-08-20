@@ -48,9 +48,46 @@ export interface Config {
     zarinpalMerchantId?: string;
     zarinpalSandbox: boolean;
     zarinpalCallbackBaseUrl?: string;
-    vandarApiToken?: string;
-    vandarBusinessToken?: string;
-    vandarBaseUrl: string;
+    /**
+     * Vandar uses TWO unrelated credentials, and conflating them is the
+     * first thing that goes wrong in this integration:
+     *
+     *  - `apiKey` is the IPG gateway key. It is sent as a BODY parameter to
+     *    ipg.vandar.io, is static, and never expires.
+     *  - `accessToken` is a dashboard-issued Bearer token for api.vandar.io
+     *    (settlement, refund, balance, inquiry). It expires after 5 DAYS and
+     *    is rotated with a refresh token that expires after 10.
+     *
+     * The tokens here are BOOTSTRAP values only: VandarTokenService persists
+     * the rotating pair and is authoritative once seeded, because a token
+     * refreshed at runtime cannot be written back to a .env file.
+     */
+    vandar: {
+      apiKey?: string;
+      /** The `:business` path segment — a name, not a secret. */
+      businessName?: string;
+      baseUrl: string;
+      ipgBaseUrl: string;
+      /**
+       * The gateway's real minimum, in Rial. Configurable because Vandar's
+       * published figure (1,000) is wrong by 16x and the true value is a
+       * business parameter they can change without telling us.
+       */
+      ipgMinAmountRial: number;
+      /** Cron for the scheduled token rotation. */
+      tokenRefreshCron: string;
+      bootstrapAccessToken?: string;
+      bootstrapRefreshToken?: string;
+      /**
+       * Per-product capability flags. Vandar enables settlement, refund and
+       * instant settlement per account, so a port whose product is not
+       * provisioned must fail with GATEWAY_CAPABILITY_NOT_PROVISIONED rather
+       * than with an opaque 403 halfway through a payout run.
+       */
+      settlementEnabled: boolean;
+      refundEnabled: boolean;
+      instantSettlementEnabled: boolean;
+    };
   };
   currency: {
     unit: 'IRR' | 'TMN';
@@ -110,6 +147,20 @@ export interface Config {
   };
   payout: {
     cron: string;
+  };
+  reconciliation: {
+    cron: string;
+  };
+  /**
+   * Non-GMV revenue lines (revenue doc §5). Built now, off by default: the
+   * booking loop has to be trustworthy before the platform starts selling
+   * placement inside it, and shipping the code dark means the switch is a
+   * config change rather than a release.
+   */
+  features: {
+    subscriptions: boolean;
+    visibility: boolean;
+    smsPackages: boolean;
   };
   throttle: {
     otpPerPhonePerHour: number;
@@ -174,9 +225,23 @@ export default (): Config => ({
     zarinpalMerchantId: process.env.ZARINPAL_MERCHANT_ID,
     zarinpalSandbox: process.env.ZARINPAL_SANDBOX === 'true',
     zarinpalCallbackBaseUrl: process.env.ZARINPAL_CALLBACK_BASE_URL,
-    vandarApiToken: process.env.VANDAR_API_TOKEN,
-    vandarBusinessToken: process.env.VANDAR_BUSINESS_TOKEN,
-    vandarBaseUrl: process.env.VANDAR_BASE_URL || 'https://api.vandar.io',
+    vandar: {
+      apiKey: process.env.VANDAR_API_KEY,
+      businessName: process.env.VANDAR_BUSINESS_NAME,
+      baseUrl: process.env.VANDAR_BASE_URL || 'https://api.vandar.io',
+      ipgBaseUrl: process.env.VANDAR_IPG_BASE_URL || 'https://ipg.vandar.io',
+      ipgMinAmountRial: parseInt(
+        process.env.VANDAR_IPG_MIN_AMOUNT_RIAL || '16200',
+        10,
+      ),
+      tokenRefreshCron: process.env.VANDAR_TOKEN_REFRESH_CRON || '0 */6 * * *',
+      bootstrapAccessToken: process.env.VANDAR_ACCESS_TOKEN,
+      bootstrapRefreshToken: process.env.VANDAR_REFRESH_TOKEN,
+      settlementEnabled: process.env.VANDAR_SETTLEMENT_ENABLED === 'true',
+      refundEnabled: process.env.VANDAR_REFUND_ENABLED === 'true',
+      instantSettlementEnabled:
+        process.env.VANDAR_INSTANT_SETTLEMENT_ENABLED === 'true',
+    },
   },
   currency: {
     unit: (process.env.CURRENCY_UNIT || 'IRR') as 'IRR' | 'TMN',
@@ -215,6 +280,16 @@ export default (): Config => ({
   },
   outcome: {
     windowHours: parseInt(process.env.OUTCOME_WINDOW_HOURS || '48', 10),
+  },
+  features: {
+    subscriptions: process.env.FEATURE_SUBSCRIPTIONS === 'true',
+    visibility: process.env.FEATURE_VISIBILITY === 'true',
+    smsPackages: process.env.FEATURE_SMS_PACKAGES === 'true',
+  },
+  reconciliation: {
+    // 04:00 Tehran daily — after the payout window closes and before anyone
+    // is awake to be affected by a slow aggregate query.
+    cron: process.env.RECONCILIATION_CRON || '30 0 * * *',
   },
   payout: {
     cron: process.env.PAYOUT_CRON || '0 3 1,15 * *',

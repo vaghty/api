@@ -11,7 +11,10 @@ describe('OutcomeDefaultProducer', () => {
   describe('schedule', () => {
     it('delay is endTime + windowHours - now', async () => {
       const queue = makeQueue();
-      const producer = new OutcomeDefaultProducer(queue as never, makeConfig(48) as never);
+      const producer = new OutcomeDefaultProducer(
+        queue as never,
+        makeConfig(48) as never,
+      );
       const now = new Date('2026-08-10T09:30:00Z');
       const endTime = new Date('2026-08-10T09:30:00Z'); // fires exactly at endTime + 48h
 
@@ -26,7 +29,10 @@ describe('OutcomeDefaultProducer', () => {
 
     it('a delay that would be negative is clamped to 0, never scheduled in the past', async () => {
       const queue = makeQueue();
-      const producer = new OutcomeDefaultProducer(queue as never, makeConfig(48) as never);
+      const producer = new OutcomeDefaultProducer(
+        queue as never,
+        makeConfig(48) as never,
+      );
       const endTime = new Date('2026-08-01T00:00:00Z');
       const now = new Date('2026-09-01T00:00:00Z'); // now is already well past endTime+window
 
@@ -44,7 +50,10 @@ describe('OutcomeDefaultProducer', () => {
     it('no job -> no-op', async () => {
       const queue = makeQueue();
       queue.getJob.mockResolvedValue(null);
-      const producer = new OutcomeDefaultProducer(queue as never, makeConfig() as never);
+      const producer = new OutcomeDefaultProducer(
+        queue as never,
+        makeConfig() as never,
+      );
       await expect(producer.cancel('res-1')).resolves.toBeUndefined();
     });
 
@@ -52,15 +61,23 @@ describe('OutcomeDefaultProducer', () => {
       const queue = makeQueue();
       const remove = jest.fn().mockResolvedValue(undefined);
       queue.getJob.mockResolvedValue({ remove });
-      const producer = new OutcomeDefaultProducer(queue as never, makeConfig() as never);
+      const producer = new OutcomeDefaultProducer(
+        queue as never,
+        makeConfig() as never,
+      );
       await producer.cancel('res-1');
       expect(remove).toHaveBeenCalled();
     });
 
     it('remove() failure is swallowed', async () => {
       const queue = makeQueue();
-      queue.getJob.mockResolvedValue({ remove: jest.fn().mockRejectedValue(new Error('active')) });
-      const producer = new OutcomeDefaultProducer(queue as never, makeConfig() as never);
+      queue.getJob.mockResolvedValue({
+        remove: jest.fn().mockRejectedValue(new Error('active')),
+      });
+      const producer = new OutcomeDefaultProducer(
+        queue as never,
+        makeConfig() as never,
+      );
       await expect(producer.cancel('res-1')).resolves.toBeUndefined();
     });
   });

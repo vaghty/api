@@ -168,3 +168,68 @@ This Phase 16 sweep verified item #2 ("OTP rate limiting — per phone and per I
 | 2 | OTP dual-layer rate limiting | ~~PASS~~ → **FIXED** (per-phone check-then-insert race closed with an advisory-lock transaction; see addendum) |
 
 **Lesson for future security sweeps:** a checklist item whose failure mode is a *race condition* cannot be cleared by code reading alone, no matter how carefully — only genuine concurrent execution (a load script, a concurrency-focused integration test) can prove or disprove it. Any future §12-style sweep should budget for this explicitly rather than treating a clean code read as sufficient evidence for concurrency-sensitive controls (rate limits, locks, idempotency checks).
+
+---
+
+## Addendum (fintech pivot): the new money surface
+
+The deposit/escrow/ledger pivot added attack surface that the Phase 16 sweep predates entirely: a public unauthenticated webhook, provider-controlled deeplinks, a bulk phone-roster import that decides commission, admin refunds that move real money out, and a finance export an accountant opens in Excel. Each is reviewed below with the control that answers it.
+
+### A. The Vandar settlement webhook is unauthenticated by necessity
+
+Vandar publishes no signature scheme and no payload schema for `notify_url` (docs/vandar.md §5.4). The endpoint therefore cannot authenticate its caller, and anyone who learns the URL can post anything to it.
+
+**Control: the webhook is structurally incapable of moving money.** It writes the raw body to `VandarWebhookEvent` and enqueues a poll — nothing else. Status only ever changes from what `GET /settlement/:track_id` says when we ask Vandar directly. Forged payloads are therefore noise in a log table, not instructions. `test/int/adversarial-money.int.spec.ts` proves a replayed settlement moves nothing, five times over.
+
+**Residual risk:** log-table flooding. Mitigated by the `paymentCallback` throttler tier, which this route inherits.
+
+### B. The known-client roster is a commission-avoidance vector
+
+A provider who could back-fill every client's phone number would pay 0% commission forever, since the roster suppresses commission for clients the provider brought themselves.
+
+**Control: a roster entry only counts when `registeredAt` predates the client's first booking with that provider.** Adding a number *after* a Vaghty-sourced client has already booked changes nothing about that booking or any prior one. Entries are append-only and admin-auditable. The golden-path e2e asserts exactly this: a roster entry added after a first booking does not suppress commission.
+
+**Residual risk:** a provider who pre-registers a large purchased phone list before those people ever use Vaghty would legitimately avoid commission on them. That is the intended rule — those are the provider's own clients by definition — but bulk-import volume is worth an admin alert if it ever looks like list-buying rather than a client book.
+
+### C. Admin refunds move real money out of the platform
+
+`POST /admin/payments/:id/refund` sends money to a card. Three controls, in order of strength:
+
+1. **The refund is funded from the client's wallet by a guarded debit.** Refunding more than the client is actually owed is not "validated against" — it is impossible, because the ledger's compare-and-set refuses. A mistyped amount fails loudly instead of quietly gifting money.
+2. **Refundable amount is capped at captured-minus-already-refunded**, so repeated partial refunds cannot sum past the capture.
+3. **Every refund records the acting admin** (`requested_by_admin_id`, `ON DELETE RESTRICT` — the attribution outlives the admin account).
+
+If the gateway rejects the refund, the ledger movement is reversed rather than left in place; otherwise a client's credit would read as spent on a refund that never happened.
+
+### D. CSV export is a code-execution vector for the person who opens it
+
+Provider names and campaign scopes are user-controlled and land in a finance export an accountant opens in Excel. A cell beginning `=`, `+`, `-`, or `@` is interpreted as a formula.
+
+**Control: `toCsv()` prefixes a tab to any cell starting with those characters**, neutralising it while still displaying the original text. Covered at 100% in `csv.util.spec.ts`, including the case where a formula-prefixed cell also contains a comma.
+
+### E. Deeplink resolution is public and enumerable
+
+Deeplink tokens are provider-shareable by design, so the endpoint is unauthenticated.
+
+**Control:** resolution records attribution and returns the provider's public profile — exactly what the public profile endpoint already returns to anyone. A guessed token leaks nothing that isn't already public, and tokens are revocable. The only consequence of enumeration is attribution noise, which affects commission on *that provider's own* bookings in the provider's favour, not against them.
+
+### F. Money endpoints and their guards
+
+| Route | Guard | Notes |
+|---|---|---|
+| `POST /admin/payments/:id/refund` | JWT + `@Roles('admin')` | Wallet-funded; over-refund structurally impossible |
+| `GET /admin/finance/*` | JWT + `@Roles('admin')` | Read-only aggregation |
+| `POST /admin/finance/reconcile` | JWT + `@Roles('admin')` | Writes a verdict row only; never corrects |
+| `GET /providers/me/wallet*` | JWT + `@Roles('provider')` + ownership | Own ledger only |
+| `GET /clients/me/wallet*` | JWT + `@Roles('client')` + ownership | Own ledger only |
+| `POST /providers/me/subscription` | JWT + `@Roles('provider')` | Wallet-funded; guarded debit refuses when short |
+| Vandar `notify_url` | none (by necessity) | Cannot move money — see §A |
+
+### G. What this addendum does NOT clear
+
+Following the Phase 17 lesson — a control whose failure mode is a race cannot be cleared by reading code — the following were verified by **execution**, not inspection: capture idempotency, concurrent settlement, concurrent wallet debits, and budget-capped placement charges (`test/int/adversarial-money.int.spec.ts`, `scripts/load/wallet-debit-race.load.ts`).
+
+Still unverified against production, and deliberately listed as open:
+
+- **No Vandar sandbox exists.** Refund and settlement round-trips have been proven against the live API once each, by hand, per docs/vandar.md §11. They are not in CI and cannot be.
+- **The custodial-funds legal position** (holding client money, the حق‌العمل‌کاری structure, VAT on commission only) is a lawyer and accountant question. The ledger is built to produce the segregated reporting those conversations need; it does not answer them.

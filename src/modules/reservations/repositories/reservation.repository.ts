@@ -12,6 +12,7 @@ import { Reservation } from '../entities/reservation.entity';
 import {
   DisputeResolution,
   DisputeStatus,
+  RemainderStatus,
   ReservationStatus,
 } from '../../../common/enums';
 
@@ -25,6 +26,20 @@ type HoldInsertData = Pick<
   | 'bookingFeeRial'
   | 'totalDurationMin'
   | 'holdExpiresAt'
+  // The pricing snapshot, frozen at hold time so no later settings change
+  // can re-price a booking that was already sold.
+  | 'depositFloorBp'
+  | 'depositRial'
+  | 'guaranteeFeeRial'
+  | 'remainderRial'
+  | 'remainderStatus'
+  | 'commissionRateBp'
+  | 'commissionApplies'
+  | 'cancelFarHours'
+  | 'cancelNearHours'
+  | 'cancelMidPenaltyBp'
+  | 'disputeWindowHours'
+  | 'providerCompensationRateBp'
 > & {
   /**
    * Optional pre-generated id. Hold creation (ReservationsService.createHold)
@@ -85,7 +100,7 @@ export class ReservationRepository {
       where: { id },
       relations: {
         lineItems: true,
-        payment: true,
+        payments: true,
         dispute: true,
         provider: true,
         client: true,
@@ -143,7 +158,82 @@ export class ReservationRepository {
     },
     em: EntityManager,
   ): Promise<void> {
-    await this.scoped(em).update({ id }, settlement);
+    await this.scoped(em).update(
+      { id },
+      // Stamped in the same write: settlementSettledAt is what makes a second
+      // settle() call a no-op, so it must never be able to lag the amounts.
+      { ...settlement, settlementSettledAt: new Date() },
+    );
+  }
+
+  /**
+   * A client's outcomes inside a rolling window, for credibility scoring.
+   *
+   * Counted from history rather than from an incrementing tally, because a
+   * strike has to age out on its own once it leaves the window — something a
+   * counter that only goes up cannot express.
+   *
+   * "Late cancel" means a cancellation that actually cost the client money;
+   * an early, free cancellation is exactly the behaviour the policy wants to
+   * encourage and must never count against them.
+   */
+  async countOutcomesForClient(
+    clientId: string,
+    since: Date,
+    em?: EntityManager,
+  ): Promise<{ noShow: number; lateCancel: number; completed: number }> {
+    const rows = await this.scoped(em)
+      .createQueryBuilder('r')
+      .select('r.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect(
+        'COALESCE(SUM(CASE WHEN r.settlement_provider_payable_rial > 0 THEN 1 ELSE 0 END), 0)',
+        'penalised',
+      )
+      .where('r.client_id = :clientId', { clientId })
+      .andWhere('r.end_time >= :since', { since })
+      .groupBy('r.status')
+      .getRawMany<{ status: string; count: string; penalised: string }>();
+
+    let noShow = 0;
+    let lateCancel = 0;
+    let completed = 0;
+    for (const row of rows) {
+      if (row.status === (ReservationStatus.NO_SHOW_CLIENT as string)) {
+        noShow += Number(row.count);
+      } else if (row.status === (ReservationStatus.COMPLETED as string)) {
+        completed += Number(row.count);
+      } else if (
+        row.status === (ReservationStatus.CANCELLED_CLIENT as string)
+      ) {
+        lateCancel += Number(row.penalised);
+      }
+    }
+    return { noShow, lateCancel, completed };
+  }
+
+  /** The remainder's lifecycle is owned by SettlementRequestService alone. */
+  async setRemainderStatus(
+    id: string,
+    remainderStatus: RemainderStatus,
+    em: EntityManager,
+  ): Promise<void> {
+    await this.scoped(em).update({ id }, { remainderStatus });
+  }
+
+  /**
+   * Lock a reservation and report whether it has already been settled.
+   *
+   * Read under the caller's row lock rather than from a stale in-memory copy:
+   * two outcome paths racing (a provider recording completion while the
+   * outcome-default job fires) must not both see "not settled yet".
+   */
+  async isSettled(id: string, em: EntityManager): Promise<boolean> {
+    const row = await this.scoped(em).findOne({
+      where: { id },
+      select: { id: true, settlementSettledAt: true },
+    });
+    return row?.settlementSettledAt != null;
   }
 
   /**
@@ -270,6 +360,39 @@ export class ReservationRepository {
    * (and — new in this rebuild — triggers an automatic client wallet refund
    * instead, via AdminService.resolveDispute -> SettlementService).
    */
+  /**
+   * Has this client ever completed a booking with this provider before?
+   *
+   * The "first booking only" half of the commission rule
+   * (docs/سند-مدل-درآمدی-Vaghty.md §6.1). Deliberately counts only genuinely
+   * finished visits — `completed` and `no_show_client`, the two outcomes that
+   * pay the provider. A cancelled booking is not a relationship, so a client
+   * who booked once and cancelled is still a new client the next time, and
+   * the provider owes commission on the visit that actually happens.
+   *
+   * `before` is the candidate booking's own creation time, so re-running the
+   * decision later cannot change the answer.
+   */
+  async hasPriorCompletedBooking(
+    clientId: string,
+    providerId: string,
+    before: Date,
+    em?: EntityManager,
+  ): Promise<boolean> {
+    return this.scoped(em)
+      .createQueryBuilder('r')
+      .where('r.client_id = :clientId', { clientId })
+      .andWhere('r.provider_id = :providerId', { providerId })
+      .andWhere('r.created_at < :before', { before })
+      .andWhere('r.status IN (:...statuses)', {
+        statuses: [
+          ReservationStatus.COMPLETED,
+          ReservationStatus.NO_SHOW_CLIENT,
+        ],
+      })
+      .getExists();
+  }
+
   findPayableInPeriod(
     periodStartIso: string,
     periodEndIso: string,

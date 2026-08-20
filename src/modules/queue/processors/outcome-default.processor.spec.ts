@@ -6,18 +6,23 @@ function makeDeps() {
   const dataSource = {
     transaction: jest.fn(async (cb: (em: unknown) => unknown) => cb({})),
   };
+  const escrowReleaseProducer = { schedule: jest.fn(), cancel: jest.fn() };
   const reservationRepository = {
+    findById: jest.fn().mockResolvedValue(null),
     lockById: jest.fn(),
     save: jest.fn((r: unknown) => Promise.resolve(r)),
   };
-  return { dataSource, reservationRepository };
+  return { escrowReleaseProducer, dataSource, reservationRepository };
 }
 
-function makeProcessor(deps: ReturnType<typeof makeDeps>): OutcomeDefaultProcessor {
+function makeProcessor(
+  deps: ReturnType<typeof makeDeps>,
+): OutcomeDefaultProcessor {
   return new OutcomeDefaultProcessor(
     deps.dataSource as never,
     deps.reservationRepository as never,
     new ReservationStateMachine(),
+    deps.escrowReleaseProducer as never,
   );
 }
 

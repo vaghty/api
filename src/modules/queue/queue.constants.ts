@@ -12,6 +12,26 @@ export const QUEUES = {
   PAYMENT_VERIFICATION: 'payment-verification',
   PAYOUTS: 'payouts',
   OUTCOME_DEFAULT: 'outcome-default',
+  /**
+   * Keeps the Vandar Bearer token pair alive. Its access token lives 5 days
+   * and its refresh token 10, so without a scheduled rotation a quiet
+   * weekend is enough to let the pair lapse — and once the refresh token is
+   * gone there is no API recovery, only a human reissuing from the dashboard.
+   */
+  VANDAR_TOKEN: 'vandar-token',
+  /**
+   * Releases a reservation's escrow to the provider once the dispute window
+   * has passed. Delayed rather than immediate: the client gets a window to
+   * contest a no-show before the money becomes the provider's
+   * (docs/سند-مدل-درآمدی-Vaghty.md §4.4).
+   */
+  ESCROW_RELEASE: 'escrow-release',
+  /**
+   * The nightly proof that the ledger and the real cash pool agree. Runs
+   * whether or not anything happened that day: a quiet day with a mismatch
+   * is exactly the case worth catching early.
+   */
+  RECONCILIATION: 'reconciliation',
 } as const;
 
 /**
@@ -39,4 +59,5 @@ export const jobIds = {
   smsForNotification: (notificationId: string) => `sms-${notificationId}`,
   outcomeDefault: (reservationId: string) => `outcome-${reservationId}`,
   paymentVerify: (paymentId: string) => `payverify-${paymentId}`,
+  escrowRelease: (reservationId: string) => `release-${reservationId}`,
 };

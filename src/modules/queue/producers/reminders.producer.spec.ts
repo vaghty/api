@@ -18,12 +18,18 @@ describe('RemindersProducer', () => {
       expect(queue.add).toHaveBeenCalledWith(
         'send-reminder',
         { reservationId: 'res-1', kind: 't24' },
-        { jobId: 'rem-res-1-t24', delay: startTime.getTime() - 24 * 60 * 60_000 - now.getTime() },
+        {
+          jobId: 'rem-res-1-t24',
+          delay: startTime.getTime() - 24 * 60 * 60_000 - now.getTime(),
+        },
       );
       expect(queue.add).toHaveBeenCalledWith(
         'send-reminder',
         { reservationId: 'res-1', kind: 't2' },
-        { jobId: 'rem-res-1-t2', delay: startTime.getTime() - 2 * 60 * 60_000 - now.getTime() },
+        {
+          jobId: 'rem-res-1-t2',
+          delay: startTime.getTime() - 2 * 60 * 60_000 - now.getTime(),
+        },
       );
     });
 
@@ -61,7 +67,9 @@ describe('RemindersProducer', () => {
       const removeT24 = jest.fn().mockResolvedValue(undefined);
       const removeT2 = jest.fn().mockResolvedValue(undefined);
       queue.getJob.mockImplementation((jobId: string) =>
-        Promise.resolve(jobId.endsWith('t24') ? { remove: removeT24 } : { remove: removeT2 }),
+        Promise.resolve(
+          jobId.endsWith('t24') ? { remove: removeT24 } : { remove: removeT2 },
+        ),
       );
       const producer = new RemindersProducer(queue as never);
 
@@ -84,7 +92,11 @@ describe('RemindersProducer', () => {
       queue.getJob.mockImplementation((jobId: string) =>
         Promise.resolve(
           jobId.endsWith('t24')
-            ? { remove: jest.fn().mockRejectedValue(new Error('already active')) }
+            ? {
+                remove: jest
+                  .fn()
+                  .mockRejectedValue(new Error('already active')),
+              }
             : { remove: removeT2 },
         ),
       );

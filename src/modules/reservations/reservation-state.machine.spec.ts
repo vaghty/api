@@ -81,7 +81,9 @@ describe('ReservationStateMachine', () => {
     it('held -> cancelled_client defaults cancelledBy to CLIENT when ctx.cancelledBy is omitted', () => {
       const reservation = reservationAt(ReservationStatus.HELD);
       const now = new Date('2026-05-01T10:00:00Z');
-      machine.transition(reservation, ReservationStatus.CANCELLED_CLIENT, { now });
+      machine.transition(reservation, ReservationStatus.CANCELLED_CLIENT, {
+        now,
+      });
       expect(reservation.cancelledBy).toBe(CancelledBy.CLIENT);
       expect(reservation.cancelledAt).toEqual(now);
     });
@@ -89,7 +91,9 @@ describe('ReservationStateMachine', () => {
     it('confirmed -> cancelled_provider defaults cancelledBy to PROVIDER when omitted', () => {
       const reservation = reservationAt(ReservationStatus.CONFIRMED);
       const now = new Date('2026-05-01T10:00:00Z');
-      machine.transition(reservation, ReservationStatus.CANCELLED_PROVIDER, { now });
+      machine.transition(reservation, ReservationStatus.CANCELLED_PROVIDER, {
+        now,
+      });
       expect(reservation.cancelledBy).toBe(CancelledBy.PROVIDER);
       expect(reservation.cancelledAt).toEqual(now);
     });
@@ -132,7 +136,9 @@ describe('ReservationStateMachine', () => {
     it('confirmed -> no_show_client stamps outcomeRecordedAt', () => {
       const reservation = reservationAt(ReservationStatus.CONFIRMED);
       const now = new Date('2026-05-01T12:00:00Z');
-      machine.transition(reservation, ReservationStatus.NO_SHOW_CLIENT, { now });
+      machine.transition(reservation, ReservationStatus.NO_SHOW_CLIENT, {
+        now,
+      });
       expect(reservation.outcomeRecordedAt).toEqual(now);
     });
 

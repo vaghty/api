@@ -57,6 +57,12 @@ function restoreEnv(): void {
 export interface TestAppOptions {
   /** Per-suite env overrides layered on top of the shared test defaults below (e.g. a short HOLD_TTL_SECONDS). */
   env?: Record<string, string>;
+  /**
+   * Replace a provider in the real DI graph — for the handful of
+   * collaborators a test genuinely cannot exercise, like a payment gateway
+   * that would move real money. Everything else stays real.
+   */
+  overrideProviders?: Array<{ token: unknown; useValue: unknown }>;
 }
 
 export async function createTestApp(
@@ -75,15 +81,22 @@ export async function createTestApp(
     UPLOAD_DIR: uploadDir,
     SMS_PROVIDER: 'mock',
     PAYMENT_PROVIDER: 'mock',
+    // On by default here, unlike production: an integration harness exists to
+    // exercise the real booking-and-money path, and with payments disabled
+    // every non-free hold is refused with 503 before the flow even starts.
+    // A spec that wants the disabled behaviour overrides this explicitly.
+    PAYMENTS_ENABLED: 'true',
     // Cron string still needs to parse even though no test waits for the
     // repeatable payout job to fire on its own schedule.
     PAYOUT_CRON: '0 3 1,15 * *',
     ...options.env,
   });
 
-  const moduleRef = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  const builder = Test.createTestingModule({ imports: [AppModule] });
+  for (const override of options.overrideProviders ?? []) {
+    builder.overrideProvider(override.token).useValue(override.useValue);
+  }
+  const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication<NestFastifyApplication>(
     new FastifyAdapter(),

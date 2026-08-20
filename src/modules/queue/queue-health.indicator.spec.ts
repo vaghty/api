@@ -1,31 +1,50 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { QueueHealthIndicator } from './queue-health.indicator';
 import { QUEUES } from './queue.constants';
 
-function makeQueue(overrides: { client?: Promise<{ info: jest.Mock }>; isPaused?: jest.Mock } = {}) {
+function makeQueue(
+  overrides: {
+    client?: Promise<{ info: jest.Mock }>;
+    isPaused?: jest.Mock;
+  } = {},
+) {
   return {
-    client: overrides.client ?? Promise.resolve({ info: jest.fn().mockResolvedValue('ok') }),
+    client:
+      overrides.client ??
+      Promise.resolve({ info: jest.fn().mockResolvedValue('ok') }),
     isPaused: overrides.isPaused ?? jest.fn().mockResolvedValue(false),
   };
 }
 
-function makeIndicator(queues: Record<string, ReturnType<typeof makeQueue>>): QueueHealthIndicator {
+function makeIndicator(
+  queues: Record<string, ReturnType<typeof makeQueue>>,
+): QueueHealthIndicator {
   return new QueueHealthIndicator(
     queues[QUEUES.HOLD_EXPIRY] as never,
     queues[QUEUES.SMS] as never,
     queues[QUEUES.REMINDERS] as never,
     queues[QUEUES.PAYMENT_VERIFICATION] as never,
     queues[QUEUES.PAYOUTS] as never,
+    queues[QUEUES.VANDAR_TOKEN] as never,
+    queues[QUEUES.ESCROW_RELEASE] as never,
+    queues[QUEUES.RECONCILIATION] as never,
     queues[QUEUES.OUTCOME_DEFAULT] as never,
   );
 }
 
-function makeAllQueues(overrides: Partial<Record<string, ReturnType<typeof makeQueue>>> = {}) {
+function makeAllQueues(
+  overrides: Partial<Record<string, ReturnType<typeof makeQueue>>> = {},
+) {
   return {
     [QUEUES.HOLD_EXPIRY]: makeQueue(),
     [QUEUES.SMS]: makeQueue(),
     [QUEUES.REMINDERS]: makeQueue(),
     [QUEUES.PAYMENT_VERIFICATION]: makeQueue(),
     [QUEUES.PAYOUTS]: makeQueue(),
+    [QUEUES.VANDAR_TOKEN]: makeQueue(),
+    [QUEUES.ESCROW_RELEASE]: makeQueue(),
+    [QUEUES.RECONCILIATION]: makeQueue(),
     [QUEUES.OUTCOME_DEFAULT]: makeQueue(),
     ...overrides,
   };
@@ -39,7 +58,7 @@ describe('QueueHealthIndicator', () => {
 
     expect(result.redis).toBe('up');
     expect(Object.values(result.queues)).toEqual(
-      new Array(6).fill('up'),
+      new Array(Object.keys(QUEUES).length).fill('up'),
     );
   });
 
@@ -83,5 +102,23 @@ describe('QueueHealthIndicator', () => {
 
     expect(result.queues[QUEUES.REMINDERS]).toBe('down');
     expect(result.queues[QUEUES.SMS]).toBe('up');
+  });
+});
+
+/**
+ * Adding a queue to QUEUES without wiring it into the health indicator makes
+ * readiness quietly stop covering it — the probe still says "ok" while a
+ * queue nobody is watching is down. This is the cheapest way to make that
+ * omission fail loudly instead.
+ */
+describe('QueueHealthIndicator coverage', () => {
+  it('checks every queue declared in QUEUES', () => {
+    const source = readFileSync(
+      join(__dirname, 'queue-health.indicator.ts'),
+      'utf-8',
+    );
+    for (const key of Object.keys(QUEUES)) {
+      expect(source).toContain(`QUEUES.${key}`);
+    }
   });
 });

@@ -50,6 +50,12 @@ describe('payout aggregation — payable-set correctness', () => {
     clientId: string,
     status: ReservationStatus,
     amountRial: number,
+    /**
+     * The provider's settled share. Defaults to the full amount; pass 0 for
+     * an outcome that settles nothing to the provider (an early client
+     * cancellation, where the four-tier policy charges no penalty).
+     */
+    settlementProviderPayableRial: number = amountRial,
   ): Promise<Reservation> {
     const repo = testApp.dataSource.getRepository(Reservation);
     // A small monotonic offset — every seeded reservation must land inside
@@ -67,6 +73,15 @@ describe('payout aggregation — payable-set correctness', () => {
         startTime,
         endTime,
         totalPriceRial: amountRial,
+        // NOT NULL since the platform fee was introduced; this spec predates
+        // it and the value is irrelevant to which rows are payable.
+        bookingFeeRial: 0,
+        // findPayableInPeriod requires a settled provider share. Nothing in
+        // the app writes this column yet (docs/api-gap.md §2.1 — the payout
+        // cron consequently finds nothing, always), so the fixture supplies
+        // it directly: this spec is about WHICH rows are payable, not about
+        // the settlement wiring that will populate the column in F5.
+        settlementProviderPayableRial,
         totalDurationMin: 30,
         status,
       }),
@@ -102,7 +117,11 @@ describe('payout aggregation — payable-set correctness', () => {
     const noShowOverturned = await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_CLIENT, 400_000);
     const noShowOpenDispute = await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_CLIENT, 500_000);
     await seedReservation(provider.id, client.id, ReservationStatus.CANCELLED_PROVIDER, 600_000);
-    await seedReservation(provider.id, client.id, ReservationStatus.CANCELLED_CLIENT, 700_000);
+    await seedReservation(provider.id, client.id, ReservationStatus.CANCELLED_CLIENT, 700_000,
+      // Early cancellation: no penalty, so nothing is owed to the
+      // provider. A LATE cancellation would settle a penalty and would
+      // legitimately appear in a payout.
+      0);
     await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_PROVIDER, 800_000);
 
     await seedDispute(noShowUpheld, client.id, DisputeStatus.RESOLVED, DisputeResolution.UPHELD);

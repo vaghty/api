@@ -15,7 +15,9 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
 
 @Entity('payouts')
 @Index(['providerId', 'periodStart', 'periodEnd'])
-@Check(`"period_end" > "period_start"`)
+// A wallet drain covers "everything owed as of now", so start and end are
+// the same day. Historical period-based payouts still satisfy this.
+@Check(`"period_end" >= "period_start"`)
 @Check(`"total_amount_rial" >= 0`)
 export class Payout extends BaseEntity {
   @ManyToOne(() => Provider, (provider) => provider.payouts, {

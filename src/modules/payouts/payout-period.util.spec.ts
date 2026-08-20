@@ -1,4 +1,7 @@
-import { computeClosedPayoutPeriod, toPayoutPeriod } from './payout-period.util';
+import {
+  computeClosedPayoutPeriod,
+  toPayoutPeriod,
+} from './payout-period.util';
 
 describe('computeClosedPayoutPeriod', () => {
   it('firing on the 1st closes out the 16th-of-last-month..1st window', () => {
@@ -40,7 +43,9 @@ describe('computeClosedPayoutPeriod', () => {
     const now = new Date('2026-08-15T03:00:00Z');
     const period = computeClosedPayoutPeriod(now);
     // 2026-08-01 00:00 Tehran == 2026-07-31T20:30:00.000Z (UTC+3:30)
-    expect(period.periodStartUtc.toISOString()).toBe('2026-07-31T20:30:00.000Z');
+    expect(period.periodStartUtc.toISOString()).toBe(
+      '2026-07-31T20:30:00.000Z',
+    );
     // 2026-08-15 00:00 Tehran == 2026-08-14T20:30:00.000Z
     expect(period.periodEndUtc.toISOString()).toBe('2026-08-14T20:30:00.000Z');
   });
@@ -51,7 +56,9 @@ describe('toPayoutPeriod', () => {
     const period = toPayoutPeriod('2026-08-01', '2026-08-15');
     expect(period.periodStartDate).toBe('2026-08-01');
     expect(period.periodEndDate).toBe('2026-08-15');
-    expect(period.periodStartUtc.toISOString()).toBe('2026-07-31T20:30:00.000Z');
+    expect(period.periodStartUtc.toISOString()).toBe(
+      '2026-07-31T20:30:00.000Z',
+    );
     expect(period.periodEndUtc.toISOString()).toBe('2026-08-14T20:30:00.000Z');
   });
 });

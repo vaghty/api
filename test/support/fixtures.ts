@@ -30,12 +30,18 @@ function nextSeq(): number {
   return fixtureCounter;
 }
 
+/**
+ * A VALID Iranian mobile: +98 then 9XXXXXXXXX, thirteen characters in all.
+ * Padding to 9 digits here would produce a fourteen-character number that
+ * normalizeIranPhone rejects — harmless while nothing re-normalizes a stored
+ * phone, and a mystifying VALIDATION_ERROR the moment something does.
+ */
 export function nextProviderPhone(): string {
-  return `+9891${String(nextSeq()).padStart(9, '0')}`;
+  return `+9891${String(nextSeq()).padStart(8, '0')}`;
 }
 
 export function nextClientPhone(): string {
-  return `+9893${String(nextSeq()).padStart(9, '0')}`;
+  return `+9893${String(nextSeq()).padStart(8, '0')}`;
 }
 
 export interface Fixtures {
@@ -46,7 +52,13 @@ export interface Fixtures {
   createClient(overrides?: { preferredLang?: Language }): Promise<Client>;
   createService(
     providerId: string,
-    overrides?: { name?: string; durationMin?: number; priceRial?: number },
+    overrides?: {
+      name?: string;
+      durationMin?: number;
+      priceRial?: number;
+      /** Per-service deposit floor in basis points; defaults to the platform 30%. */
+      depositFloorBp?: number;
+    },
   ): Promise<Service>;
   /** Sets a full-week, 09:00-20:00 template so any daytime slot is bookable by default. */
   createFullWeekWorkingHours(providerId: string): Promise<WorkingHours[]>;
@@ -106,6 +118,7 @@ export function createFixtures(dataSource: DataSource, jwt: JwtService): Fixture
         name: overrides.name ?? `Haircut ${randomUUID().slice(0, 6)}`,
         durationMin: overrides.durationMin ?? 30,
         priceRial: overrides.priceRial ?? 500_000,
+        depositFloorBp: overrides.depositFloorBp ?? 3_000,
       });
     },
 

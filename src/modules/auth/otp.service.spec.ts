@@ -48,7 +48,11 @@ describe('OtpService', () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue(null);
       const { dataSource, em } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN);
 
@@ -60,7 +64,9 @@ describe('OtpService', () => {
       // EntityManager the lock was acquired on, not the default (pooled)
       // repository — otherwise the lock serializes nothing.
       expect(repo.countRequestsSince).toHaveBeenCalledWith(
-        '+989120000001', expect.any(Date), em,
+        '+989120000001',
+        expect.any(Date),
+        em,
       );
       expect(repo.insert).toHaveBeenCalledWith(expect.anything(), em);
     });
@@ -70,7 +76,11 @@ describe('OtpService', () => {
       repo.findActive.mockResolvedValue(null);
       repo.countRequestsSince.mockResolvedValue(5);
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await expect(
         service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN),
@@ -82,12 +92,21 @@ describe('OtpService', () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue(null);
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
-      const result = await service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN);
+      const result = await service.issue(
+        '+989120000001',
+        OtpPurpose.CLIENT_LOGIN,
+      );
 
       expect(repo.invalidateActive).toHaveBeenCalledWith(
-        '+989120000001', OtpPurpose.CLIENT_LOGIN, expect.anything(),
+        '+989120000001',
+        OtpPurpose.CLIENT_LOGIN,
+        expect.anything(),
       );
       expect(result.code).toMatch(/^\d{5}$/);
       expect(result.expiresInSeconds).toBe(120);
@@ -101,9 +120,16 @@ describe('OtpService', () => {
 
     it('an active code already exists -> OTP_COOLDOWN, no new code minted', async () => {
       const repo = makeRepo();
-      repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: 'irrelevant' });
+      repo.findActive.mockResolvedValue({
+        id: 'otp-1',
+        codeHash: 'irrelevant',
+      });
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await expect(
         service.issue('+989120000001', OtpPurpose.CLIENT_LOGIN),
@@ -119,7 +145,11 @@ describe('OtpService', () => {
       const repo = makeRepo();
       repo.findActive.mockResolvedValue(null);
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '12345'),
@@ -128,10 +158,17 @@ describe('OtpService', () => {
 
     it('a wrong guess on the Nth attempt (== maxAttempts) burns the code and throws OTP_MAX_ATTEMPTS', async () => {
       const repo = makeRepo();
-      repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('99999') });
+      repo.findActive.mockResolvedValue({
+        id: 'otp-1',
+        codeHash: hashWithPepper('99999'),
+      });
       repo.incrementAttempts.mockResolvedValue(6); // === maxAttempts (6)
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '00000'),
@@ -141,10 +178,17 @@ describe('OtpService', () => {
 
     it('attempts counted BEFORE comparison: a wrong guess still increments even on eventual mismatch', async () => {
       const repo = makeRepo();
-      repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('11111') });
+      repo.findActive.mockResolvedValue({
+        id: 'otp-1',
+        codeHash: hashWithPepper('11111'),
+      });
       repo.incrementAttempts.mockResolvedValue(1);
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '00000'),
@@ -157,10 +201,17 @@ describe('OtpService', () => {
 
     it('a correct code consumes it and resolves silently', async () => {
       const repo = makeRepo();
-      repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('54321') });
+      repo.findActive.mockResolvedValue({
+        id: 'otp-1',
+        codeHash: hashWithPepper('54321'),
+      });
       repo.incrementAttempts.mockResolvedValue(1);
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '54321'),
@@ -170,10 +221,17 @@ describe('OtpService', () => {
 
     it('a correct guess on the Nth attempt (== maxAttempts) still succeeds — only a WRONG guess burns the code', async () => {
       const repo = makeRepo();
-      repo.findActive.mockResolvedValue({ id: 'otp-1', codeHash: hashWithPepper('54321') });
+      repo.findActive.mockResolvedValue({
+        id: 'otp-1',
+        codeHash: hashWithPepper('54321'),
+      });
       repo.incrementAttempts.mockResolvedValue(6); // === maxAttempts, and correct
       const { dataSource } = makeDataSource();
-      const service = new OtpService(repo as never, makeConfig(), dataSource as never);
+      const service = new OtpService(
+        repo as never,
+        makeConfig(),
+        dataSource as never,
+      );
 
       await expect(
         service.verify('+989120000001', OtpPurpose.CLIENT_LOGIN, '54321'),

@@ -43,60 +43,84 @@ describe('AvailabilityService', () => {
 
   describe('computeDay — date-range guard', () => {
     it('an unparsable date string throws VALIDATION_ERROR', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       const service = new AvailabilityService(
         workingHoursRepository,
         exceptionRepository,
         reservationRepository,
         makeConfig() as never,
       );
-      await expect(service.computeDay('provider-1', 'not-a-date')).rejects.toMatchObject(
-        { code: 'VALIDATION_ERROR' },
-      );
+      await expect(
+        service.computeDay('provider-1', 'not-a-date'),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     });
 
     it('a date before today (Tehran) throws DATE_OUT_OF_RANGE', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       const service = new AvailabilityService(
         workingHoursRepository,
         exceptionRepository,
         reservationRepository,
         makeConfig() as never,
       );
-      await expect(service.computeDay('provider-1', '2020-01-01')).rejects.toMatchObject(
-        { code: 'DATE_OUT_OF_RANGE' },
-      );
+      await expect(
+        service.computeDay('provider-1', '2020-01-01'),
+      ).rejects.toMatchObject({ code: 'DATE_OUT_OF_RANGE' });
     });
 
     it('a date beyond today + horizonDays throws DATE_OUT_OF_RANGE', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       const service = new AvailabilityService(
         workingHoursRepository,
         exceptionRepository,
         reservationRepository,
         makeConfig({ 'booking.maxBookingHorizonDays': 5 }) as never,
       );
-      await expect(service.computeDay('provider-1', '2026-09-01')).rejects.toMatchObject(
-        { code: 'DATE_OUT_OF_RANGE' },
-      );
+      await expect(
+        service.computeDay('provider-1', '2026-09-01'),
+      ).rejects.toMatchObject({ code: 'DATE_OUT_OF_RANGE' });
     });
 
     it('today itself and today+horizonDays are both in range (no throw)', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       const service = new AvailabilityService(
         workingHoursRepository,
         exceptionRepository,
         reservationRepository,
         makeConfig({ 'booking.maxBookingHorizonDays': 5 }) as never,
       );
-      await expect(service.computeDay('provider-1', '2026-08-01')).resolves.toBeDefined();
-      await expect(service.computeDay('provider-1', '2026-08-06')).resolves.toBeDefined();
+      await expect(
+        service.computeDay('provider-1', '2026-08-01'),
+      ).resolves.toBeDefined();
+      await expect(
+        service.computeDay('provider-1', '2026-08-06'),
+      ).resolves.toBeDefined();
     });
   });
 
   describe('computeDay — repository wiring', () => {
     it('maps repo rows into the calculator input and widens the reservation query by +/-1 Tehran day', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       (workingHoursRepository.listByProvider as jest.Mock).mockResolvedValue([
         { dayOfWeek: 6, startTime: '09:00', endTime: '17:00' }, // 2026-08-01 is a Saturday -> dayOfWeek 6
       ]);
@@ -131,7 +155,11 @@ describe('AvailabilityService', () => {
 
   describe('validateSlot', () => {
     it('an invalid startUtc Date fails the date conversion and throws SLOT_UNAVAILABLE without touching repos', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       const service = new AvailabilityService(
         workingHoursRepository,
         exceptionRepository,
@@ -145,8 +173,14 @@ describe('AvailabilityService', () => {
     });
 
     it('a slot outside every free interval throws SLOT_UNAVAILABLE', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
-      (workingHoursRepository.listByProvider as jest.Mock).mockResolvedValue([]);
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
+      (workingHoursRepository.listByProvider as jest.Mock).mockResolvedValue(
+        [],
+      );
       const service = new AvailabilityService(
         workingHoursRepository,
         exceptionRepository,
@@ -154,12 +188,20 @@ describe('AvailabilityService', () => {
         makeConfig() as never,
       );
       await expect(
-        service.validateSlot('provider-1', new Date('2026-08-01T09:00:00Z'), 30),
+        service.validateSlot(
+          'provider-1',
+          new Date('2026-08-01T09:00:00Z'),
+          30,
+        ),
       ).rejects.toMatchObject({ code: 'SLOT_UNAVAILABLE' });
     });
 
     it('a slot inside a free interval resolves without throwing', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       (workingHoursRepository.listByProvider as jest.Mock).mockResolvedValue([
         { dayOfWeek: 6, startTime: '09:00', endTime: '17:00' },
       ]);
@@ -170,14 +212,22 @@ describe('AvailabilityService', () => {
         makeConfig() as never,
       );
       const start = new Date('2026-08-01T06:00:00Z'); // 09:30 Tehran, inside 09:00-17:00
-      await expect(service.validateSlot('provider-1', start, 30)).resolves.toBeUndefined();
+      await expect(
+        service.validateSlot('provider-1', start, 30),
+      ).resolves.toBeUndefined();
     });
   });
 
   describe('findNextAvailable', () => {
     it('returns null when nothing is ever open (delegates through to the pure scanner)', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
-      (workingHoursRepository.listByProvider as jest.Mock).mockResolvedValue([]);
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
+      (workingHoursRepository.listByProvider as jest.Mock).mockResolvedValue(
+        [],
+      );
       const service = new AvailabilityService(
         workingHoursRepository,
         exceptionRepository,
@@ -189,9 +239,17 @@ describe('AvailabilityService', () => {
     });
 
     it('finds the first fitting slot when the template is open', async () => {
-      const { workingHoursRepository, exceptionRepository, reservationRepository } = makeRepos();
+      const {
+        workingHoursRepository,
+        exceptionRepository,
+        reservationRepository,
+      } = makeRepos();
       (workingHoursRepository.listByProvider as jest.Mock).mockResolvedValue(
-        [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dayOfWeek: d, startTime: '09:00', endTime: '17:00' })),
+        [0, 1, 2, 3, 4, 5, 6].map((d) => ({
+          dayOfWeek: d,
+          startTime: '09:00',
+          endTime: '17:00',
+        })),
       );
       const service = new AvailabilityService(
         workingHoursRepository,

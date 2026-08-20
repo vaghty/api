@@ -13,12 +13,20 @@ function makeConfig() {
   return { getOrThrow: jest.fn((key: string) => CONFIG_VALUES[key]) } as never;
 }
 
+/**
+ * A 300,000 Rial service on which the client put down 90,000 (the 30% floor)
+ * plus a 9,000 guarantee fee. What gets CHARGED is 99,000 — not the service
+ * price, which under the deposit model is only what the booking is worth.
+ */
 function makeReservation(): Reservation {
   return {
     id: 'res-1',
     providerId: 'provider-1',
     clientId: 'client-1',
     totalPriceRial: 300_000,
+    depositRial: 90_000,
+    guaranteeFeeRial: 9_000,
+    remainderRial: 210_000,
   } as Reservation;
 }
 
@@ -32,16 +40,29 @@ function makeDeps() {
     findByIdWithReservation: jest.fn(),
   };
   const paymentProvider = {
-    createSession: jest.fn().mockResolvedValue({ authority: 'AUTH-1', redirectUrl: 'https://gateway/pay' }),
+    capture: jest.fn().mockResolvedValue({
+      reference: 'AUTH-1',
+      redirectUrl: 'https://gateway/pay',
+    }),
     verify: jest.fn(),
   };
   const reservationsService = {
     confirmPayment: jest.fn(),
   };
+  const settlementRequests = {
+    attachPayment: jest.fn().mockResolvedValue(undefined),
+    findByPaymentId: jest.fn().mockResolvedValue(null),
+  };
   const paymentVerificationProducer = {
     scheduleRetry: jest.fn(),
   };
-  return { paymentRepository, paymentProvider, reservationsService, paymentVerificationProducer };
+  return {
+    paymentRepository,
+    settlementRequests,
+    paymentProvider,
+    reservationsService,
+    paymentVerificationProducer,
+  };
 }
 
 function makeService(deps: ReturnType<typeof makeDeps>): PaymentsService {
@@ -51,21 +72,25 @@ function makeService(deps: ReturnType<typeof makeDeps>): PaymentsService {
     makeConfig(),
     deps.reservationsService as never,
     deps.paymentVerificationProducer as never,
+    deps.settlementRequests as never,
   );
 }
 
 describe('PaymentsService', () => {
-  describe('createSession', () => {
+  describe('createSession (opens a gateway capture)', () => {
     it('an already-SUCCEEDED payment cannot be re-sessioned', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByReservationId.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.SUCCEEDED,
+        id: 'pay-1',
+        status: PaymentStatus.SUCCEEDED,
       });
       const service = makeService(deps);
-      await expect(service.createSession(makeReservation())).rejects.toMatchObject({
+      await expect(
+        service.createSession(makeReservation()),
+      ).rejects.toMatchObject({
         code: 'INVALID_STATE_TRANSITION',
       });
-      expect(deps.paymentProvider.createSession).not.toHaveBeenCalled();
+      expect(deps.paymentProvider.capture).not.toHaveBeenCalled();
     });
 
     it('no existing payment -> creates a gateway session and inserts a new pending row', async () => {
@@ -74,35 +99,41 @@ describe('PaymentsService', () => {
       const result = await service.createSession(makeReservation());
 
       expect(result.redirectUrl).toBe('https://gateway/pay');
-      expect(deps.paymentProvider.createSession).toHaveBeenCalledWith(
+      expect(deps.paymentProvider.capture).toHaveBeenCalledWith(
         expect.objectContaining({
-          amount: 300_000, // raw Rial, unconverted at this edge
+          // Deposit + guarantee fee, raw Rial, unconverted at this edge.
+          amountRial: 99_000,
           reservationId: 'res-1',
         }),
       );
       expect(deps.paymentRepository.insertForReservation).toHaveBeenCalledWith(
         expect.objectContaining({
           reservationId: 'res-1',
-          amountRial: 300_000,
+          amountRial: 99_000,
           gatewayReference: 'AUTH-1',
         }),
       );
-      expect(deps.paymentRepository.updateForRetriedSession).not.toHaveBeenCalled();
+      expect(
+        deps.paymentRepository.updateForRetriedSession,
+      ).not.toHaveBeenCalled();
     });
 
     it('a PENDING existing payment is refreshed with a new session rather than double-inserted', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByReservationId.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.PENDING,
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
       });
       const service = makeService(deps);
 
       await service.createSession(makeReservation());
 
-      expect(deps.paymentRepository.updateForRetriedSession).toHaveBeenCalledWith(
-        'pay-1', 'AUTH-1',
-      );
-      expect(deps.paymentRepository.insertForReservation).not.toHaveBeenCalled();
+      expect(
+        deps.paymentRepository.updateForRetriedSession,
+      ).toHaveBeenCalledWith('pay-1', 'AUTH-1');
+      expect(
+        deps.paymentRepository.insertForReservation,
+      ).not.toHaveBeenCalled();
     });
   });
 
@@ -111,8 +142,14 @@ describe('PaymentsService', () => {
       const deps = makeDeps();
       deps.paymentRepository.findByIdWithReservation.mockResolvedValue(null);
       const service = makeService(deps);
-      const user: JwtPayload = { sub: 'client-1', role: 'client', phone: '+989120000001' };
-      await expect(service.getById('pay-x', user)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      const user: JwtPayload = {
+        sub: 'client-1',
+        role: 'client',
+        phone: '+989120000001',
+      };
+      await expect(service.getById('pay-x', user)).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     });
 
     it('a caller who is neither the reservation client, provider, nor admin -> FORBIDDEN_NOT_OWNER', async () => {
@@ -122,7 +159,11 @@ describe('PaymentsService', () => {
         reservation: { clientId: 'client-1', providerId: 'provider-1' },
       });
       const service = makeService(deps);
-      const stranger: JwtPayload = { sub: 'someone-else', role: 'client', phone: '+989120000099' };
+      const stranger: JwtPayload = {
+        sub: 'someone-else',
+        role: 'client',
+        phone: '+989120000099',
+      };
       await expect(service.getById('pay-1', stranger)).rejects.toMatchObject({
         code: 'FORBIDDEN_NOT_OWNER',
       });
@@ -135,7 +176,11 @@ describe('PaymentsService', () => {
         reservation: { clientId: 'client-1', providerId: 'provider-1' },
       });
       const service = makeService(deps);
-      const owner: JwtPayload = { sub: 'client-1', role: 'client', phone: '+989120000001' };
+      const owner: JwtPayload = {
+        sub: 'client-1',
+        role: 'client',
+        phone: '+989120000001',
+      };
       await expect(service.getById('pay-1', owner)).resolves.toBeDefined();
     });
 
@@ -146,7 +191,11 @@ describe('PaymentsService', () => {
         reservation: { clientId: 'client-1', providerId: 'provider-1' },
       });
       const service = makeService(deps);
-      const admin: JwtPayload = { sub: 'admin-1', role: 'admin', phone: '+989000000000' };
+      const admin: JwtPayload = {
+        sub: 'admin-1',
+        role: 'admin',
+        phone: '+989000000000',
+      };
       await expect(service.getById('pay-1', admin)).resolves.toBeDefined();
     });
   });
@@ -156,14 +205,19 @@ describe('PaymentsService', () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue(null);
       const service = makeService(deps);
-      const url = await service.handleCallback('zarinpal', 'unknown-authority', 'OK');
+      const url = await service.handleCallback(
+        'zarinpal',
+        'unknown-authority',
+        'OK',
+      );
       expect(url).toBe('https://web.example/payment/failure');
     });
 
     it('an already-SUCCEEDED payment is an idempotent no-op that redirects to success', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.SUCCEEDED,
+        id: 'pay-1',
+        status: PaymentStatus.SUCCEEDED,
       });
       const service = makeService(deps);
       const url = await service.handleCallback('zarinpal', 'AUTH-1', 'OK');
@@ -174,7 +228,10 @@ describe('PaymentsService', () => {
     it('status !== OK (user aborted) marks the payment failed and redirects to failure', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.PENDING, reservationId: 'res-1', amountRial: 100,
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
       });
       const service = makeService(deps);
       const url = await service.handleCallback('zarinpal', 'AUTH-1', 'NOK');
@@ -183,28 +240,48 @@ describe('PaymentsService', () => {
       expect(deps.paymentProvider.verify).not.toHaveBeenCalled();
     });
 
-    it('verify ok=true confirms the reservation and redirects to success', async () => {
+    it('a verified payment confirms the reservation and redirects to success', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.PENDING, reservationId: 'res-1', amountRial: 100,
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
       });
-      deps.paymentProvider.verify.mockResolvedValue({ ok: true, refId: 'REF-1' });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'verified',
+        receiptRef: 'REF-1',
+        paidAmountRial: 777_000,
+        gatewayWageRial: 0,
+      });
       const service = makeService(deps);
 
       const url = await service.handleCallback('zarinpal', 'AUTH-1', 'OK');
 
       expect(deps.reservationsService.confirmPayment).toHaveBeenCalledWith({
-        reservationId: 'res-1', paymentId: 'pay-1', refId: 'REF-1',
+        reservationId: 'res-1',
+        paymentId: 'pay-1',
+        refId: 'REF-1',
+        // Passed through so the ledger records cash NET of the gateway's cut.
+        gatewayWageRial: 0,
       });
       expect(url).toBe('https://web.example/payment/success');
     });
 
-    it('verify ok=true with no refId falls back to the authority as the ref', async () => {
+    it('records the receipt reference the gateway returned', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.PENDING, reservationId: 'res-1', amountRial: 100,
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
       });
-      deps.paymentProvider.verify.mockResolvedValue({ ok: true });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'verified',
+        receiptRef: 'AUTH-1',
+        paidAmountRial: 777_000,
+        gatewayWageRial: 0,
+      });
       const service = makeService(deps);
 
       await service.handleCallback('zarinpal', 'AUTH-1', 'OK');
@@ -217,14 +294,23 @@ describe('PaymentsService', () => {
     it('verify transient=true schedules a retry and redirects to a "pending" success variant', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.PENDING, reservationId: 'res-1', amountRial: 100,
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
       });
-      deps.paymentProvider.verify.mockResolvedValue({ ok: false, transient: true });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'failed',
+        transient: true,
+        reason: 'gateway timeout',
+      });
       const service = makeService(deps);
 
       const url = await service.handleCallback('zarinpal', 'AUTH-1', 'OK');
 
-      expect(deps.paymentVerificationProducer.scheduleRetry).toHaveBeenCalledWith('pay-1');
+      expect(
+        deps.paymentVerificationProducer.scheduleRetry,
+      ).toHaveBeenCalledWith('pay-1');
       expect(url).toContain('https://web.example/payment/success');
       expect(url).toContain('status=pending');
       expect(deps.reservationsService.confirmPayment).not.toHaveBeenCalled();
@@ -233,9 +319,16 @@ describe('PaymentsService', () => {
     it('verify hard failure marks the payment failed and redirects to failure', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.PENDING, reservationId: 'res-1', amountRial: 100,
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
       });
-      deps.paymentProvider.verify.mockResolvedValue({ ok: false });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'failed',
+        transient: false,
+        reason: 'declined',
+      });
       const service = makeService(deps);
 
       const url = await service.handleCallback('zarinpal', 'AUTH-1', 'OK');
@@ -247,15 +340,23 @@ describe('PaymentsService', () => {
     it('the amount passed to verify() is the RAW stored amountRial, never pre-converted', async () => {
       const deps = makeDeps();
       deps.paymentRepository.findByGatewayReference.mockResolvedValue({
-        id: 'pay-1', status: PaymentStatus.PENDING, reservationId: 'res-1', amountRial: 777_000,
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 777_000,
       });
-      deps.paymentProvider.verify.mockResolvedValue({ ok: false });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'failed',
+        transient: false,
+        reason: 'declined',
+      });
       const service = makeService(deps);
 
       await service.handleCallback('zarinpal', 'AUTH-1', 'OK');
 
       expect(deps.paymentProvider.verify).toHaveBeenCalledWith({
-        authority: 'AUTH-1', amount: 777_000,
+        reference: 'AUTH-1',
+        amountRial: 777_000,
       });
     });
   });

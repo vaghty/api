@@ -5,7 +5,10 @@ function makeDeps() {
   const providerRepository = { findApprovedByUsername: jest.fn() };
   const providerPhotoRepository = { listByProvider: jest.fn() };
   const serviceRepository = { listByProvider: jest.fn() };
-  const availabilityService = { computeDay: jest.fn(), findNextAvailable: jest.fn() };
+  const availabilityService = {
+    computeDay: jest.fn(),
+    findNextAvailable: jest.fn(),
+  };
   const cache = { get: jest.fn(), set: jest.fn() };
   return {
     providerRepository,
@@ -49,22 +52,29 @@ describe('PublicService', () => {
       const result = await service.getProfile('sara');
 
       expect(result).toBe(cached);
-      expect(deps.providerRepository.findApprovedByUsername).not.toHaveBeenCalled();
+      expect(
+        deps.providerRepository.findApprovedByUsername,
+      ).not.toHaveBeenCalled();
     });
 
     it('on a cache miss, loads photos+services in parallel, builds and caches the response', async () => {
       const deps = makeDeps();
       deps.cache.get.mockReturnValue(undefined);
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue(makeProvider());
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue(
+        makeProvider(),
+      );
       deps.providerPhotoRepository.listByProvider.mockResolvedValue([]);
       deps.serviceRepository.listByProvider.mockResolvedValue([]);
       const service = makeService(deps);
 
       const result = await service.getProfile('sara');
 
-      expect(deps.serviceRepository.listByProvider).toHaveBeenCalledWith('provider-1', {
-        activeOnly: true,
-      });
+      expect(deps.serviceRepository.listByProvider).toHaveBeenCalledWith(
+        'provider-1',
+        {
+          activeOnly: true,
+        },
+      );
       expect(result.username).toBe('sara');
       expect(deps.cache.set).toHaveBeenCalledWith('sara', result);
     });
@@ -85,8 +95,14 @@ describe('PublicService', () => {
   describe('getAvailability', () => {
     it('resolves the provider then delegates to AvailabilityService.computeDay', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue(makeProvider());
-      deps.availabilityService.computeDay.mockResolvedValue({ open: [], busy: [], free: [] });
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue(
+        makeProvider(),
+      );
+      deps.availabilityService.computeDay.mockResolvedValue({
+        open: [],
+        busy: [],
+        free: [],
+      });
       const service = makeService(deps);
 
       const result = await service.getAvailability('sara', '2026-08-20');
@@ -103,7 +119,9 @@ describe('PublicService', () => {
       deps.providerRepository.findApprovedByUsername.mockResolvedValue(null);
       const service = makeService(deps);
 
-      await expect(service.getAvailability('ghost', '2026-08-20')).rejects.toMatchObject({
+      await expect(
+        service.getAvailability('ghost', '2026-08-20'),
+      ).rejects.toMatchObject({
         code: 'PROVIDER_NOT_FOUND',
       });
       expect(deps.availabilityService.computeDay).not.toHaveBeenCalled();
@@ -113,7 +131,9 @@ describe('PublicService', () => {
   describe('getNextAvailable', () => {
     it('resolves the provider then delegates to AvailabilityService.findNextAvailable', async () => {
       const deps = makeDeps();
-      deps.providerRepository.findApprovedByUsername.mockResolvedValue(makeProvider());
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue(
+        makeProvider(),
+      );
       const startTime = new Date('2026-08-20T09:00:00Z');
       deps.availabilityService.findNextAvailable.mockResolvedValue(startTime);
       const service = makeService(deps);
@@ -132,9 +152,11 @@ describe('PublicService', () => {
       deps.providerRepository.findApprovedByUsername.mockResolvedValue(null);
       const service = makeService(deps);
 
-      await expect(service.getNextAvailable('ghost', 30)).rejects.toMatchObject({
-        code: 'PROVIDER_NOT_FOUND',
-      });
+      await expect(service.getNextAvailable('ghost', 30)).rejects.toMatchObject(
+        {
+          code: 'PROVIDER_NOT_FOUND',
+        },
+      );
       expect(deps.availabilityService.findNextAvailable).not.toHaveBeenCalled();
     });
   });

@@ -109,6 +109,35 @@ export class PayoutRepository {
   }
 
   /** Sets status=PAID, paidAt=now. No-op (returns the unchanged row) if already paid — a retried admin action must never overwrite the original paidAt. */
+  /**
+   * A payout that drains a provider's wallet rather than aggregating
+   * reservations.
+   *
+   * No line items, deliberately. The balance being paid is the net of
+   * everything that ever settled for that provider — completed bookings,
+   * cancellation penalties, compensation charges, a reversed earlier
+   * payout — so itemising it against reservations would invent a breakdown
+   * that does not correspond to this transfer. The real itemisation lives in
+   * the ledger, where it is complete and cannot drift.
+   */
+  insertForWalletDrain(
+    data: { providerId: string; totalAmountRial: number },
+    em: EntityManager,
+  ): Promise<Payout> {
+    const repo = em.getRepository(Payout);
+    // Informational only now: a wallet drain covers "everything owed as of
+    // now", not a calendar window.
+    const today = new Date().toISOString().slice(0, 10);
+    return repo.save(
+      repo.create({
+        ...data,
+        periodStart: today,
+        periodEnd: today,
+        status: PayoutStatus.PENDING,
+      }),
+    );
+  }
+
   async markPaid(id: string, em?: EntityManager): Promise<Payout> {
     const repo = this.scoped(em);
     const payout = await repo.findOneOrFail({ where: { id } });

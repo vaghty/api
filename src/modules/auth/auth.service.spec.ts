@@ -12,7 +12,9 @@ function makeConfig() {
 
 function makeDeps() {
   const otpService = {
-    issue: jest.fn().mockResolvedValue({ code: '12345', expiresInSeconds: 120 }),
+    issue: jest
+      .fn()
+      .mockResolvedValue({ code: '12345', expiresInSeconds: 120 }),
     verify: jest.fn().mockResolvedValue(undefined),
   };
   const refreshTokenRepository = {
@@ -105,10 +107,16 @@ describe('AuthService', () => {
 
     it('role=admin with a KNOWN admin phone issues and sends normally', async () => {
       const deps = makeDeps();
-      deps.adminRepository.findActiveByPhone.mockResolvedValue({ id: 'admin-1', phone: '+989000000000' });
+      deps.adminRepository.findActiveByPhone.mockResolvedValue({
+        id: 'admin-1',
+        phone: '+989000000000',
+      });
       const service = makeService(deps);
 
-      await service.requestOtp({ phone: '09000000000', role: AuthSubjectType.ADMIN }, 'fa');
+      await service.requestOtp(
+        { phone: '09000000000', role: AuthSubjectType.ADMIN },
+        'fa',
+      );
 
       expect(deps.otpService.issue).toHaveBeenCalled();
       expect(deps.notificationsService.sendOtp).toHaveBeenCalled();
@@ -118,7 +126,10 @@ describe('AuthService', () => {
       const deps = makeDeps();
       const service = makeService(deps);
 
-      await service.requestOtp({ phone: '09120000001', role: AuthSubjectType.CLIENT }, 'fa');
+      await service.requestOtp(
+        { phone: '09120000001', role: AuthSubjectType.CLIENT },
+        'fa',
+      );
 
       expect(deps.adminRepository.findActiveByPhone).not.toHaveBeenCalled();
       expect(deps.otpService.issue).toHaveBeenCalled();
@@ -128,11 +139,19 @@ describe('AuthService', () => {
       const deps = makeDeps();
       const service = makeService(deps);
 
-      await service.requestOtp({ phone: '09120000001', role: AuthSubjectType.CLIENT }, 'fa');
+      await service.requestOtp(
+        { phone: '09120000001', role: AuthSubjectType.CLIENT },
+        'fa',
+      );
 
-      expect(deps.otpService.issue).toHaveBeenCalledWith('+989120000001', expect.any(String));
+      expect(deps.otpService.issue).toHaveBeenCalledWith(
+        '+989120000001',
+        expect.any(String),
+      );
       expect(deps.notificationsService.sendOtp).toHaveBeenCalledWith(
-        '+989120000001', '12345', Language.FA,
+        '+989120000001',
+        '12345',
+        Language.FA,
       );
     });
   });
@@ -141,7 +160,10 @@ describe('AuthService', () => {
     it('a brand-new client phone creates the row on first verification', async () => {
       const deps = makeDeps();
       deps.clientRepository.findByPhone.mockResolvedValue(null);
-      deps.clientRepository.createVerified.mockResolvedValue({ id: 'client-1', phone: '+989120000001' });
+      deps.clientRepository.createVerified.mockResolvedValue({
+        id: 'client-1',
+        phone: '+989120000001',
+      });
       const service = makeService(deps);
 
       const result = await service.verifyOtp(
@@ -150,7 +172,9 @@ describe('AuthService', () => {
       );
 
       expect(deps.clientRepository.createVerified).toHaveBeenCalledWith(
-        '+989120000001', Language.FA, expect.anything(),
+        '+989120000001',
+        Language.FA,
+        expect.anything(),
       );
       expect(result.profileComplete).toBe(true); // clients have no onboarding
       expect(result.role).toBe(AuthSubjectType.CLIENT);
@@ -159,11 +183,15 @@ describe('AuthService', () => {
 
     it('an existing client phone reuses the row instead of creating a duplicate', async () => {
       const deps = makeDeps();
-      deps.clientRepository.findByPhone.mockResolvedValue({ id: 'client-1', phone: '+989120000001' });
+      deps.clientRepository.findByPhone.mockResolvedValue({
+        id: 'client-1',
+        phone: '+989120000001',
+      });
       const service = makeService(deps);
 
       await service.verifyOtp(
-        { phone: '09120000001', role: AuthSubjectType.CLIENT, code: '12345' }, 'fa',
+        { phone: '09120000001', role: AuthSubjectType.CLIENT, code: '12345' },
+        'fa',
       );
 
       expect(deps.clientRepository.createVerified).not.toHaveBeenCalled();
@@ -171,15 +199,21 @@ describe('AuthService', () => {
 
     it("a provider's profileComplete is delegated to ProvidersService.computeProfileComplete", async () => {
       const deps = makeDeps();
-      deps.providerRepository.findByPhone.mockResolvedValue({ id: 'provider-1', phone: '+989350000001' });
+      deps.providerRepository.findByPhone.mockResolvedValue({
+        id: 'provider-1',
+        phone: '+989350000001',
+      });
       deps.providersService.computeProfileComplete.mockResolvedValue(true);
       const service = makeService(deps);
 
       const result = await service.verifyOtp(
-        { phone: '09350000001', role: AuthSubjectType.PROVIDER, code: '12345' }, 'fa',
+        { phone: '09350000001', role: AuthSubjectType.PROVIDER, code: '12345' },
+        'fa',
       );
 
-      expect(deps.providersService.computeProfileComplete).toHaveBeenCalledWith('provider-1');
+      expect(deps.providersService.computeProfileComplete).toHaveBeenCalledWith(
+        'provider-1',
+      );
       expect(result.profileComplete).toBe(true);
     });
 
@@ -190,7 +224,8 @@ describe('AuthService', () => {
 
       await expect(
         service.verifyOtp(
-          { phone: '09000000000', role: AuthSubjectType.ADMIN, code: '12345' }, 'fa',
+          { phone: '09000000000', role: AuthSubjectType.ADMIN, code: '12345' },
+          'fa',
         ),
       ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     });
@@ -214,7 +249,9 @@ describe('AuthService', () => {
       const deps = makeDeps();
       deps.refreshTokenRepository.findByHash.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.refresh({ refreshToken: 'nope' })).rejects.toMatchObject({
+      await expect(
+        service.refresh({ refreshToken: 'nope' }),
+      ).rejects.toMatchObject({
         code: 'REFRESH_TOKEN_INVALID',
       });
     });
@@ -226,12 +263,14 @@ describe('AuthService', () => {
       );
       const service = makeService(deps);
 
-      await expect(service.refresh({ refreshToken: 'stolen' })).rejects.toMatchObject({
+      await expect(
+        service.refresh({ refreshToken: 'stolen' }),
+      ).rejects.toMatchObject({
         code: 'REFRESH_TOKEN_INVALID',
       });
-      expect(deps.refreshTokenRepository.revokeAllForSubject).toHaveBeenCalledWith(
-        AuthSubjectType.CLIENT, 'client-1',
-      );
+      expect(
+        deps.refreshTokenRepository.revokeAllForSubject,
+      ).toHaveBeenCalledWith(AuthSubjectType.CLIENT, 'client-1');
     });
 
     it('an expired (but never-revoked) token -> REFRESH_TOKEN_INVALID, no family kill', async () => {
@@ -243,10 +282,14 @@ describe('AuthService', () => {
       );
       const service = makeService(deps);
 
-      await expect(service.refresh({ refreshToken: 'stale' })).rejects.toMatchObject({
+      await expect(
+        service.refresh({ refreshToken: 'stale' }),
+      ).rejects.toMatchObject({
         code: 'REFRESH_TOKEN_INVALID',
       });
-      expect(deps.refreshTokenRepository.revokeAllForSubject).not.toHaveBeenCalled();
+      expect(
+        deps.refreshTokenRepository.revokeAllForSubject,
+      ).not.toHaveBeenCalled();
     });
 
     it('a valid token whose subject no longer exists -> REFRESH_TOKEN_INVALID', async () => {
@@ -255,7 +298,9 @@ describe('AuthService', () => {
       deps.clientRepository.findById.mockResolvedValue(null);
       const service = makeService(deps);
 
-      await expect(service.refresh({ refreshToken: 'orphaned' })).rejects.toMatchObject({
+      await expect(
+        service.refresh({ refreshToken: 'orphaned' }),
+      ).rejects.toMatchObject({
         code: 'REFRESH_TOKEN_INVALID',
       });
     });
@@ -263,12 +308,18 @@ describe('AuthService', () => {
     it('happy path: revokes the old row and issues a brand-new pair', async () => {
       const deps = makeDeps();
       deps.refreshTokenRepository.findByHash.mockResolvedValue(tokenRow());
-      deps.clientRepository.findById.mockResolvedValue({ id: 'client-1', phone: '+989120000001' });
+      deps.clientRepository.findById.mockResolvedValue({
+        id: 'client-1',
+        phone: '+989120000001',
+      });
       const service = makeService(deps);
 
       const result = await service.refresh({ refreshToken: 'valid-token' });
 
-      expect(deps.refreshTokenRepository.revoke).toHaveBeenCalledWith('rt-1', expect.anything());
+      expect(deps.refreshTokenRepository.revoke).toHaveBeenCalledWith(
+        'rt-1',
+        expect.anything(),
+      );
       expect(deps.refreshTokenRepository.insertFor).toHaveBeenCalled();
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.refreshToken).toBeDefined();
@@ -282,15 +333,22 @@ describe('AuthService', () => {
       const service = makeService(deps);
 
       await expect(
-        service.logout({ refreshToken: 'unknown' }, { sub: 'client-1', role: 'client', phone: '+989120000001' }),
+        service.logout(
+          { refreshToken: 'unknown' },
+          { sub: 'client-1', role: 'client', phone: '+989120000001' },
+        ),
       ).resolves.toBeUndefined();
       expect(deps.refreshTokenRepository.revoke).not.toHaveBeenCalled();
     });
 
-    it("a token belonging to someone ELSE is also a silent no-op", async () => {
+    it('a token belonging to someone ELSE is also a silent no-op', async () => {
       const deps = makeDeps();
       deps.refreshTokenRepository.findByHash.mockResolvedValue({
-        id: 'rt-1', subjectType: AuthSubjectType.CLIENT, clientId: 'someone-else', providerId: null, adminId: null,
+        id: 'rt-1',
+        subjectType: AuthSubjectType.CLIENT,
+        clientId: 'someone-else',
+        providerId: null,
+        adminId: null,
       });
       const service = makeService(deps);
 
@@ -304,7 +362,11 @@ describe('AuthService', () => {
     it("the caller's own token is revoked", async () => {
       const deps = makeDeps();
       deps.refreshTokenRepository.findByHash.mockResolvedValue({
-        id: 'rt-1', subjectType: AuthSubjectType.CLIENT, clientId: 'client-1', providerId: null, adminId: null,
+        id: 'rt-1',
+        subjectType: AuthSubjectType.CLIENT,
+        clientId: 'client-1',
+        providerId: null,
+        adminId: null,
       });
       const service = makeService(deps);
 

@@ -2,7 +2,9 @@ import { derivePlaceholderUsername } from './username-placeholder.util';
 
 describe('derivePlaceholderUsername', () => {
   it('strips non-digit characters and prefixes with "provider-"', () => {
-    expect(derivePlaceholderUsername('+989121234567')).toBe('provider-989121234567');
+    expect(derivePlaceholderUsername('+989121234567')).toBe(
+      'provider-989121234567',
+    );
   });
 
   it('is a pure function of the digits alone, ignoring formatting differences', () => {

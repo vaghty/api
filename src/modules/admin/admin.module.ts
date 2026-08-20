@@ -10,6 +10,7 @@ import { ReservationsModule } from '../reservations/reservations.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PublicModule } from '../public/public.module';
+import { QueueModule } from '../queue/queue.module';
 
 /**
  * Owns the admins table (unchanged since Phase 2) plus, as of Phase 15, the
@@ -42,6 +43,9 @@ import { PublicModule } from '../public/public.module';
     forwardRef(() => PaymentsModule),
     forwardRef(() => NotificationsModule),
     PublicModule,
+    // For EscrowReleaseProducer: resolving a dispute is what unblocks the
+    // release the dispute itself was holding open.
+    forwardRef(() => QueueModule),
   ],
   controllers: [AdminController],
   providers: [AdminRepository, AdminService, MetricsService],

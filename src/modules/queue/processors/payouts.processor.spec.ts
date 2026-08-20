@@ -4,7 +4,10 @@ import { computeClosedPayoutPeriod } from '../../payouts/payout-period.util';
 function makeDeps() {
   const payoutsService = {
     runAggregation: jest.fn().mockResolvedValue({
-      payouts: [], createdCount: 0, alreadyExistingCount: 0, reservationsAggregated: 0,
+      payouts: [],
+      createdCount: 0,
+      alreadyExistingCount: 0,
+      reservationsAggregated: 0,
     }),
   };
   return { payoutsService };
@@ -24,7 +27,9 @@ describe('PayoutsProcessor', () => {
     await processor.process();
 
     const expectedPeriod = computeClosedPayoutPeriod(fakeNow);
-    expect(deps.payoutsService.runAggregation).toHaveBeenCalledWith(expectedPeriod);
+    expect(deps.payoutsService.runAggregation).toHaveBeenCalledWith(
+      expectedPeriod,
+    );
   });
 
   it('never throws even when the aggregation result is empty', async () => {

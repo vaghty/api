@@ -1,6 +1,6 @@
 # Load & concurrency scripts
 
-Three standalone scripts (docs/roadmap.md §H) that exercise the real, running app over a real network stack — not testcontainers, not an in-process Nest app. Each seeds whatever fixtures it needs directly against Postgres (bypassing the OTP flow — see `db.ts`/`jwt.ts`) and drives the live HTTP API.
+Four standalone scripts (docs/roadmap.md §H) that exercise the real, running app over a real network stack — not testcontainers, not an in-process Nest app. Each seeds whatever fixtures it needs directly against Postgres (bypassing the OTP flow — see `db.ts`/`jwt.ts`) and drives the live HTTP API.
 
 ## Setup
 
@@ -24,7 +24,17 @@ From `backend/`, each script is a standalone `ts-node` entry point:
 yarn load:hold-race         # scripts/load/hold-race.load.ts
 yarn load:availability      # scripts/load/availability-sustained.load.ts
 yarn load:otp               # scripts/load/otp-under-load.load.ts
+yarn load:wallet-race       # scripts/load/wallet-debit-race.load.ts
 ```
+
+`load:wallet-race` is the money one. It seeds a single client wallet with
+1,000,000 Rial and fires 40 concurrent 100,000 Rial debits at it, each on its
+own Postgres connection. Exactly 10 must succeed, the wallet must land on
+exactly 0, and the global posting sum must stay 0. Anything else — a negative
+balance, an eleventh success, an unbalanced ledger — is a money-correctness
+incident, not a performance result. It talks to Postgres directly rather than
+over HTTP, because the guarantee under test lives in the SQL (a compare-and-set
+UPDATE), not in the API layer.
 
 Environment overrides (all optional, sensible defaults for a local compose stack):
 

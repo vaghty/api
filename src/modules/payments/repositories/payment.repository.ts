@@ -9,12 +9,17 @@ import {
   Repository,
 } from 'typeorm';
 import { Payment } from '../entities/payment.entity';
-import { EscrowStatus, PaymentStatus } from '../../../common/enums';
+import {
+  EscrowStatus,
+  PaymentPurpose,
+  PaymentStatus,
+} from '../../../common/enums';
 
 type PaymentInsertData = Pick<
   Payment,
   'reservationId' | 'gateway' | 'amountRial' | 'gatewayReference'
->;
+> &
+  Partial<Pick<Payment, 'purpose'>>;
 
 export interface PaymentSuccessRate {
   succeeded: number;
@@ -42,8 +47,16 @@ export class PaymentRepository {
     return this.repo.findOne({ where: { id } });
   }
 
-  findByReservationId(reservationId: string): Promise<Payment | null> {
-    return this.repo.findOne({ where: { reservationId } });
+  /**
+   * A booking now has up to two payments, so the purpose is required rather
+   * than optional — an untyped "the payment for this reservation" lookup is
+   * exactly the ambiguity the composite unique index exists to remove.
+   */
+  findByReservationId(
+    reservationId: string,
+    purpose: PaymentPurpose = PaymentPurpose.DEPOSIT,
+  ): Promise<Payment | null> {
+    return this.repo.findOne({ where: { reservationId, purpose } });
   }
 
   /** Loads the reservation relation too — the GET /payments/:id lookup's ownership check compares clientId/providerId off the reservation, since Payment itself carries neither column directly. */
@@ -70,8 +83,8 @@ export class PaymentRepository {
   /**
    * A retried checkout reuses THIS row (per the entity's own design
    * comment) instead of inserting a second payment row for the same
-   * reservation — the unique index on reservationId would reject that
-   * anyway. Resets status to pending and clears any stale verification
+   * reservation of the same purpose — the (reservationId, purpose) unique
+   * index would reject that anyway. Resets status to pending and clears any stale verification
    * residue from the previous failed attempt.
    */
   async updateForRetriedSession(

@@ -27,7 +27,11 @@ function makeDeps() {
   const photoRepository = {
     countByProvider: jest.fn().mockResolvedValue(0),
     nextSortOrder: jest.fn().mockResolvedValue(0),
-    insert: jest.fn().mockResolvedValue({ id: 'photo-1', url: '/uploads/provider-1/x.jpg', sortOrder: 0 }),
+    insert: jest.fn().mockResolvedValue({
+      id: 'photo-1',
+      url: '/uploads/provider-1/x.jpg',
+      sortOrder: 0,
+    }),
     findOwned: jest.fn(),
     remove: jest.fn(),
   };
@@ -42,7 +46,11 @@ function makeDeps() {
 }
 
 function makeService(deps: ReturnType<typeof makeDeps>): PhotosService {
-  return new PhotosService(deps.photoRepository as never, deps.storage as never, deps.config as never);
+  return new PhotosService(
+    deps.photoRepository as never,
+    deps.storage,
+    deps.config as never,
+  );
 }
 
 describe('PhotosService', () => {
@@ -127,7 +135,9 @@ describe('PhotosService', () => {
       const deps = makeDeps();
       deps.photoRepository.findOwned.mockResolvedValue(null);
       const service = makeService(deps);
-      await expect(service.remove('provider-1', 'photo-x')).rejects.toMatchObject({
+      await expect(
+        service.remove('provider-1', 'photo-x'),
+      ).rejects.toMatchObject({
         code: 'NOT_FOUND',
       });
       expect(deps.storage.remove).not.toHaveBeenCalled();
@@ -136,7 +146,10 @@ describe('PhotosService', () => {
     it('owned: removes the DB row BEFORE the storage file (a dangling file is harmless, a dangling URL is not)', async () => {
       const deps = makeDeps();
       const callOrder: string[] = [];
-      deps.photoRepository.findOwned.mockResolvedValue({ id: 'photo-1', url: '/uploads/provider-1/x.jpg' });
+      deps.photoRepository.findOwned.mockResolvedValue({
+        id: 'photo-1',
+        url: '/uploads/provider-1/x.jpg',
+      });
       deps.photoRepository.remove.mockImplementation(async () => {
         callOrder.push('db');
       });

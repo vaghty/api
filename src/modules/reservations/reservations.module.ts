@@ -4,6 +4,11 @@ import { Reservation } from './entities/reservation.entity';
 import { ReservationLineItem } from './entities/reservation-line-item.entity';
 import { Dispute } from './entities/dispute.entity';
 import { ReservationRepository } from './repositories/reservation.repository';
+import { SettlementService } from './settlement.service';
+import { SettlementRequestService } from './settlement-request.service';
+import { SettlementRequestController } from './settlement-request.controller';
+import { SettlementRequestRepository } from './repositories/settlement-request.repository';
+import { SettlementRequest } from './entities/settlement-request.entity';
 import { ReservationLineItemRepository } from './repositories/reservation-line-item.repository';
 import { DisputeRepository } from './repositories/dispute.repository';
 import { ReservationStateMachine } from './reservation-state.machine';
@@ -16,6 +21,11 @@ import { AvailabilityModule } from '../availability/availability.module';
 import { QueueModule } from '../queue/queue.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
+import { LedgerModule } from '../ledger/ledger.module';
+import { AttributionModule } from '../attribution/attribution.module';
+import { ClientsModule } from '../clients/clients.module';
+import { CredibilityModule } from '../credibility/credibility.module';
 
 /**
  * Owns the reservation lifecycle's tables: the reservation itself, its
@@ -51,16 +61,30 @@ import { NotificationsModule } from '../notifications/notifications.module';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Reservation, ReservationLineItem, Dispute]),
+    TypeOrmModule.forFeature([
+      Reservation,
+      ReservationLineItem,
+      Dispute,
+      SettlementRequest,
+    ]),
     forwardRef(() => ProvidersModule),
     forwardRef(() => AvailabilityModule),
     forwardRef(() => QueueModule),
     forwardRef(() => PaymentsModule),
     NotificationsModule,
+    // The money layer a booking now touches at hold and confirm time.
+    PlatformSettingsModule,
+    LedgerModule,
+    forwardRef(() => AttributionModule),
+    forwardRef(() => ClientsModule),
+    forwardRef(() => CredibilityModule),
   ],
-  controllers: [ReservationsController],
+  controllers: [ReservationsController, SettlementRequestController],
   providers: [
     ReservationRepository,
+    SettlementService,
+    SettlementRequestService,
+    SettlementRequestRepository,
     ReservationLineItemRepository,
     DisputeRepository,
     ReservationStateMachine,
@@ -75,6 +99,9 @@ import { NotificationsModule } from '../notifications/notifications.module';
     ReservationStateMachine,
     SlotLockService,
     ReservationsService,
+    SettlementService,
+    SettlementRequestService,
+    SettlementRequestRepository,
   ],
 })
 export class ReservationsModule {}

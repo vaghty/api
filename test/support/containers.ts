@@ -6,9 +6,7 @@ import {
 } from '@testcontainers/postgresql';
 import { RedisContainer, StartedRedisContainer } from '@testcontainers/redis';
 import { entities } from '../../src/database/entities';
-import { InitialSchema1783387893601 } from '../../src/database/migrations/1783387893601-InitialSchema';
-import { AddExclusionConstraints1783387953601 } from '../../src/database/migrations/1783387953601-AddExclusionConstraints';
-import { AddDisputeResolutionNote1783388013601 } from '../../src/database/migrations/1783388013601-AddDisputeResolutionNote';
+import { orderedMigrations } from '../../src/database/migrations';
 
 /**
  * One shared testcontainers bootstrap for every integration/e2e spec that
@@ -20,7 +18,10 @@ import { AddDisputeResolutionNote1783388013601 } from '../../src/database/migrat
  * lock, which Phase 17's integration/e2e specs need to do for real.
  *
  * Migrations are imported directly as TS classes (not glob-matched
- * dist/*.js), so specs never depend on a prior `yarn build`.
+ * dist/*.js), so specs never depend on a prior `yarn build`. The list comes
+ * from src/database/migrations.ts rather than being inlined here — an inline
+ * copy had already fallen four migrations behind, running every integration
+ * test against a stale schema.
  */
 export interface TestInfra {
   postgres: StartedPostgreSqlContainer;
@@ -43,11 +44,7 @@ export async function startTestInfra(): Promise<TestInfra> {
     type: 'postgres',
     url: postgresUrl,
     entities,
-    migrations: [
-      InitialSchema1783387893601,
-      AddExclusionConstraints1783387953601,
-      AddDisputeResolutionNote1783388013601,
-    ],
+    migrations: orderedMigrations,
     namingStrategy: new SnakeNamingStrategy(),
     synchronize: false,
   });

@@ -8,9 +8,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * is stranded behind the retired gate. 'suspended' remains the admin disable
  * switch and is untouched.
  */
-export class ProviderApprovedByDefault1784337000000
-  implements MigrationInterface
-{
+export class ProviderApprovedByDefault1784337000000 implements MigrationInterface {
   name = 'ProviderApprovedByDefault1784337000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

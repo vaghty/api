@@ -28,7 +28,9 @@ describe('isPostgresErrorCode', () => {
   });
 
   it('a real Error instance WITH a matching .code property does match (the actual pg driver shape)', () => {
-    const pgLikeError = Object.assign(new Error('exclusion violation'), { code: '23P01' });
+    const pgLikeError = Object.assign(new Error('exclusion violation'), {
+      code: '23P01',
+    });
     expect(isPostgresErrorCode(pgLikeError, '23P01')).toBe(true);
   });
 });

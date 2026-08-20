@@ -20,6 +20,14 @@ import { SmsProcessor } from './processors/sms.processor';
 import { RemindersProcessor } from './processors/reminders.processor';
 import { PaymentVerificationProcessor } from './processors/payment-verification.processor';
 import { PayoutsProcessor } from './processors/payouts.processor';
+import { VandarTokenProcessor } from './processors/vandar-token.processor';
+import { EscrowReleaseProducer } from './producers/escrow-release.producer';
+import { EscrowReleaseProcessor } from './processors/escrow-release.processor';
+import { ReconciliationProcessor } from './processors/reconciliation.processor';
+import { ReconciliationModule } from '../reconciliation/reconciliation.module';
+import { CredibilityModule } from '../credibility/credibility.module';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { VisibilityModule } from '../visibility/visibility.module';
 import { OutcomeDefaultProcessor } from './processors/outcome-default.processor';
 import { QueueHealthIndicator } from './queue-health.indicator';
 
@@ -111,6 +119,17 @@ import { QueueHealthIndicator } from './queue-health.indicator';
       },
       { name: QUEUES.PAYOUTS },
       { name: QUEUES.OUTCOME_DEFAULT },
+      { name: QUEUES.VANDAR_TOKEN },
+      { name: QUEUES.RECONCILIATION },
+      {
+        name: QUEUES.ESCROW_RELEASE,
+        // Retry a failed release: the money is genuinely owed, so giving up
+        // silently would strand it in escrow indefinitely.
+        defaultJobOptions: {
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 60_000 },
+        },
+      },
     ),
     forwardRef(() => ReservationsModule),
     forwardRef(() => NotificationsModule),
@@ -119,6 +138,12 @@ import { QueueHealthIndicator } from './queue-health.indicator';
     forwardRef(() => ClientsModule),
     forwardRef(() => ProvidersModule),
     forwardRef(() => AdminModule),
+    forwardRef(() => ReconciliationModule),
+    // The nightly job also ages credibility strikes, renews subscriptions,
+    // and retires spent placements — one cadence, one queue.
+    forwardRef(() => CredibilityModule),
+    SubscriptionsModule,
+    VisibilityModule,
   ],
   providers: [
     HoldExpiryProducer,
@@ -126,16 +151,21 @@ import { QueueHealthIndicator } from './queue-health.indicator';
     RemindersProducer,
     PaymentVerificationProducer,
     OutcomeDefaultProducer,
+    EscrowReleaseProducer,
     HoldExpiryProcessor,
     SmsProcessor,
     RemindersProcessor,
     PaymentVerificationProcessor,
     PayoutsProcessor,
     OutcomeDefaultProcessor,
+    VandarTokenProcessor,
+    EscrowReleaseProcessor,
+    ReconciliationProcessor,
     QueueHealthIndicator,
   ],
   exports: [
     HoldExpiryProducer,
+    EscrowReleaseProducer,
     SmsProducer,
     RemindersProducer,
     PaymentVerificationProducer,
@@ -149,6 +179,10 @@ import { QueueHealthIndicator } from './queue-health.indicator';
 export class QueueModule implements OnModuleInit {
   constructor(
     @InjectQueue(QUEUES.PAYOUTS) private readonly payoutsQueue: Queue,
+    @InjectQueue(QUEUES.VANDAR_TOKEN)
+    private readonly vandarTokenQueue: Queue,
+    @InjectQueue(QUEUES.RECONCILIATION)
+    private readonly reconciliationQueue: Queue,
     private readonly config: ConfigService,
   ) {}
 
@@ -162,12 +196,61 @@ export class QueueModule implements OnModuleInit {
    * never adapt to firing on the 1st versus the 15th.
    */
   async onModuleInit(): Promise<void> {
+    await this.registerVandarTokenRefresh();
+    await this.registerReconciliation();
     await this.payoutsQueue.add(
       'run-aggregation',
       {},
       {
         repeat: { pattern: this.config.getOrThrow<string>('payout.cron') },
         jobId: 'payouts:cron',
+      },
+    );
+  }
+
+  /**
+   * Schedules the nightly reconciliation.
+   *
+   * Runs under every gateway, not just Vandar. The external balance check
+   * needs a gateway that can answer, but the ledger's own invariant sweep
+   * does not — and a bug in our arithmetic is worth catching in staging on
+   * the mock adapter, before it reaches production money.
+   */
+  private async registerReconciliation(): Promise<void> {
+    await this.reconciliationQueue.add(
+      'nightly',
+      {},
+      {
+        repeat: {
+          pattern: this.config.getOrThrow<string>('reconciliation.cron'),
+        },
+        jobId: 'reconciliation:cron',
+      },
+    );
+  }
+
+  /**
+   * Schedules the Vandar token rotation, but only when Vandar is actually the
+   * bound gateway — under mock or Zarinpal there is no pair to keep alive and
+   * the job would just log noise every six hours.
+   *
+   * Re-adding the same repeatable definition on each boot is idempotent by
+   * BullMQ's design; it does not stack up a second schedule.
+   */
+  private async registerVandarTokenRefresh(): Promise<void> {
+    if (this.config.getOrThrow<string>('payment.provider') !== 'vandar') {
+      return;
+    }
+    await this.vandarTokenQueue.add(
+      'refresh-if-due',
+      {},
+      {
+        repeat: {
+          pattern: this.config.getOrThrow<string>(
+            'payment.vandar.tokenRefreshCron',
+          ),
+        },
+        jobId: 'vandar-token:cron',
       },
     );
   }

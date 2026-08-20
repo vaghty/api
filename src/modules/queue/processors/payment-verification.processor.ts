@@ -5,9 +5,9 @@ import { QUEUES } from '../queue.constants';
 import { PaymentRepository } from '../../payments/repositories/payment.repository';
 import { ReservationsService } from '../../reservations/reservations.service';
 import {
-  PAYMENT_PROVIDER,
-  PaymentProvider,
-} from '../../../common/interfaces/payment-provider.interface';
+  PAYMENT_GATEWAY,
+  PaymentGatewayPort,
+} from '../../../common/interfaces/payment-gateway.port';
 import { PaymentStatus } from '../../../common/enums';
 
 interface PaymentVerificationJobData {
@@ -31,7 +31,7 @@ export class PaymentVerificationProcessor extends WorkerHost {
   constructor(
     private readonly paymentRepository: PaymentRepository,
     private readonly reservationsService: ReservationsService,
-    @Inject(PAYMENT_PROVIDER) private readonly paymentProvider: PaymentProvider,
+    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGatewayPort,
   ) {
     super();
   }
@@ -45,16 +45,16 @@ export class PaymentVerificationProcessor extends WorkerHost {
       return;
     }
 
-    const result = await this.paymentProvider.verify({
-      authority: payment.gatewayReference,
-      amount: payment.amountRial,
+    const result = await this.gateway.verify({
+      reference: payment.gatewayReference,
+      amountRial: payment.amountRial,
     });
 
-    if (result.ok) {
+    if (result.status === 'verified') {
       await this.reservationsService.confirmPayment({
         reservationId: payment.reservationId,
         paymentId: payment.id,
-        refId: result.refId ?? payment.gatewayReference,
+        refId: result.receiptRef,
       });
       this.logger.log(`Payment ${paymentId} verified on retry.`);
       return;

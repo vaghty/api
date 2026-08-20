@@ -69,7 +69,9 @@ describe('WorkingHoursService', () => {
           ],
         }),
       ).resolves.toBeDefined();
-      expect(deps.workingHoursRepository.replaceAllForProvider).toHaveBeenCalledWith(
+      expect(
+        deps.workingHoursRepository.replaceAllForProvider,
+      ).toHaveBeenCalledWith(
         'provider-1',
         expect.any(Array),
         expect.anything(),
@@ -117,7 +119,9 @@ describe('WorkingHoursService', () => {
         startTime: new Date('2026-08-10T09:00:00Z'),
         endTime: new Date('2026-08-10T09:30:00Z'),
       } as Reservation;
-      deps.reservationRepository.findManyOverlapping.mockResolvedValue([reservation]);
+      deps.reservationRepository.findManyOverlapping.mockResolvedValue([
+        reservation,
+      ]);
       const service = makeService(deps);
 
       const result = await service.put('provider-1', {
@@ -125,12 +129,11 @@ describe('WorkingHoursService', () => {
       });
 
       expect(result.warnings).toEqual([]);
-      expect(deps.reservationRepository.findManyOverlapping).toHaveBeenCalledWith(
-        'provider-1',
-        expect.any(Date),
-        expect.any(Date),
-        [ReservationStatus.CONFIRMED],
-      );
+      expect(
+        deps.reservationRepository.findManyOverlapping,
+      ).toHaveBeenCalledWith('provider-1', expect.any(Date), expect.any(Date), [
+        ReservationStatus.CONFIRMED,
+      ]);
     });
 
     it('a confirmed reservation no longer covered by the new template on its weekday IS a warning', async () => {
@@ -143,7 +146,9 @@ describe('WorkingHoursService', () => {
         startTime: new Date('2026-08-10T09:00:00Z'), // Monday, 12:30 Tehran
         endTime: new Date('2026-08-10T09:30:00Z'),
       } as Reservation;
-      deps.reservationRepository.findManyOverlapping.mockResolvedValue([reservation]);
+      deps.reservationRepository.findManyOverlapping.mockResolvedValue([
+        reservation,
+      ]);
       const service = makeService(deps);
 
       // New template closes Mondays entirely (no dayOfWeek: 1 row).

@@ -1,13 +1,17 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsISO8601,
+  IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
+  Min,
 } from 'class-validator';
 import { i18nValidationMessage } from 'nestjs-i18n';
 
@@ -44,4 +48,27 @@ export class CreateReservationDto {
   @ApiProperty({ example: '2026-07-15T09:30:00.000Z' })
   @IsISO8601({}, { message: i18nValidationMessage('validation.isoDate') })
   startTime: string;
+
+  @ApiPropertyOptional({
+    example: 2_500_000,
+    description:
+      'Deposit the client chooses to pay now, in Rial. Must be between the ' +
+      "service's effective deposit floor and its full price. Omit to pay " +
+      'exactly the floor — the minimum the provider will accept.',
+  })
+  @IsOptional()
+  @IsInt({ message: i18nValidationMessage('validation.positiveInt') })
+  @Min(0, { message: i18nValidationMessage('validation.min') })
+  depositRial?: number;
+
+  @ApiPropertyOptional({
+    example: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6',
+    description:
+      "The provider's own deeplink token, when the client arrived through " +
+      'one. Bookings that carry a valid token never attract commission.',
+  })
+  @IsOptional()
+  @IsString({ message: i18nValidationMessage('validation.string') })
+  @MaxLength(64, { message: i18nValidationMessage('validation.maxLength') })
+  deeplinkToken?: string;
 }

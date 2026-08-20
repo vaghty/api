@@ -1,12 +1,12 @@
 import {
-  Entity,
+  Check,
   Column,
-  ManyToOne,
+  Entity,
+  Index,
   JoinColumn,
+  ManyToOne,
   OneToMany,
   OneToOne,
-  Index,
-  Check,
 } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Provider } from '../../providers/entities/provider.entity';
@@ -14,7 +14,11 @@ import { Client } from '../../clients/entities/client.entity';
 import { ReservationLineItem } from './reservation-line-item.entity';
 import { Dispute } from './dispute.entity';
 import { Payment } from '../../payments/entities/payment.entity';
-import { ReservationStatus, CancelledBy } from '../../../common/enums';
+import {
+  CancelledBy,
+  RemainderStatus,
+  ReservationStatus,
+} from '../../../common/enums';
 import { bigintNumberTransformer } from '../../../common/transformers/bigint-number.transformer';
 
 /**
@@ -31,6 +35,10 @@ import { bigintNumberTransformer } from '../../../common/transformers/bigint-num
 @Index(['clientId'])
 @Check(`"end_time" > "start_time"`)
 @Check(`"total_price_rial" >= 0`)
+@Check(`"deposit_rial" >= 0`)
+@Check(`"guarantee_fee_rial" >= 0`)
+@Check(`"remainder_rial" >= 0`)
+@Check(`"deposit_floor_bp" >= 0 AND "deposit_floor_bp" <= 10000`)
 export class Reservation extends BaseEntity {
   @ManyToOne(() => Provider, (provider) => provider.reservations, {
     onDelete: 'RESTRICT',
@@ -109,10 +117,18 @@ export class Reservation extends BaseEntity {
    * valid, meaningful value (a full-refund outcome pays the provider/
    * platform nothing) — distinct from null ("not decided yet").
    */
-  @Column({ type: 'bigint', transformer: bigintNumberTransformer, nullable: true })
+  @Column({
+    type: 'bigint',
+    transformer: bigintNumberTransformer,
+    nullable: true,
+  })
   settlementProviderPayableRial: number | null;
 
-  @Column({ type: 'bigint', transformer: bigintNumberTransformer, nullable: true })
+  @Column({
+    type: 'bigint',
+    transformer: bigintNumberTransformer,
+    nullable: true,
+  })
   settlementPlatformFeeRial: number | null;
 
   @OneToMany(() => ReservationLineItem, (lineItem) => lineItem.reservation, {
@@ -120,9 +136,83 @@ export class Reservation extends BaseEntity {
   })
   lineItems: ReservationLineItem[];
 
-  @OneToOne(() => Payment, (payment) => payment.reservation)
-  payment: Payment;
+  /**
+   * Up to two: the deposit taken at booking, and the remainder if the client
+   * settled it in the app rather than at the chair.
+   */
+  @OneToMany(() => Payment, (payment) => payment.reservation)
+  payments: Payment[];
 
   @OneToOne(() => Dispute, (dispute) => dispute.reservation, { nullable: true })
   dispute: Dispute | null;
+
+  // ── Pricing snapshot ────────────────────────────────────────────────
+  //
+  // Every rate the money rules need, frozen at hold-creation time. None of
+  // this is ever re-read from platform_settings at settlement: an admin
+  // raising the commission on Tuesday must not silently re-price a booking
+  // sold on Monday. It is the same discipline ReservationLineItem already
+  // applies to service prices, extended to the rules themselves.
+
+  /** Effective floor actually applied, after the three layers were resolved. */
+  @Column({ type: 'int', default: 3000 })
+  depositFloorBp: number;
+
+  /** What the client chose to pay up front — between the floor and the full price. */
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer, default: 0 })
+  depositRial: number;
+
+  /** «ضمانت نوبت», 3% of the service price capped, charged with the deposit. */
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer, default: 0 })
+  guaranteeFeeRial: number;
+
+  /** Service price minus deposit: owed at the chair or through request-to-settle. */
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer, default: 0 })
+  remainderRial: number;
+
+  @Column({
+    type: 'enum',
+    enum: RemainderStatus,
+    default: RemainderStatus.NOT_DUE,
+  })
+  remainderStatus: RemainderStatus;
+
+  /** Commission rate in force when this booking was made. */
+  @Column({ type: 'int', default: 0 })
+  commissionRateBp: number;
+
+  /**
+   * Whether this booking owes commission at all — decided once, at hold
+   * time, from attribution and booking history. Frozen because the answer
+   * must not change if the client later books again, or if the provider adds
+   * their number to the roster after the fact.
+   */
+  @Column({ type: 'boolean', default: false })
+  commissionApplies: boolean;
+
+  // Cancellation-tier thresholds, snapshotted for the same reason.
+  @Column({ type: 'int', default: 48 })
+  cancelFarHours: number;
+
+  @Column({ type: 'int', default: 24 })
+  cancelNearHours: number;
+
+  @Column({ type: 'int', default: 5000 })
+  cancelMidPenaltyBp: number;
+
+  /** How long escrow waits after the appointment before auto-releasing. */
+  @Column({ type: 'int', default: 24 })
+  disputeWindowHours: number;
+
+  /** Goodwill credit on provider fault, charged to the provider. */
+  @Column({ type: 'int', default: 1000 })
+  providerCompensationRateBp: number;
+
+  /**
+   * Set the first time this reservation is settled. The idempotency guard
+   * for SettlementService — a second settle call on the same booking is a
+   * no-op rather than a second movement of money.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  settlementSettledAt: Date | null;
 }

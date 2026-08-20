@@ -18,9 +18,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * the new value is not also *used* in that transaction. It is not here — the
  * first rows referencing these values are written at runtime.
  */
-export class AddProviderReminderTemplates1784500100000
-  implements MigrationInterface
-{
+export class AddProviderReminderTemplates1784500100000 implements MigrationInterface {
   name = 'AddProviderReminderTemplates1784500100000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

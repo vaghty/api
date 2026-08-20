@@ -97,12 +97,19 @@ semantics (`docs/roadmap.md` Phase 15 — read this twice before resolving a
 real one): the reservation's `no_show_client` status never changes — the
 dispute records who was *right*, not a new attendance fact.
 
-- `upheld` (provider was right): the reservation becomes payable again at the
-  next payout aggregation.
-- `overturned` (client was right): the reservation is permanently excluded
-  from payouts; refund the client manually (no automated refund path exists
-  in v1 — out of scope, `docs/roadmap.md` §J); the provider's no-show rate in
-  `GET /api/v1/admin/metrics` reflects the hit.
+- `upheld` (provider was right): escrow releases to the provider on the normal
+  schedule, less commission.
+- `overturned` (client was right): resolution **moves money by itself** — the
+  deposit is returned as wallet credit and the provider is debited the
+  compensation rate (`provider_compensation_rate_bp`). There is nothing to do
+  by hand. The provider's no-show rate in `GET /api/v1/admin/metrics` reflects
+  the hit, and their wallet may go negative, which blocks payout until cleared
+  (see §4.7).
+
+> Superseded: this section previously read "refund the client manually (no
+> automated refund path exists in v1)". That was true before the deposit/escrow
+> pivot. Resolving a dispute now posts the ledger entry itself, and a manual
+> refund on top of it would pay the client twice.
 
 ### 4.4 Rotate `OTP_PEPPER` / JWT secrets
 
@@ -143,6 +150,103 @@ dispute records who was *right*, not a new attendance fact.
 This mirrors `docs/manual-qa.md` §5's outline; that document tracks whether
 this drill has actually been *exercised* end to end, this document is the
 *procedure* to follow when running it.
+
+### 4.6 A reconciliation run came back `mismatch`
+
+The nightly job (`RECONCILIATION_CRON`, 00:30 UTC = 04:00 Tehran) compares
+Vandar's business balance against our `CASH_VANDAR` ledger account and checks
+the ledger's own invariants. **It never auto-corrects, and neither should
+you until you know which side is wrong.** Writing a plug entry to make the
+numbers agree destroys the only evidence of what happened.
+
+1. Read the verdict: `GET /api/v1/admin/finance/reconciliations` (admin JWT).
+   The `findings` column of the newest row names the specific problem.
+2. Decide which of the four shapes it is:
+
+| `findings` shows | Meaning | Action |
+|---|---|---|
+| `unbalancedTransactionIds` non-empty | A journal entry does not sum to zero — should be impossible, the deferred trigger rejects these at COMMIT | Escalate immediately; this is a database-level failure or a manual write. Do not deploy over it. |
+| `driftedAccounts` non-empty | A cached balance disagrees with its own postings — something wrote a balance without a posting | Identify the writer before touching the balance. The postings are the truth; the cache is derived. |
+| `strandedEscrow` non-empty | A finished reservation still holds escrow — a settlement path was missed | Settle it: the reservation's outcome decides the split. Re-running the outcome is idempotent. |
+| Only `differenceRial` non-zero | Our books are self-consistent but disagree with Vandar | Almost always a settlement in flight that Vandar has debited and we have not yet polled. Poll (§4.2 pattern) and re-run before escalating. |
+
+3. Re-run on demand after acting: `POST /api/v1/admin/finance/reconcile`.
+   It overwrites that day's verdict rather than appending a second opinion.
+
+A run of `unavailable` is **not** a mismatch — it means the gateway could not
+be reached, so the external check proved nothing. One is a blip; a repeat is a
+credential or connectivity problem (check the token countdown on
+`GET /health/ready`).
+
+### 4.7 A provider's wallet has gone negative
+
+Provider wallets are the only accounts allowed below zero, because
+provider-fault compensation is debited from the provider and can land after
+they have already been paid out.
+
+A negative balance **blocks payout** until cleared — that is deliberate, not a
+bug to work around. It clears on its own as the provider earns: the next
+settled booking credits the wallet back toward zero. Intervene only if it is
+large enough that the provider would be blocked for weeks, in which case the
+options are (a) leave it and let earnings clear it, or (b) post a
+`manual_adjustment` writing it off, which is a commercial decision with an
+audit trail, not an operational one.
+
+Check with `GET /api/v1/admin/finance/position` — `providerDebitRial` is the
+total owed *to* the platform across all providers, reported separately from
+`providerLiabilityRial` so a few negative wallets can never make the
+platform's obligations look smaller than they are.
+
+### 4.8 Refund a client to their original card
+
+The ordinary refund is wallet credit — internal, instant, costs nothing. Use
+the card path only when the money genuinely has to leave: a dispute the client
+won and does not want credit for, or a goodwill call.
+
+```
+POST /api/v1/admin/payments/:id/refund
+{ "amountRial": 1500000, "reason": "goodwill — stylist arrived 40 min late" }
+```
+
+Omit `amountRial` to refund everything still refundable. The refund is funded
+from the client's wallet by a guarded debit, so refunding more than they are
+owed is impossible rather than merely validated — a mistyped amount fails with
+`INSUFFICIENT_WALLET_BALANCE` instead of gifting money. Requires the Vandar
+business wallet to hold enough balance; if it does not, the gateway rejects and
+the ledger movement is reversed automatically.
+
+### 4.9 A client says their deposit floor is wrong
+
+Credibility raises a client's floor to 100% after `no_show_strikes_to_max_floor`
+no-shows inside `no_show_window_days`. Both are admin-settable
+(`GET/POST /api/v1/admin/settings`), and changing them never rewrites history —
+existing bookings keep the terms they were made under.
+
+Counts are **derived from reservation history**, not incremented, so a strike
+aging out of the window disappears on its own at the next nightly sweep. To
+recheck one client immediately, the sweep is idempotent and safe to re-run.
+
+If the client disputes the no-show itself, that is a dispute (§4.3), not a
+credibility question — overturning it removes the strike, because the strike is
+derived from the reservation's status.
+
+### 4.10 Turning a revenue line on
+
+`FEATURE_SUBSCRIPTIONS`, `FEATURE_VISIBILITY`, and `FEATURE_SMS_PACKAGES`
+default to `false` in every environment including production. With a flag off,
+entitlements grant everything and credits meter nothing, so the code is inert
+rather than half-enforcing.
+
+Flipping one on is a config change plus a restart. Before flipping
+`FEATURE_SUBSCRIPTIONS`, confirm the three plan rows exist and are priced for
+today's Rial (`subscription_plans` — seeded by the `AddRevenueLines`
+migration at 2026 prices, and inflation makes any fixed Rial figure stale
+within 6–12 months). Before flipping `FEATURE_SMS_PACKAGES`, confirm existing
+providers have been granted credits — metering sends against a zero balance
+would stop salons messaging their own clients on day one.
+
+`FEATURE_VISIBILITY` has no user-visible effect yet: the public API has no
+search or listing endpoint for placements to appear in.
 
 ## 5. Fresh-machine bootstrap
 

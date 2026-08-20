@@ -5,8 +5,7 @@ import {
   StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import { entities } from '../../src/database/entities';
-import { InitialSchema1783387893601 } from '../../src/database/migrations/1783387893601-InitialSchema';
-import { AddExclusionConstraints1783387953601 } from '../../src/database/migrations/1783387953601-AddExclusionConstraints';
+import { orderedMigrations } from '../../src/database/migrations';
 import { Provider } from '../../src/modules/providers/entities/provider.entity';
 import { WorkingHours } from '../../src/modules/providers/entities/working-hours.entity';
 import { Service } from '../../src/modules/providers/entities/service.entity';
@@ -58,7 +57,7 @@ describe('Providers module — repository/DB-level guarantees (Phase 7 DoD)', ()
       // Migrations are imported directly (not glob-matched dist/*.js) so this
       // spec exercises the real TS migration files without depending on a
       // prior `yarn build`.
-      migrations: [InitialSchema1783387893601, AddExclusionConstraints1783387953601],
+      migrations: orderedMigrations,
       namingStrategy: new SnakeNamingStrategy(),
       synchronize: false,
     });
@@ -176,6 +175,9 @@ describe('Providers module — repository/DB-level guarantees (Phase 7 DoD)', ()
           startTime: new Date('2026-09-01T09:00:00Z'),
           endTime: new Date('2026-09-01T09:30:00Z'),
           totalPriceRial: 500_000,
+          // NOT NULL since the platform fee was introduced. Irrelevant to
+          // what this spec asserts, but the schema requires it.
+          bookingFeeRial: 0,
           totalDurationMin: 30,
           status: ReservationStatus.COMPLETED,
         }),

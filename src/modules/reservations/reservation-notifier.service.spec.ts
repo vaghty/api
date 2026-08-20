@@ -1,5 +1,9 @@
 import { ReservationNotifier } from './reservation-notifier.service';
-import { AuthSubjectType, Language, NotificationTemplate } from '../../common/enums';
+import {
+  AuthSubjectType,
+  Language,
+  NotificationTemplate,
+} from '../../common/enums';
 
 function makeDeps() {
   const notificationsService = { notify: jest.fn() };
@@ -8,7 +12,10 @@ function makeDeps() {
 }
 
 function makeNotifier(deps: ReturnType<typeof makeDeps>): ReservationNotifier {
-  return new ReservationNotifier(deps.notificationsService as never, deps.i18n as never);
+  return new ReservationNotifier(
+    deps.notificationsService as never,
+    deps.i18n as never,
+  );
 }
 
 describe('ReservationNotifier', () => {
@@ -44,7 +51,9 @@ describe('ReservationNotifier', () => {
         rebookFreeLang: Language.FA,
       });
 
-      expect(deps.i18n.translate).toHaveBeenCalledWith('common.rebookFree', { lang: Language.FA });
+      expect(deps.i18n.translate).toHaveBeenCalledWith('common.rebookFree', {
+        lang: Language.FA,
+      });
       expect(deps.notificationsService.notify).toHaveBeenCalledWith({
         recipientType: AuthSubjectType.PROVIDER,
         recipientId: 'provider-1',

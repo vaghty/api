@@ -170,8 +170,7 @@ export function firstFitting(
   zone = 'UTC',
 ): DateTime | null {
   for (const interval of sortByStart(free)) {
-    const earliest =
-      interval.start > notBefore ? interval.start : notBefore;
+    const earliest = interval.start > notBefore ? interval.start : notBefore;
     const candidateStart = ceilToGrid(earliest, granularityMin, zone);
     const candidateEnd = candidateStart.plus({ minutes: durationMin });
     // Rounding up can push the candidate past this interval entirely, so the

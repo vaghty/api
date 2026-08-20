@@ -1,7 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { AttributionService } from '../attribution/attribution.service';
+import { PlatformSettingKey, RemainderStatus } from '../../common/enums';
+import {
+  assertDepositWithinBand,
+  computeBlendedDepositFloor,
+  computeRemainder,
+} from '../pricing/deposit.calculator';
+import { computeGuaranteeFee } from '../pricing/guarantee-fee.calculator';
+import { LedgerService } from '../ledger/ledger.service';
+import { SettlementService } from './settlement.service';
+import { SettlementRequestRepository } from './repositories/settlement-request.repository';
+import { CredibilityService } from '../credibility/credibility.service';
+import { EscrowReleaseProducer } from '../queue/producers/escrow-release.producer';
+import {
+  LedgerAccountKind,
+  LedgerOwnerType,
+  LedgerTransactionKind,
+} from '../../common/enums';
+import { DataSource, EntityManager } from 'typeorm';
 import { ReservationRepository } from './repositories/reservation.repository';
 import { ReservationLineItemRepository } from './repositories/reservation-line-item.repository';
 import { DisputeRepository } from './repositories/dispute.repository';
@@ -64,6 +83,15 @@ export class ReservationsService {
     private readonly remindersProducer: RemindersProducer,
     private readonly outcomeDefaultProducer: OutcomeDefaultProducer,
     private readonly config: ConfigService,
+    private readonly platformSettings: PlatformSettingsService,
+    @Inject(forwardRef(() => AttributionService))
+    private readonly attribution: AttributionService,
+    private readonly ledger: LedgerService,
+    private readonly settlement: SettlementService,
+    private readonly escrowReleaseProducer: EscrowReleaseProducer,
+    private readonly settlementRequests: SettlementRequestRepository,
+    @Inject(forwardRef(() => CredibilityService))
+    private readonly credibility: CredibilityService,
   ) {}
 
   /**
@@ -135,18 +163,57 @@ export class ReservationsService {
     const holdTtlSeconds = this.config.getOrThrow<number>('hold.ttlSeconds');
     const holdExpiresAt = new Date(Date.now() + holdTtlSeconds * 1000);
 
-    // Snapshot the platform booking fee onto the reservation at hold-creation
-    // time, so a later fee change never re-prices an already-created booking
-    // (docs/final-product-en.md §14 bookingFee: "stored, not hard-coded").
-    // TODO(money-loop M2): read the current fee from PlatformSettingsService
-    // instead of this config fallback once that module exists.
-    // No fee on a free booking. The platform fee is charged per
-    // revenue-generating reservation (docs/money-en.md), and a zero-price
-    // service generates none — there is also no payment in which to collect
-    // it while the gateway is offline.
-    const bookingFeeRial = isFree
+    // ── Price the booking, once, and freeze it ─────────────────────────
+    //
+    // Every rate below is read here and snapshotted onto the reservation.
+    // Settlement never re-reads platform_settings: an admin raising the
+    // commission tomorrow must not silently re-price a booking sold today.
+    const settings = await this.platformSettings.getSnapshot();
+
+    // Layer one and two of the deposit rule, blended across the booked
+    // services (docs/سند-مدل-درآمدی-Vaghty.md §2.1), plus the client's own
+    // credibility floor — a history of no-shows follows them to every salon,
+    // not just the one they stood up. Layer three, their choice above the
+    // floor, is validated just below.
+    const clientMinDepositBp = await this.credibility.getMinDepositBp(clientId);
+    const floor = computeBlendedDepositFloor(
+      services.map((service) => ({
+        priceRial: service.priceRial,
+        depositFloorBp: service.depositFloorBp,
+      })),
+      settings[PlatformSettingKey.MIN_DEPOSIT_FLOOR_BP],
+      clientMinDepositBp,
+    );
+
+    // Omitting the deposit means "pay the minimum you will accept", which is
+    // the floor — not zero, and not the full price.
+    const depositRial = dto.depositRial ?? floor.floorRial;
+    assertDepositWithinBand(depositRial, floor);
+
+    // The guarantee fee is a share of the SERVICE price, not of the deposit:
+    // two clients booking the same haircut owe the same guarantee whether one
+    // pays 30% and the other 100%.
+    const guaranteeFeeRial = isFree
       ? 0
-      : this.config.getOrThrow<number>('fee.defaultBookingFeeRial');
+      : computeGuaranteeFee(
+          totalPriceRial,
+          settings[PlatformSettingKey.GUARANTEE_FEE_RATE_BP],
+          settings[PlatformSettingKey.GUARANTEE_FEE_CAP_RIAL],
+        );
+
+    const remainderRial = computeRemainder(totalPriceRial, depositRial);
+
+    // Who brought this client decides whether commission applies at all.
+    // Decided once, here, and frozen — re-deriving it after the client has
+    // booked again would charge a different number than they were quoted.
+    const commission = await this.attribution.decide({
+      providerId: provider.id,
+      clientId,
+      servicePriceRial: totalPriceRial,
+      commissionRateBp: settings[PlatformSettingKey.COMMISSION_RATE_BP],
+      deeplinkToken: dto.deeplinkToken ?? null,
+      at: new Date(),
+    });
 
     let reservation: Reservation;
     try {
@@ -159,12 +226,35 @@ export class ReservationsService {
             startTime: startUtc,
             endTime: endUtc,
             totalPriceRial,
-            bookingFeeRial,
+            // Superseded by guaranteeFeeRial; written as 0 so historical rows
+            // stay distinguishable from new ones (docs/api-gap.md §4.3).
+            bookingFeeRial: 0,
             totalDurationMin,
             holdExpiresAt,
+            depositFloorBp: floor.effectiveFloorBp,
+            depositRial,
+            guaranteeFeeRial,
+            remainderRial,
+            remainderStatus:
+              remainderRial > 0
+                ? RemainderStatus.PENDING
+                : RemainderStatus.NOT_DUE,
+            commissionRateBp: settings[PlatformSettingKey.COMMISSION_RATE_BP],
+            commissionApplies: commission.commissionApplies,
+            cancelFarHours: settings[PlatformSettingKey.CANCEL_FAR_HOURS],
+            cancelNearHours: settings[PlatformSettingKey.CANCEL_NEAR_HOURS],
+            cancelMidPenaltyBp:
+              settings[PlatformSettingKey.CANCEL_MID_PENALTY_BP],
+            disputeWindowHours:
+              settings[PlatformSettingKey.DISPUTE_WINDOW_HOURS],
+            providerCompensationRateBp:
+              settings[PlatformSettingKey.PROVIDER_COMPENSATION_RATE_BP],
           },
           em,
         );
+        // The evidence behind commissionApplies, written in the same
+        // transaction so a booking can never exist without it.
+        await this.attribution.record(created.id, commission, em);
         await this.lineItemRepository.insertMany(
           services.map((service) => ({
             reservationId: created.id,
@@ -288,6 +378,13 @@ export class ReservationsService {
     reservationId: string;
     paymentId: string;
     refId: string;
+    /**
+     * The gateway's own cut, if it reported one. Recorded as a ledger expense
+     * so CASH_VANDAR tracks what Vandar actually credited rather than the
+     * gross — otherwise nightly reconciliation would drift by exactly the
+     * accumulated fees.
+     */
+    gatewayWageRial?: number;
   }): Promise<Reservation> {
     const result = await this.attemptConfirmTransition(input);
 
@@ -305,6 +402,95 @@ export class ReservationsService {
     // a rollback, and a job scheduled just before a rollback would fire for
     // a reservation the DB never actually confirmed.
     return this.applyConfirmedSideEffects(result.reservation);
+  }
+
+  /**
+   * A verified REMAINDER capture.
+   *
+   * Separate from confirmPayment because nothing about the reservation's
+   * status changes — it is already confirmed, and the client is simply
+   * finishing paying. The money joins the SAME escrow bucket as the deposit
+   * so both release together after the dispute window, rather than the
+   * remainder taking a second, differently-timed path to the provider.
+   */
+  async confirmRemainderPayment(input: {
+    reservationId: string;
+    paymentId: string;
+    amountRial: number;
+    gatewayWageRial?: number;
+  }): Promise<void> {
+    await this.dataSource.transaction(async (em) => {
+      const reservation = await this.reservationRepository.lockById(
+        input.reservationId,
+        em,
+      );
+      if (!reservation) {
+        throw new DomainException('NOT_FOUND');
+      }
+
+      // The status guard lives on the request, not the reservation: a
+      // duplicate callback must be a no-op, and markPaid only succeeds from
+      // PENDING.
+      const request = await this.settlementRequests.findByPaymentId(
+        input.paymentId,
+        em,
+      );
+      if (!request) {
+        throw new DomainException('NOT_FOUND');
+      }
+      const claimed = await this.settlementRequests.markPaid(request.id, em);
+      if (!claimed) {
+        return;
+      }
+
+      await this.paymentRepository.markSucceeded(
+        input.paymentId,
+        input.paymentId,
+        em,
+      );
+      await this.reservationRepository.setRemainderStatus(
+        input.reservationId,
+        RemainderStatus.PAID_ONLINE,
+        em,
+      );
+
+      const wageRial = input.gatewayWageRial ?? 0;
+      await this.ledger.post(
+        {
+          kind: LedgerTransactionKind.REMAINDER_CAPTURE,
+          idempotencyKey: `remainder:${request.id}`,
+          reservationId: input.reservationId,
+          paymentId: input.paymentId,
+          description: `remainder for reservation ${input.reservationId}`,
+          legs: [
+            {
+              kind: LedgerAccountKind.CASH_VANDAR,
+              ownerType: LedgerOwnerType.PLATFORM,
+              ownerId: null,
+              amountRial: input.amountRial - wageRial,
+            },
+            ...(wageRial > 0
+              ? [
+                  {
+                    kind: LedgerAccountKind.EXPENSE_GATEWAY_WAGE,
+                    ownerType: LedgerOwnerType.PLATFORM,
+                    ownerId: null,
+                    amountRial: wageRial,
+                  },
+                ]
+              : []),
+            {
+              // Same escrow account as the deposit — one bucket per booking.
+              kind: LedgerAccountKind.ESCROW,
+              ownerType: LedgerOwnerType.RESERVATION,
+              ownerId: input.reservationId,
+              amountRial: -input.amountRial,
+            },
+          ],
+        },
+        em,
+      );
+    });
   }
 
   /**
@@ -355,10 +541,90 @@ export class ReservationsService {
    * every branch returns its own self-describing result — no outer mutable
    * variable shared across the try/catch and the transaction closures.
    */
+  /**
+   * The booking-capture journal entry.
+   *
+   * Cash arrives net of the gateway's fee, the deposit becomes a liability
+   * held in escrow for this specific reservation, and the guarantee fee is
+   * recognised as revenue immediately — it is earned at booking, not at the
+   * appointment, which is exactly why it is refundable only on an early
+   * cancellation (docs/سند-مدل-درآمدی-Vaghty.md §3.5).
+   *
+   *   CASH_VANDAR            + (deposit + fee − wage)
+   *   EXPENSE_GATEWAY_WAGE   + wage
+   *   ESCROW:{reservation}   − deposit
+   *   REVENUE_GUARANTEE_FEE  − fee
+   */
+  private async postCaptureEntry(
+    reservation: Reservation,
+    input: { paymentId: string; gatewayWageRial?: number },
+    em: EntityManager,
+  ): Promise<void> {
+    const depositRial = reservation.depositRial;
+    const feeRial = reservation.guaranteeFeeRial;
+    const wageRial = input.gatewayWageRial ?? 0;
+    const grossRial = depositRial + feeRial;
+
+    // A free booking moves no money; there is nothing to post.
+    if (grossRial === 0) {
+      return;
+    }
+
+    await this.ledger.post(
+      {
+        kind: LedgerTransactionKind.BOOKING_CAPTURE,
+        idempotencyKey: `capture:${input.paymentId}`,
+        reservationId: reservation.id,
+        paymentId: input.paymentId,
+        description: `deposit + guarantee fee for reservation ${reservation.id}`,
+        legs: [
+          {
+            kind: LedgerAccountKind.CASH_VANDAR,
+            ownerType: LedgerOwnerType.PLATFORM,
+            ownerId: null,
+            amountRial: grossRial - wageRial,
+          },
+          ...(wageRial > 0
+            ? [
+                {
+                  kind: LedgerAccountKind.EXPENSE_GATEWAY_WAGE,
+                  ownerType: LedgerOwnerType.PLATFORM,
+                  ownerId: null,
+                  amountRial: wageRial,
+                },
+              ]
+            : []),
+          ...(depositRial > 0
+            ? [
+                {
+                  kind: LedgerAccountKind.ESCROW,
+                  ownerType: LedgerOwnerType.RESERVATION,
+                  ownerId: reservation.id,
+                  amountRial: -depositRial,
+                },
+              ]
+            : []),
+          ...(feeRial > 0
+            ? [
+                {
+                  kind: LedgerAccountKind.REVENUE_GUARANTEE_FEE,
+                  ownerType: LedgerOwnerType.PLATFORM,
+                  ownerId: null,
+                  amountRial: -feeRial,
+                },
+              ]
+            : []),
+        ],
+      },
+      em,
+    );
+  }
+
   private async attemptConfirmTransition(input: {
     reservationId: string;
     paymentId: string;
     refId: string;
+    gatewayWageRial?: number;
   }): Promise<
     | { kind: 'already_resolved'; reservation: Reservation }
     | { kind: 'confirmed'; reservation: Reservation }
@@ -392,6 +658,12 @@ export class ReservationsService {
         );
         this.stateMachine.transition(r, ReservationStatus.CONFIRMED);
         const saved = await this.reservationRepository.save(r, em);
+
+        // Record the money in the same transaction that confirms the
+        // booking. Keyed to the payment, so a duplicate gateway callback or
+        // a BullMQ retry re-posts nothing.
+        await this.postCaptureEntry(saved, input, em);
+
         return { kind: 'confirmed' as const, reservation: saved };
       });
     } catch (error) {
@@ -477,8 +749,14 @@ export class ReservationsService {
         throw new DomainException('INVALID_STATE_TRANSITION');
       }
 
+      // A client may ALWAYS cancel. The old hard block inside the cancel
+      // window is gone: refusing the cancellation did not save the slot, it
+      // just turned a cancellation into a no-show, because a client facing an
+      // identical penalty either way has no reason to tell anyone
+      // (docs/سند-مدل-درآمدی-Vaghty.md §3.2). The four-tier policy prices the
+      // cancellation instead of forbidding it.
+      const now = new Date();
       if (callerRole === 'client') {
-        this.assertOutsideCancelWindow(reservation.startTime);
         this.stateMachine.transition(
           reservation,
           ReservationStatus.CANCELLED_CLIENT,
@@ -496,11 +774,25 @@ export class ReservationsService {
         );
       }
 
-      return this.reservationRepository.save(reservation, em);
+      const saved = await this.reservationRepository.save(reservation, em);
+
+      // Money moves in the same transaction as the status change, so a
+      // cancelled booking can never exist without its settlement.
+      await this.settlement.settle(
+        saved,
+        callerRole === 'client' ? 'client_cancel' : 'provider_cancel',
+        now,
+        em,
+      );
+
+      return saved;
     });
 
     await this.remindersProducer.cancelBoth(cancelled.id);
     await this.outcomeDefaultProducer.cancel(cancelled.id);
+    // Settlement already happened above; any pending release would now be a
+    // second attempt to move the same money.
+    await this.escrowReleaseProducer.cancel(cancelled.id);
 
     if (callerRole === 'client') {
       await this.notifier.notifyCancellation({
@@ -602,6 +894,22 @@ export class ReservationsService {
           bookingFeeRial: locked.bookingFeeRial,
           totalDurationMin,
           holdExpiresAt: null,
+          // A reschedule is the SAME booking at a new time, so it inherits
+          // the original's frozen pricing wholesale. Re-pricing here would
+          // let a settings change in through the back door and charge
+          // something other than what the client already paid.
+          depositFloorBp: locked.depositFloorBp,
+          depositRial: locked.depositRial,
+          guaranteeFeeRial: locked.guaranteeFeeRial,
+          remainderRial: locked.remainderRial,
+          remainderStatus: locked.remainderStatus,
+          commissionRateBp: locked.commissionRateBp,
+          commissionApplies: locked.commissionApplies,
+          cancelFarHours: locked.cancelFarHours,
+          cancelNearHours: locked.cancelNearHours,
+          cancelMidPenaltyBp: locked.cancelMidPenaltyBp,
+          disputeWindowHours: locked.disputeWindowHours,
+          providerCompensationRateBp: locked.providerCompensationRateBp,
         },
         em,
       );
@@ -693,6 +1001,7 @@ export class ReservationsService {
     });
 
     await this.outcomeDefaultProducer.cancel(updated.id);
+    await this.scheduleEscrowRelease(updated);
 
     if (targetStatus === ReservationStatus.NO_SHOW_CLIENT) {
       await this.notifier.notifyNoShow(updated.clientId, updated.startTime);
@@ -757,14 +1066,36 @@ export class ReservationsService {
         reservation,
         ReservationStatus.NO_SHOW_PROVIDER,
       );
-      return this.reservationRepository.save(reservation, em);
+      const saved = await this.reservationRepository.save(reservation, em);
+
+      // Settled immediately, not after the dispute window: the client is
+      // owed a refund, and making them wait out a window that exists to
+      // protect them would be exactly backwards.
+      await this.settlement.settle(saved, 'no_show_provider', new Date(), em);
+      return saved;
     });
 
     await this.outcomeDefaultProducer.cancel(id);
     await this.remindersProducer.cancelBoth(id);
+    await this.escrowReleaseProducer.cancel(id);
   }
 
   /** Shared by cancel (client branch) and reschedule — both key off the OLD start time. */
+  /**
+   * Arm the delayed escrow release, using the dispute window frozen onto the
+   * reservation rather than the current setting — the client was told how
+   * long they had at booking time, and that promise outlives a settings edit.
+   */
+  private async scheduleEscrowRelease(reservation: Reservation): Promise<void> {
+    const releaseAt =
+      reservation.endTime.getTime() +
+      reservation.disputeWindowHours * 3_600_000;
+    await this.escrowReleaseProducer.schedule(
+      reservation.id,
+      releaseAt - Date.now(),
+    );
+  }
+
   private assertOutsideCancelWindow(startTime: Date): void {
     const windowMinutes = this.config.getOrThrow<number>(
       'cancel.windowMinutes',

@@ -86,7 +86,8 @@ export class CalendarService {
    * unauthenticated caller.
    */
   async renderByToken(token: string, now = new Date()): Promise<string | null> {
-    const provider = await this.providerRepository.findByCalendarFeedToken(token);
+    const provider =
+      await this.providerRepository.findByCalendarFeedToken(token);
     if (!provider) return null;
 
     const from = new Date(now);

@@ -166,18 +166,21 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     expect(rebookRes.status).toBe(201);
   });
 
-  it('cancelling INSIDE the window is rejected with 409 CANCEL_WINDOW_CLOSED', async () => {
+  it('cancelling close to the appointment succeeds and is PRICED, not blocked', async () => {
+    // The pivot's sharpest behavioural change (docs/api-gap.md §5): a late
+    // cancellation used to be refused outright. It is now always permitted,
+    // and how close it is decides what it costs. Refusing was worse for
+    // everyone — the client no-showed instead, and the salon got nothing.
     const client = await fixtures.createClient();
     const token = fixtures.mintAccessToken({ sub: client.id, role: 'client', phone: client.phone });
     const reservationId = await bookAndPay(token, slotAt(7));
 
-    // Move BOTH start_time and end_time to just inside the 180-minute
-    // default cancel window (90 minutes from now) — the booking/payment
-    // flow above was 100% real; only "how close is now to the appointment"
-    // is adjusted. Moving start_time alone would leave the original
-    // far-future end_time in place, stretching this row across several
-    // days and colliding with this provider's other confirmed slots under
-    // the exclusion constraint.
+    // Move BOTH start_time and end_time to 90 minutes out — well inside the
+    // strictest cancellation tier. Only "how close is now to the
+    // appointment" is adjusted; the booking and payment above were real.
+    // Moving start_time alone would leave the far-future end_time in place,
+    // stretching the row across days and colliding with this provider's
+    // other confirmed slots under the exclusion constraint.
     await testApp.dataSource.query(
       `UPDATE reservations SET start_time = $2, end_time = $3 WHERE id = $1`,
       [
@@ -190,8 +193,50 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     const cancelRes = await request(testApp.app.getHttpServer())
       .post(`/api/v1/reservations/${reservationId}/cancel`)
       .set('Authorization', `Bearer ${token}`);
-    expect(cancelRes.status).toBe(409);
-    expect(cancelRes.body.error.code).toBe('CANCEL_WINDOW_CLOSED');
+    expect(cancelRes.status).toBe(200);
+
+    const [settled] = await testApp.dataSource.query(
+      `SELECT status, settlement_provider_payable_rial, settlement_client_refund_rial,
+              settlement_settled_at, deposit_floor_rial
+         FROM reservations WHERE id = $1`,
+      [reservationId],
+    );
+    expect(settled.status).toBe('cancelled_client');
+    // Inside the near window the provider keeps the whole deposit floor, and
+    // every Rial above it goes back to the client.
+    expect(Number(settled.settlement_provider_payable_rial)).toBe(
+      Number(settled.deposit_floor_rial),
+    );
+    expect(Number(settled.settlement_client_refund_rial)).toBeGreaterThanOrEqual(0);
+    expect(settled.settlement_settled_at).not.toBeNull();
+
+    // Whatever the split, the money must still be fully accounted for.
+    const [ledger] = await testApp.dataSource.query(
+      `SELECT COALESCE(SUM(amount_rial), 0)::bigint AS total FROM ledger_postings`,
+    );
+    expect(Number(ledger.total)).toBe(0);
+  });
+
+  it('the slot is free again the moment a late cancellation is priced', async () => {
+    // The point of pricing rather than blocking: the salon can resell the
+    // hour. A refused cancellation left the slot dead until the no-show.
+    const client = await fixtures.createClient();
+    const token = fixtures.mintAccessToken({ sub: client.id, role: 'client', phone: client.phone });
+    const start = slotAt(9);
+    const reservationId = await bookAndPay(token, start);
+
+    await request(testApp.app.getHttpServer())
+      .post(`/api/v1/reservations/${reservationId}/cancel`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    const second = await fixtures.createClient();
+    const secondToken = fixtures.mintAccessToken({
+      sub: second.id, role: 'client', phone: second.phone,
+    });
+    await expect(bookAndPay(secondToken, start)).resolves.toEqual(
+      expect.any(String),
+    );
   });
 
   it('rescheduling (outside the window) carries the existing payment to the new reservation', async () => {
