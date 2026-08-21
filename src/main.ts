@@ -16,9 +16,59 @@ import { join, isAbsolute } from 'node:path';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { CacheControlInterceptor } from './common/interceptors/cache-control.interceptor';
+
+/**
+ * What Fastify may believe about X-Forwarded-For.
+ *
+ * `trustProxy: true` trusts EVERY hop, which means `request.ip` is derived from
+ * a header the client controls — and `@nestjs/throttler` keys its buckets on
+ * `request.ip`. That made every IP rate limit in the application bypassable
+ * with one header, verified against the running service: three requests from
+ * the real IP counted 58→57→56, while three requests carrying different
+ * spoofed X-Forwarded-For values each reported a full budget of 59. The OTP
+ * tier is the expensive one — it is the outer bound on Kavenegar SMS spend.
+ * See docs/mvp/04-technical-debt-and-hardening.md S1.
+ *
+ * So: trust a named CIDR list, or a single hop when a reverse proxy is known to
+ * sit directly in front, and nothing at all in development where there is no
+ * proxy and the header is purely attacker-supplied.
+ *
+ * The ingress must also OVERWRITE rather than append —
+ * `proxy_set_header X-Forwarded-For $remote_addr`, never
+ * `$proxy_add_x_forwarded_for`, which preserves the attacker's value ahead of
+ * the real one.
+ */
+function resolveTrustProxy(isProd: boolean): boolean | string[] | number {
+  const cidrs = (process.env.TRUSTED_PROXY_CIDRS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (cidrs.length > 0) {
+    // Guard against the footgun the env comment warns about, in case the Joi
+    // schema is ever relaxed: these values reach Fastify directly.
+    if (cidrs.some((c) => c.toLowerCase() === 'true' || c === '*')) {
+      throw new Error(
+        'TRUSTED_PROXY_CIDRS contains `true` or `*`. Trusting every hop voids ' +
+          'every IP rate limit, including the OTP SMS-spend cap.',
+      );
+    }
+    return cidrs;
+  }
+
+  // No list configured. In production assume exactly one reverse proxy hop —
+  // the standard deployment — rather than silently trusting nothing, which
+  // would key every limit on the proxy's own IP and rate-limit the whole world
+  // as a single client.
+  return isProd ? 1 : false;
+}
 
 async function bootstrap() {
-  const fastifyAdapter = new FastifyAdapter({ trustProxy: true });
+  const isProduction = process.env.NODE_ENV === 'production';
+  const fastifyAdapter = new FastifyAdapter({
+    trustProxy: resolveTrustProxy(isProduction),
+  });
 
   // Treat an empty JSON body as `{}` instead of failing the request.
   //
@@ -135,8 +185,13 @@ async function bootstrap() {
   // Global filters
   app.useGlobalFilters(new AllExceptionsFilter());
 
-  // Global interceptors
-  app.useGlobalInterceptors(new LoggingInterceptor());
+  // Global interceptors. CacheControlInterceptor runs FIRST so its headers are
+  // set before anything can short-circuit the chain — a cached authenticated
+  // response on a shared proxy is a data-leak, not a performance nuisance.
+  app.useGlobalInterceptors(
+    new CacheControlInterceptor(),
+    new LoggingInterceptor(),
+  );
 
   // Versioning
   app.enableVersioning({

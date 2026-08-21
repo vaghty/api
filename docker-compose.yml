@@ -37,6 +37,55 @@ services:
     networks:
       - vaghty
 
+  # Object storage for provider portfolio photos and private financial
+  # artefacts. Present from Day 1 so the StoragePort MinIO adapter (Day 2–3)
+  # has somewhere to land; nothing reads it until STORAGE_DRIVER=minio.
+  #
+  # Two buckets, created by scripts/ops/minio-bootstrap.ts:
+  #   vaghty-public   anonymous s3:GetObject on /* and NEVER s3:ListBucket.
+  #                   Keys are UUIDs, so without listing there is nothing to
+  #                   enumerate — that is what makes public reads both safe and
+  #                   free on the hottest path in the product.
+  #   vaghty-private  no anonymous statement at all. Every read is a presigned
+  #                   GET issued by the API after an authorisation check.
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: vaghty-minio
+    command: server /data --console-address ":9001"
+    environment:
+      # Dev-only root credentials. Production uses a per-environment service
+      # account and never the root user — see docs/mvp/03 §17.
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-vaghty}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-vaghty_minio_dev}
+    ports:
+      - '9000:9000' # S3 API
+      - '9001:9001' # console — never exposed publicly in production
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vaghty
+
+  # Database browser for local debugging. Was the one thing worth keeping from
+  # the deleted root docker-compose.dev.yml, which otherwise duplicated this
+  # file's container names with different credentials and a database that did
+  # not exist.
+  adminer:
+    image: adminer:latest
+    container_name: vaghty-adminer
+    restart: unless-stopped
+    ports:
+      - '8081:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - vaghty
+
   # Not started by a plain `docker compose up` (Phase 0 only requires
   # postgres+redis). Use `docker compose --profile full up --build` to also
   # run the API in a container, e.g. for a Phase 16 deployment smoke test.
@@ -80,6 +129,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  minio_data:
 
 networks:
   vaghty:

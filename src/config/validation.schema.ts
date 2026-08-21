@@ -125,6 +125,59 @@ export const configValidationSchema = Joi.object({
   UPLOAD_DIR: Joi.string().default('./uploads'),
   UPLOAD_MAX_PHOTOS: Joi.number().default(12),
   PUBLIC_BASE_URL: Joi.string().uri().default('http://localhost:3000'),
+
+  // Storage. `valid()` rather than a permissive string: an unknown driver must
+  // fail at boot, not resolve to a default. A silent fallback here is the same
+  // class of bug that made PAYMENT_PROVIDER=vandar use the mock gateway.
+  STORAGE_DRIVER: Joi.string().valid('local', 'minio').default('local'),
+  MINIO_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
+  MINIO_REGION: Joi.string().default('us-east-1'),
+  MINIO_ROOT_USER: Joi.string().allow('').optional(),
+  MINIO_ROOT_PASSWORD: Joi.string().allow('').optional(),
+  // Required only when the driver is actually minio, so a local-disk
+  // deployment is not forced to invent credentials it will never use.
+  MINIO_ACCESS_KEY: Joi.string().when('STORAGE_DRIVER', {
+    is: 'minio',
+    then: Joi.required(),
+    otherwise: Joi.string().allow('').default(''),
+  }),
+  MINIO_SECRET_KEY: Joi.string().when('STORAGE_DRIVER', {
+    is: 'minio',
+    then: Joi.required(),
+    otherwise: Joi.string().allow('').default(''),
+  }),
+  MINIO_BUCKET_PUBLIC: Joi.string().default('vaghty-public'),
+  MINIO_BUCKET_PRIVATE: Joi.string().default('vaghty-private'),
+  MINIO_PUBLIC_BASE_URL: Joi.string()
+    .uri()
+    .default('http://localhost:9000/vaghty-public'),
+  MINIO_PRESIGN_TTL_SECONDS: Joi.number().min(30).max(3600).default(120),
+
+  // Reverse proxy. A comma-separated CIDR list, or empty to trust nothing.
+  // `true` is deliberately NOT accepted — see doc 04 S1.
+  TRUSTED_PROXY_CIDRS: Joi.string()
+    .allow('')
+    .default('')
+    .custom((value: string, helpers) => {
+      const lowered = value.trim().toLowerCase();
+      if (lowered === 'true' || lowered === '*') {
+        return helpers.error('any.invalid');
+      }
+      return value;
+    })
+    .messages({
+      'any.invalid':
+        'TRUSTED_PROXY_CIDRS must be a CIDR list, never `true` or `*` — trusting every hop ' +
+        'derives request.ip from a client-supplied header and voids every IP rate limit.',
+    }),
+
+  // Database pool. Timeouts are bounded so a typo cannot disable them.
+  DB_POOL_MAX: Joi.number().min(2).max(200).default(20),
+  DB_STATEMENT_TIMEOUT_MS: Joi.number().min(1000).max(120_000).default(10_000),
+  DB_IDLE_IN_TXN_TIMEOUT_MS: Joi.number()
+    .min(1000)
+    .max(120_000)
+    .default(15_000),
   ADMIN_SEED_PHONE: Joi.string().default('+989000000000'),
   ADMIN_SEED_NAME: Joi.string().default('Vaghty Admin'),
   FRONTEND_PAYMENT_SUCCESS_URL: Joi.string()

@@ -14,6 +14,7 @@ import { AddPayoutAccountsAndSettlements1784600500000 } from './migrations/17846
 import { AddRefundsAndCredibility1784600600000 } from './migrations/1784600600000-AddRefundsAndCredibility';
 import { AddReconciliationRuns1784600700000 } from './migrations/1784600700000-AddReconciliationRuns';
 import { AddRevenueLines1784600800000 } from './migrations/1784600800000-AddRevenueLines';
+import { AddSettlementRequestedNotificationTemplate1787250100000 } from './migrations/1787250100000-AddSettlementRequestedNotificationTemplate';
 
 /**
  * Every migration, in execution order, as importable classes.
@@ -45,4 +46,5 @@ export const orderedMigrations = [
   AddRefundsAndCredibility1784600600000,
   AddReconciliationRuns1784600700000,
   AddRevenueLines1784600800000,
+  AddSettlementRequestedNotificationTemplate1787250100000,
 ];

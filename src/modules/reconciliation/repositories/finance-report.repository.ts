@@ -111,11 +111,28 @@ export class FinanceReportRepository {
                 COUNT(*)::bigint AS bookings,
                 COALESCE(SUM(r.total_price_rial), 0)::bigint AS gmv,
                 COALESCE(SUM(r.deposit_rial + COALESCE(r.guarantee_fee_rial, 0)), 0)::bigint AS captured,
-                COALESCE(SUM(COALESCE(r.settlement_platform_commission_rial, 0)), 0)::bigint AS commission,
+                -- settlement_platform_fee_rial, NOT ..._commission_rial: the
+                -- column has carried the Generation-2 "platform fee" name since
+                -- InitialSchema, and under Generation 3 it holds the commission
+                -- taken at settlement. The old name was never a real column, so
+                -- this endpoint returned a 500 on every call until the Day 1
+                -- smoke harness (scripts/ops/smoke-all-routes.ts) hit it.
+                COALESCE(SUM(COALESCE(r.settlement_platform_fee_rial, 0)), 0)::bigint AS commission,
                 COALESCE(SUM(COALESCE(r.guarantee_fee_rial, 0)), 0)::bigint AS guarantee
            FROM reservations r
           WHERE r.start_time >= $1 AND r.start_time < $2
-            AND r.status <> 'expired'
+            -- 'held', NOT 'expired'. There has never been an "expired" value in
+            -- reservations_status_enum: a hold that times out is transitioned to
+            -- "cancelled_client" by HoldExpiryProcessor. The original predicate
+            -- therefore threw 22P02 on every call, so this endpoint had never
+            -- once returned successfully before the Day 1 smoke harness.
+            --
+            -- "held" is the faithful modern reading of the original intent:
+            -- exclude rows that are not yet real bookings. Cancelled rows are
+            -- deliberately still counted, because a late cancellation forfeits a
+            -- deposit, and whether that belongs in GMV is a business question for
+            -- the revenue doc, not one to settle silently inside a bug fix.
+            AND r.status <> 'held'
           GROUP BY 1
           ORDER BY 1`,
         [from, to],

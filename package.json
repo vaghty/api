@@ -31,6 +31,8 @@
     "load:availability": "dotenv -e .env -- ts-node scripts/load/availability-sustained.load.ts",
     "load:otp": "dotenv -e .env -- ts-node scripts/load/otp-under-load.load.ts",
     "load:wallet-race": "ts-node scripts/load/wallet-debit-race.load.ts",
+    "smoke": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/smoke-all-routes.ts",
+    "schema:parity": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/schema-parity.ts",
     "ops:replay-payment-verification": "dotenv -e .env -- ts-node scripts/ops/replay-payment-verification.ts"
   },
   "engines": {

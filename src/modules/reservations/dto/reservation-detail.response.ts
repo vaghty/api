@@ -2,6 +2,13 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Reservation } from '../entities/reservation.entity';
 import { ReservationStatus } from '../../../common/enums';
 import { canExposeCounterpartyPhone } from '../../../common/utils/reservation-contact.util';
+import {
+  ProviderReservationMoneyResponse,
+  ReservationMoneyResponse,
+} from './reservation-money.response';
+
+/** Which serialisation of the money block the caller is entitled to. */
+export type ReservationViewerRole = 'client' | 'provider' | 'admin';
 
 export class ReservationLineItemSummary {
   @ApiProperty() serviceId: string;
@@ -56,8 +63,30 @@ export class ReservationDetailResponse {
   @ApiProperty({ type: [ReservationLineItemSummary] })
   lineItems: ReservationLineItemSummary[];
 
-  /** Requires the `provider`, `client`, and `lineItems` relations to already be loaded (i.e. built from findByIdWithDetails). */
-  static fromEntity(reservation: Reservation): ReservationDetailResponse {
+  /**
+   * The Generation-3 money block. Widens to
+   * `ProviderReservationMoneyResponse` (adding commission and settlement) when
+   * the caller is the provider or an admin.
+   *
+   * One class with a role-aware factory rather than two response classes: the
+   * `@ApiProperty` set then lives in exactly one place and the two shapes
+   * cannot drift apart, which is the failure mode that produced the Gen-2/Gen-3
+   * split this field exists to close.
+   */
+  @ApiProperty({ type: ReservationMoneyResponse })
+  money: ReservationMoneyResponse | ProviderReservationMoneyResponse;
+
+  /**
+   * Requires the `provider`, `client`, and `lineItems` relations to already be
+   * loaded (i.e. built from findByIdWithDetails).
+   *
+   * `viewer` defaults to 'client' — the narrower serialisation — so a new call
+   * site that forgets to pass it under-shares rather than leaking commission.
+   */
+  static fromEntity(
+    reservation: Reservation,
+    viewer: ReservationViewerRole = 'client',
+  ): ReservationDetailResponse {
     const response: ReservationDetailResponse = {
       id: reservation.id,
       status: reservation.status,
@@ -77,6 +106,10 @@ export class ReservationDetailResponse {
         durationMin: item.durationMinSnapshot,
         priceRial: item.priceRialSnapshot,
       })),
+      money:
+        viewer === 'client'
+          ? ReservationMoneyResponse.fromEntity(reservation)
+          : ProviderReservationMoneyResponse.fromEntity(reservation),
     };
     if (canExposeCounterpartyPhone(reservation.status)) {
       response.providerPhone = reservation.provider.phone;

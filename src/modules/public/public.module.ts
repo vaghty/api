@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ProvidersModule } from '../providers/providers.module';
+import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
 import { AvailabilityModule } from '../availability/availability.module';
 import { PublicController } from './public.controller';
 import { PublicConfigController } from './public-config.controller';
@@ -18,7 +19,7 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
  * DI container, the same reason AuthModule lists OtpThrottlerGuard.
  */
 @Module({
-  imports: [ProvidersModule, AvailabilityModule],
+  imports: [ProvidersModule, AvailabilityModule, PlatformSettingsModule],
   controllers: [PublicController, PublicConfigController],
   providers: [PublicService, PublicCacheService, PublicThrottlerGuard],
   exports: [PublicCacheService],

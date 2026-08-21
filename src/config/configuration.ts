@@ -21,6 +21,9 @@ export interface Config {
   };
   database: {
     url: string;
+    poolMax: number;
+    statementTimeoutMs: number;
+    idleInTransactionTimeoutMs: number;
   };
   redis: {
     url: string;
@@ -177,6 +180,29 @@ export interface Config {
     maxPhotos: number;
     publicBaseUrl: string;
   };
+  storage: {
+    /** 'local' | 'minio'. Bound by an explicit map that fails fast on anything else. */
+    driver: string;
+    minio: {
+      endpoint: string;
+      region: string;
+      accessKey: string;
+      secretKey: string;
+      bucketPublic: string;
+      bucketPrivate: string;
+      /** Where browsers load public objects from — the bucket/CDN edge, not the API. */
+      publicBaseUrl: string;
+      presignTtlSeconds: number;
+    };
+  };
+  security: {
+    /**
+     * CIDRs of reverse proxies permitted to set X-Forwarded-For. Empty = trust
+     * nothing. Never `true`: that derives request.ip from a client-controlled
+     * header and voids every IP rate limit (doc 04 S1).
+     */
+    trustedProxyCidrs: string[];
+  };
   frontend: {
     paymentSuccessUrl: string;
     paymentFailureUrl: string;
@@ -196,6 +222,15 @@ export default (): Config => ({
   },
   database: {
     url: process.env.DATABASE_URL || '',
+    poolMax: parseInt(process.env.DB_POOL_MAX || '20', 10),
+    statementTimeoutMs: parseInt(
+      process.env.DB_STATEMENT_TIMEOUT_MS || '10000',
+      10,
+    ),
+    idleInTransactionTimeoutMs: parseInt(
+      process.env.DB_IDLE_IN_TXN_TIMEOUT_MS || '15000',
+      10,
+    ),
   },
   redis: {
     url: process.env.REDIS_URL || '',
@@ -329,6 +364,33 @@ export default (): Config => ({
     dir: process.env.UPLOAD_DIR || './uploads',
     maxPhotos: parseInt(process.env.UPLOAD_MAX_PHOTOS || '12', 10),
     publicBaseUrl: process.env.PUBLIC_BASE_URL || 'http://localhost:3000',
+  },
+  storage: {
+    driver: process.env.STORAGE_DRIVER || 'local',
+    minio: {
+      endpoint: process.env.MINIO_ENDPOINT || 'http://localhost:9000',
+      region: process.env.MINIO_REGION || 'us-east-1',
+      accessKey: process.env.MINIO_ACCESS_KEY || '',
+      secretKey: process.env.MINIO_SECRET_KEY || '',
+      bucketPublic: process.env.MINIO_BUCKET_PUBLIC || 'vaghty-public',
+      bucketPrivate: process.env.MINIO_BUCKET_PRIVATE || 'vaghty-private',
+      publicBaseUrl:
+        process.env.MINIO_PUBLIC_BASE_URL ||
+        'http://localhost:9000/vaghty-public',
+      presignTtlSeconds: parseInt(
+        process.env.MINIO_PRESIGN_TTL_SECONDS || '120',
+        10,
+      ),
+    },
+  },
+  security: {
+    // Split/trim/drop-empties so `TRUSTED_PROXY_CIDRS=` yields [] rather than
+    // [''] — an empty string entry would be a CIDR nothing matches, but the
+    // array being non-empty changes how main.ts configures Fastify.
+    trustedProxyCidrs: (process.env.TRUSTED_PROXY_CIDRS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
   },
   frontend: {
     paymentSuccessUrl:
