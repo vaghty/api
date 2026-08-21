@@ -21,15 +21,16 @@ export class ProviderResponse {
 
   @ApiProperty() phone: string;
 
-  @ApiProperty({ nullable: true }) phoneVerifiedAt: Date | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  phoneVerifiedAt: Date | null;
 
   @ApiProperty() displayName: string;
 
   @ApiProperty({ enum: ProviderCategory }) category: ProviderCategory;
 
-  @ApiProperty({ nullable: true }) bio: string | null;
+  @ApiProperty({ type: String, nullable: true }) bio: string | null;
 
-  @ApiProperty({ nullable: true }) address: string | null;
+  @ApiProperty({ type: String, nullable: true }) address: string | null;
 
   @ApiProperty({ enum: ProviderStatus }) status: ProviderStatus;
 

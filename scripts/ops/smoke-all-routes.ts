@@ -148,7 +148,9 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     R('GET', `/public/providers/${f.providerUsername}/availability?date=${f.today}`, 'anon', [200, 400]),
     R('GET', `/public/providers/${f.providerUsername}/next-available?durationMin=30`, 'anon', [200]),
     R('GET', `/public/providers/__nope__`, 'anon', [404]),
-    R('GET', `/public/providers/${f.providerUsername}/quote?serviceIds=x`, 'anon', [...NOT_YET, 400], { note: 'D2-T04' }),
+    // Built D2-T04. A non-UUID serviceIds is a validation error, not a 404 —
+    // asserting 400 proves the route exists AND that its DTO is wired.
+    R('GET', `/public/providers/${f.providerUsername}/quote?serviceIds=x`, 'anon', [400]),
     R('GET', '/public/search?q=test', 'anon', NOT_YET, { note: 'D4-T09' }),
     R('GET', '/public/verticals', 'anon', NOT_YET, { note: 'D4-T10' }),
 
@@ -202,7 +204,8 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     ...(f.reservationId
       ? [
           R('GET', `/reservations/${f.reservationId}`, 'client', [200, 403, 404]),
-          R('GET', `/reservations/${f.reservationId}/cancellation-preview`, 'client', [...NOT_YET, 403], { note: 'D2-T05' }),
+          // Built D2-T05.
+          R('GET', `/reservations/${f.reservationId}/cancellation-preview`, 'client', [200, 403]),
         ]
       : []),
     R('GET', '/reservations/00000000-0000-4000-8000-000000000000', 'client', [403, 404]),

@@ -1,6 +1,10 @@
 import { Logger } from '@nestjs/common';
 import request from 'supertest';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { normalizeIranPhone } from '../../src/common/utils/phone.util';
 
@@ -29,7 +33,9 @@ describe('refresh-token rotation and family-kill on reuse', () => {
     await stopTestInfra(infra);
   });
 
-  async function verifyWithScrapedCode(phone: string): Promise<{ accessToken: string; refreshToken: string }> {
+  async function verifyWithScrapedCode(
+    phone: string,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const logged: string[] = [];
     const logSpy = jest
       .spyOn(Logger.prototype, 'log')
@@ -43,10 +49,14 @@ describe('refresh-token rotation and family-kill on reuse', () => {
         .send({ phone, role: 'client' });
       expect(res.status).toBe(201);
       const normalizedPhone = normalizeIranPhone(phone);
-      const smsLine = logged.find((line) => line.includes('MOCK SMS') && line.includes(normalizedPhone));
+      const smsLine = logged.find(
+        (line) => line.includes('MOCK SMS') && line.includes(normalizedPhone),
+      );
       const match = smsLine?.match(/\b(\d{5})\b/);
       if (!match) {
-        throw new Error(`Could not scrape OTP code from mock SMS log: ${JSON.stringify(logged)}`);
+        throw new Error(
+          `Could not scrape OTP code from mock SMS log: ${JSON.stringify(logged)}`,
+        );
       }
       code = match[1];
     } finally {
@@ -57,7 +67,10 @@ describe('refresh-token rotation and family-kill on reuse', () => {
       .post('/api/v1/auth/otp/verify')
       .send({ phone, role: 'client', code });
     expect(verifyRes.status).toBe(201);
-    return { accessToken: verifyRes.body.accessToken, refreshToken: verifyRes.body.refreshToken };
+    return {
+      accessToken: verifyRes.body.accessToken,
+      refreshToken: verifyRes.body.refreshToken,
+    };
   }
 
   it('rotates on refresh; replaying the rotated-away token kills the WHOLE family, including the legitimate new token', async () => {

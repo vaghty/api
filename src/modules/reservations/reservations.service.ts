@@ -10,6 +10,9 @@ import {
   computeRemainder,
 } from '../pricing/deposit.calculator';
 import { computeGuaranteeFee } from '../pricing/guarantee-fee.calculator';
+import { decideCancellation } from '../pricing/cancellation.calculator';
+import { applyBasisPoints } from '../../common/utils/basis-points.util';
+import { CancellationPreviewResponse } from './dto/cancellation-preview.response';
 import { LedgerService } from '../ledger/ledger.service';
 import { SettlementService } from './settlement.service';
 import { SettlementRequestRepository } from './repositories/settlement-request.repository';
@@ -42,7 +45,10 @@ import { ConfirmReservationResponse } from './dto/confirm-reservation.response';
 import { RescheduleReservationDto } from './dto/reschedule-reservation.dto';
 import { ReservationOutcome } from './dto/record-outcome.dto';
 import { DisputeResponse } from './dto/dispute.response';
-import { ReservationDetailResponse } from './dto/reservation-detail.response';
+import {
+  ReservationDetailResponse,
+  ReservationViewerRole,
+} from './dto/reservation-detail.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { isPostgresErrorCode } from '../../common/utils/postgres-error.util';
 import {
@@ -311,13 +317,19 @@ export class ReservationsService {
   }
 
   /** GET /reservations/:id. Ownership already enforced by the controller's guard. */
-  async getById(id: string): Promise<ReservationDetailResponse> {
+  async getById(
+    id: string,
+    // Same shape as cancel()'s callerRole. Drives which money serialisation
+    // the caller gets: commission and settlement are provider-side facts and
+    // must not appear on a client's own reservation detail.
+    viewer: ReservationViewerRole = 'client',
+  ): Promise<ReservationDetailResponse> {
     const reservation =
       await this.reservationRepository.findByIdWithDetails(id);
     if (!reservation) {
       throw new DomainException('NOT_FOUND');
     }
-    return ReservationDetailResponse.fromEntity(reservation);
+    return ReservationDetailResponse.fromEntity(reservation, viewer);
   }
 
   /**
@@ -734,10 +746,86 @@ export class ReservationsService {
   }
 
   /**
-   * POST /reservations/:id/cancel. Client cancellation is window-restricted
-   * (product decision: inside the window the client is simply blocked, no
-   * forfeit — refunds are a manual admin matter in v1); provider cancellation
-   * is allowed anytime.
+   * GET /reservations/:id/cancellation-preview — price the cancellation without
+   * performing it.
+   *
+   * Reproduces SettlementService's `client_cancel` branch exactly: the same
+   * `decideCancellation` call, the same snapshot columns, and the same live
+   * escrow balance read from the ledger rather than recomputed. If these two
+   * ever disagree, the client was quoted one number and charged another, so
+   * they are deliberately built from the same inputs in the same order.
+   *
+   * Read-only: no transaction, no lock, no state change.
+   */
+  async previewCancellation(id: string): Promise<CancellationPreviewResponse> {
+    const reservation = await this.reservationRepository.findById(id);
+    if (!reservation) {
+      throw new DomainException('NOT_FOUND');
+    }
+
+    const escrowedRial = await this.ledger.getBalance({
+      kind: LedgerAccountKind.ESCROW,
+      ownerType: LedgerOwnerType.RESERVATION,
+      ownerId: reservation.id,
+    });
+
+    const now = new Date();
+    const outcome = decideCancellation({
+      depositFloorRial: applyBasisPoints(
+        reservation.totalPriceRial,
+        reservation.depositFloorBp,
+      ),
+      escrowedRial,
+      guaranteeFeeRial: reservation.guaranteeFeeRial,
+      startTime: reservation.startTime,
+      now,
+      farHours: reservation.cancelFarHours,
+      nearHours: reservation.cancelNearHours,
+      midPenaltyBp: reservation.cancelMidPenaltyBp,
+      isNoShow: false,
+    });
+
+    const hoursUntilStart =
+      (reservation.startTime.getTime() - now.getTime()) / 3_600_000;
+
+    // When the next boundary falls, so a UI can say "free until Tuesday 09:00"
+    // instead of manufacturing urgency. Null once the worst tier is reached —
+    // there is nothing further to warn about.
+    const hoursUntilNextTier =
+      hoursUntilStart > reservation.cancelFarHours
+        ? hoursUntilStart - reservation.cancelFarHours
+        : hoursUntilStart >= reservation.cancelNearHours
+          ? hoursUntilStart - reservation.cancelNearHours
+          : null;
+
+    return {
+      tier: outcome.tier,
+      hoursUntilStart: Math.round(hoursUntilStart * 10) / 10,
+      hoursUntilNextTier:
+        hoursUntilNextTier === null
+          ? null
+          : Math.round(hoursUntilNextTier * 10) / 10,
+      penaltyRial: outcome.providerPenaltyRial,
+      refundRial: outcome.clientRefundRial,
+      guaranteeFeeRefundRial: outcome.guaranteeFeeRefundRial,
+      escrowedRial,
+      // Mirrors cancel()'s own precondition. False only for a terminal state —
+      // never because the appointment is close.
+      cancellable: reservation.status === ReservationStatus.CONFIRMED,
+    };
+  }
+
+  /**
+   * POST /reservations/:id/cancel.
+   *
+   * A client may ALWAYS cancel — the four-tier policy prices the cancellation
+   * rather than forbidding it, and SettlementService moves the money. Provider
+   * cancellation is likewise allowed anytime and additionally compensates the
+   * client out of the provider's own wallet.
+   *
+   * (This comment previously described the pre-pivot rule — "inside the window
+   * the client is simply blocked, no forfeit, refunds are a manual admin
+   * matter" — which the code beneath it had already stopped doing.)
    */
   async cancel(id: string, callerRole: 'client' | 'provider'): Promise<void> {
     const cancelled = await this.dataSource.transaction(async (em) => {

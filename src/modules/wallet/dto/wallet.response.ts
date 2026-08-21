@@ -25,7 +25,7 @@ export class WalletEntryResponse {
   @ApiProperty({ description: 'What caused the movement.' })
   reason: string;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ type: String, nullable: true })
   reservationId: string | null;
 
   @ApiProperty() occurredAt: Date;

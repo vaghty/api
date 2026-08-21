@@ -1,13 +1,20 @@
 import { DataSource } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
-import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import {
+  PostgreSqlContainer,
+  StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
 import { entities } from '../../src/database/entities';
 import { orderedMigrations } from '../../src/database/migrations';
 import { Provider } from '../../src/modules/providers/entities/provider.entity';
 import { Client } from '../../src/modules/clients/entities/client.entity';
 import { Reservation } from '../../src/modules/reservations/entities/reservation.entity';
 import { WorkingHours } from '../../src/modules/providers/entities/working-hours.entity';
-import { ProviderStatus, ProviderCategory, ReservationStatus } from '../../src/common/enums';
+import {
+  ProviderStatus,
+  ProviderCategory,
+  ReservationStatus,
+} from '../../src/common/enums';
 
 // Spinning up a real Postgres and running migrations can take longer than
 // Jest's 5s default, especially on a cold Docker image pull.
@@ -70,7 +77,9 @@ describe('Postgres exclusion constraints', () => {
 
     client = await dataSource
       .getRepository(Client)
-      .save(dataSource.getRepository(Client).create({ phone: '+989350000001' }));
+      .save(
+        dataSource.getRepository(Client).create({ phone: '+989350000001' }),
+      );
   });
 
   afterAll(async () => {
@@ -79,7 +88,9 @@ describe('Postgres exclusion constraints', () => {
   });
 
   /** Asserts a promise rejects with the Postgres exclusion-violation error code. */
-  async function expectExclusionViolation(promise: Promise<unknown>): Promise<void> {
+  async function expectExclusionViolation(
+    promise: Promise<unknown>,
+  ): Promise<void> {
     await expect(promise).rejects.toMatchObject({ code: '23P01' });
   }
 
@@ -93,7 +104,9 @@ describe('Postgres exclusion constraints', () => {
     return dataSource.getRepository(Reservation).create({
       providerId,
       clientId: client.id,
-      startTime: new Date(`${day}T${String(startHour).padStart(2, '0')}:00:00Z`),
+      startTime: new Date(
+        `${day}T${String(startHour).padStart(2, '0')}:00:00Z`,
+      ),
       endTime: new Date(`${day}T${String(endHour).padStart(2, '0')}:00:00Z`),
       totalPriceRial: 100_000,
       // NOT NULL since the platform fee was introduced. Irrelevant to
@@ -109,65 +122,121 @@ describe('Postgres exclusion constraints', () => {
       const repo = dataSource.getRepository(Reservation);
       await repo.save(reservationAt(providerA.id, 9, 10));
 
-      await expectExclusionViolation(repo.save(reservationAt(providerA.id, 9, 10)));
+      await expectExclusionViolation(
+        repo.save(reservationAt(providerA.id, 9, 10)),
+      );
     });
 
     it('rejects an overlapping confirmed reservation for the same provider', async () => {
       const repo = dataSource.getRepository(Reservation);
-      await repo.save(reservationAt(providerA.id, 11, 12, ReservationStatus.HELD));
+      await repo.save(
+        reservationAt(providerA.id, 11, 12, ReservationStatus.HELD),
+      );
 
       await expectExclusionViolation(
-        repo.save(reservationAt(providerA.id, 11, 12, ReservationStatus.CONFIRMED)),
+        repo.save(
+          reservationAt(providerA.id, 11, 12, ReservationStatus.CONFIRMED),
+        ),
       );
     });
 
     it('allows an overlapping row when the existing row is cancelled (terminal states exempt)', async () => {
       const repo = dataSource.getRepository(Reservation);
-      await repo.save(reservationAt(providerA.id, 13, 14, ReservationStatus.CANCELLED_CLIENT));
+      await repo.save(
+        reservationAt(providerA.id, 13, 14, ReservationStatus.CANCELLED_CLIENT),
+      );
 
-      await expect(repo.save(reservationAt(providerA.id, 13, 14))).resolves.toBeDefined();
+      await expect(
+        repo.save(reservationAt(providerA.id, 13, 14)),
+      ).resolves.toBeDefined();
     });
 
     it('allows an adjacent reservation — tstzrange is half-open [start, end)', async () => {
       const repo = dataSource.getRepository(Reservation);
       await repo.save(reservationAt(providerA.id, 15, 16));
 
-      await expect(repo.save(reservationAt(providerA.id, 16, 17))).resolves.toBeDefined();
+      await expect(
+        repo.save(reservationAt(providerA.id, 16, 17)),
+      ).resolves.toBeDefined();
     });
 
     it('allows the same overlapping range for a different provider', async () => {
       const repo = dataSource.getRepository(Reservation);
       await repo.save(reservationAt(providerA.id, 17, 18));
 
-      await expect(repo.save(reservationAt(providerB.id, 17, 18))).resolves.toBeDefined();
+      await expect(
+        repo.save(reservationAt(providerB.id, 17, 18)),
+      ).resolves.toBeDefined();
     });
   });
 
   describe('no_overlapping_working_hours', () => {
     it('rejects overlapping ranges for the same provider and day of week', async () => {
       const repo = dataSource.getRepository(WorkingHours);
-      await repo.save(repo.create({ providerId: providerA.id, dayOfWeek: 1, startTime: '09:00', endTime: '13:00' }));
+      await repo.save(
+        repo.create({
+          providerId: providerA.id,
+          dayOfWeek: 1,
+          startTime: '09:00',
+          endTime: '13:00',
+        }),
+      );
 
       await expectExclusionViolation(
-        repo.save(repo.create({ providerId: providerA.id, dayOfWeek: 1, startTime: '12:00', endTime: '14:00' })),
+        repo.save(
+          repo.create({
+            providerId: providerA.id,
+            dayOfWeek: 1,
+            startTime: '12:00',
+            endTime: '14:00',
+          }),
+        ),
       );
     });
 
     it('allows the same range on a different day of week', async () => {
       const repo = dataSource.getRepository(WorkingHours);
-      await repo.save(repo.create({ providerId: providerA.id, dayOfWeek: 2, startTime: '09:00', endTime: '13:00' }));
+      await repo.save(
+        repo.create({
+          providerId: providerA.id,
+          dayOfWeek: 2,
+          startTime: '09:00',
+          endTime: '13:00',
+        }),
+      );
 
       await expect(
-        repo.save(repo.create({ providerId: providerA.id, dayOfWeek: 3, startTime: '09:00', endTime: '13:00' })),
+        repo.save(
+          repo.create({
+            providerId: providerA.id,
+            dayOfWeek: 3,
+            startTime: '09:00',
+            endTime: '13:00',
+          }),
+        ),
       ).resolves.toBeDefined();
     });
 
     it('allows an adjacent range on the same day (lunch-break style split)', async () => {
       const repo = dataSource.getRepository(WorkingHours);
-      await repo.save(repo.create({ providerId: providerA.id, dayOfWeek: 4, startTime: '09:00', endTime: '13:00' }));
+      await repo.save(
+        repo.create({
+          providerId: providerA.id,
+          dayOfWeek: 4,
+          startTime: '09:00',
+          endTime: '13:00',
+        }),
+      );
 
       await expect(
-        repo.save(repo.create({ providerId: providerA.id, dayOfWeek: 4, startTime: '13:00', endTime: '15:00' })),
+        repo.save(
+          repo.create({
+            providerId: providerA.id,
+            dayOfWeek: 4,
+            startTime: '13:00',
+            endTime: '15:00',
+          }),
+        ),
       ).resolves.toBeDefined();
     });
   });

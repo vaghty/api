@@ -1,5 +1,9 @@
 import { JwtService } from '@nestjs/jwt';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { createFixtures, Fixtures } from '../support/fixtures';
 import { PayoutsService } from '../../src/modules/payouts/payouts.service';
@@ -64,7 +68,9 @@ describe('payout aggregation — payable-set correctness', () => {
     // held/confirmed, so the exclusion constraint never applies regardless
     // of overlap; the increment is only for readable, distinct timestamps.
     seedOffsetMinutes += 60;
-    const startTime = new Date(new Date('2026-08-05T00:00:00Z').getTime() + seedOffsetMinutes * 60_000);
+    const startTime = new Date(
+      new Date('2026-08-05T00:00:00Z').getTime() + seedOffsetMinutes * 60_000,
+    );
     const endTime = new Date(startTime.getTime() + 30 * 60_000);
     return repo.save(
       repo.create({
@@ -111,21 +117,71 @@ describe('payout aggregation — payable-set correctness', () => {
     const provider = await fixtures.createApprovedProvider();
     const client = await fixtures.createClient();
 
-    const completed = await seedReservation(provider.id, client.id, ReservationStatus.COMPLETED, 100_000);
-    const noShowNoDispute = await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_CLIENT, 200_000);
-    const noShowUpheld = await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_CLIENT, 300_000);
-    const noShowOverturned = await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_CLIENT, 400_000);
-    const noShowOpenDispute = await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_CLIENT, 500_000);
-    await seedReservation(provider.id, client.id, ReservationStatus.CANCELLED_PROVIDER, 600_000);
-    await seedReservation(provider.id, client.id, ReservationStatus.CANCELLED_CLIENT, 700_000,
+    const completed = await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.COMPLETED,
+      100_000,
+    );
+    const noShowNoDispute = await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.NO_SHOW_CLIENT,
+      200_000,
+    );
+    const noShowUpheld = await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.NO_SHOW_CLIENT,
+      300_000,
+    );
+    const noShowOverturned = await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.NO_SHOW_CLIENT,
+      400_000,
+    );
+    const noShowOpenDispute = await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.NO_SHOW_CLIENT,
+      500_000,
+    );
+    await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.CANCELLED_PROVIDER,
+      600_000,
+    );
+    await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.CANCELLED_CLIENT,
+      700_000,
       // Early cancellation: no penalty, so nothing is owed to the
       // provider. A LATE cancellation would settle a penalty and would
       // legitimately appear in a payout.
-      0);
-    await seedReservation(provider.id, client.id, ReservationStatus.NO_SHOW_PROVIDER, 800_000);
+      0,
+    );
+    await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.NO_SHOW_PROVIDER,
+      800_000,
+    );
 
-    await seedDispute(noShowUpheld, client.id, DisputeStatus.RESOLVED, DisputeResolution.UPHELD);
-    await seedDispute(noShowOverturned, client.id, DisputeStatus.RESOLVED, DisputeResolution.OVERTURNED);
+    await seedDispute(
+      noShowUpheld,
+      client.id,
+      DisputeStatus.RESOLVED,
+      DisputeResolution.UPHELD,
+    );
+    await seedDispute(
+      noShowOverturned,
+      client.id,
+      DisputeStatus.RESOLVED,
+      DisputeResolution.OVERTURNED,
+    );
     await seedDispute(noShowOpenDispute, client.id, DisputeStatus.OPEN, null);
 
     const payoutsService = testApp.app.get(PayoutsService);
@@ -134,8 +190,12 @@ describe('payout aggregation — payable-set correctness', () => {
     expect(result.createdCount).toBe(1); // one provider, one new payout
     const payout = result.payouts[0];
     const payoutRepository = testApp.app.get(PayoutRepository);
-    const withLineItems = await payoutRepository.findByIdWithLineItems(payout.id);
-    const payableReservationIds = (withLineItems?.lineItems ?? []).map((li) => li.reservationId).sort();
+    const withLineItems = await payoutRepository.findByIdWithLineItems(
+      payout.id,
+    );
+    const payableReservationIds = (withLineItems?.lineItems ?? [])
+      .map((li) => li.reservationId)
+      .sort();
 
     expect(payableReservationIds).toEqual(
       [completed.id, noShowNoDispute.id, noShowUpheld.id].sort(),
@@ -148,7 +208,12 @@ describe('payout aggregation — payable-set correctness', () => {
   it('running aggregation twice with no new payable reservations creates nothing new (findPayableInPeriod already excludes paid-out rows)', async () => {
     const provider = await fixtures.createApprovedProvider();
     const client = await fixtures.createClient();
-    await seedReservation(provider.id, client.id, ReservationStatus.COMPLETED, 100_000);
+    await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.COMPLETED,
+      100_000,
+    );
 
     const payoutsService = testApp.app.get(PayoutsService);
     const first = await payoutsService.runAggregation(period);
@@ -168,7 +233,12 @@ describe('payout aggregation — payable-set correctness', () => {
   it('a NEW payable reservation for a provider who already has a payout this period is folded into the "already existing" branch, not a duplicate payout', async () => {
     const provider = await fixtures.createApprovedProvider();
     const client = await fixtures.createClient();
-    await seedReservation(provider.id, client.id, ReservationStatus.COMPLETED, 100_000);
+    await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.COMPLETED,
+      100_000,
+    );
 
     const payoutsService = testApp.app.get(PayoutsService);
     const first = await payoutsService.runAggregation(period);
@@ -177,21 +247,35 @@ describe('payout aggregation — payable-set correctness', () => {
     // A second reservation becomes payable for the SAME provider+period
     // after the first run (e.g. recorded slightly later) — this provider
     // now has both an existing payout AND a fresh payable reservation.
-    await seedReservation(provider.id, client.id, ReservationStatus.COMPLETED, 50_000);
+    await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.COMPLETED,
+      50_000,
+    );
 
     const second = await payoutsService.runAggregation(period);
     expect(second.createdCount).toBe(0);
     expect(second.alreadyExistingCount).toBe(1);
 
     const payoutRepository = testApp.app.get(PayoutRepository);
-    const [existingPayouts] = await payoutRepository.listByProviderPaged(provider.id, 1, 10);
+    const [existingPayouts] = await payoutRepository.listByProviderPaged(
+      provider.id,
+      1,
+      10,
+    );
     expect(existingPayouts).toHaveLength(1); // never a second payout row for the same provider+period
   });
 
   it('a reservation forced into two payout line items violates the unique index — structurally impossible to double-pay', async () => {
     const provider = await fixtures.createApprovedProvider();
     const client = await fixtures.createClient();
-    const reservation = await seedReservation(provider.id, client.id, ReservationStatus.COMPLETED, 100_000);
+    const reservation = await seedReservation(
+      provider.id,
+      client.id,
+      ReservationStatus.COMPLETED,
+      100_000,
+    );
 
     const payoutRepository = testApp.dataSource.getRepository(Payout);
     const payoutA = await payoutRepository.save(
@@ -213,12 +297,20 @@ describe('payout aggregation — payable-set correctness', () => {
 
     const lineItemRepo = testApp.dataSource.getRepository(PayoutLineItem);
     await lineItemRepo.save(
-      lineItemRepo.create({ payoutId: payoutA.id, reservationId: reservation.id, amountRial: 100_000 }),
+      lineItemRepo.create({
+        payoutId: payoutA.id,
+        reservationId: reservation.id,
+        amountRial: 100_000,
+      }),
     );
 
     await expect(
       lineItemRepo.save(
-        lineItemRepo.create({ payoutId: payoutB.id, reservationId: reservation.id, amountRial: 100_000 }),
+        lineItemRepo.create({
+          payoutId: payoutB.id,
+          reservationId: reservation.id,
+          amountRial: 100_000,
+        }),
       ),
     ).rejects.toMatchObject({ code: '23505' });
   });

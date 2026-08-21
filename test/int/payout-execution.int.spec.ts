@@ -1,6 +1,10 @@
 import { randomUUID } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { createFixtures, Fixtures } from '../support/fixtures';
 import { LedgerService } from '../../src/modules/ledger/ledger.service';
@@ -168,7 +172,11 @@ describe('payout execution', () => {
         kind: LedgerTransactionKind.ESCROW_RELEASE,
         idempotencyKey: `seed:${randomUUID()}`,
         legs: [
-          { kind: LedgerAccountKind.CASH_VANDAR, ...platform, amountRial: 500_000 },
+          {
+            kind: LedgerAccountKind.CASH_VANDAR,
+            ...platform,
+            amountRial: 500_000,
+          },
           {
             kind: LedgerAccountKind.PROVIDER_WALLET,
             ownerType: LedgerOwnerType.PROVIDER,

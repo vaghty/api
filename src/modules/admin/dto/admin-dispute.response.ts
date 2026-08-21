@@ -38,11 +38,12 @@ export class AdminDisputeResponse {
 
   @ApiProperty() reason: string;
 
-  @ApiProperty({ nullable: true }) resolutionNote: string | null;
+  @ApiProperty({ type: String, nullable: true }) resolutionNote: string | null;
 
   @ApiProperty() createdAt: Date;
 
-  @ApiProperty({ nullable: true }) resolvedAt: Date | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  resolvedAt: Date | null;
 
   @ApiProperty() reservationId: string;
 
@@ -68,7 +69,7 @@ export class AdminDisputeResponse {
 
   @ApiProperty() clientId: string;
 
-  @ApiProperty({ nullable: true }) clientName: string | null;
+  @ApiProperty({ type: String, nullable: true }) clientName: string | null;
 
   @ApiProperty() clientPhone: string;
 

@@ -34,7 +34,11 @@ import { ServiceRepository } from '../src/modules/providers/repositories/service
 import { ExceptionRepository } from '../src/modules/providers/repositories/exception.repository';
 import { ProviderPhotoRepository } from '../src/modules/providers/repositories/provider-photo.repository';
 import { ClientRepository } from '../src/modules/clients/repositories/client.repository';
-import { ExceptionType, Language, ReservationStatus } from '../src/common/enums';
+import {
+  ExceptionType,
+  Language,
+  ReservationStatus,
+} from '../src/common/enums';
 
 jest.setTimeout(120_000);
 
@@ -86,7 +90,11 @@ describe('Providers module (e2e)', () => {
     return providerRepository.createVerified(nextProviderPhone(), Language.FA);
   }
   function providerToken(provider: Provider): string {
-    return jwt.sign({ sub: provider.id, role: 'provider', phone: provider.phone });
+    return jwt.sign({
+      sub: provider.id,
+      role: 'provider',
+      phone: provider.phone,
+    });
   }
   function clientToken(): string {
     return jwt.sign({
@@ -191,9 +199,15 @@ describe('Providers module (e2e)', () => {
     // Seeding repositories are instantiated directly against the same
     // DataSource Nest is using (bypassing DI export visibility entirely),
     // matching the existing db-spec convention.
-    providerRepository = new ProviderRepository(dataSource.getRepository(Provider));
-    serviceRepository = new ServiceRepository(dataSource.getRepository(Service));
-    exceptionRepository = new ExceptionRepository(dataSource.getRepository(Exception));
+    providerRepository = new ProviderRepository(
+      dataSource.getRepository(Provider),
+    );
+    serviceRepository = new ServiceRepository(
+      dataSource.getRepository(Service),
+    );
+    exceptionRepository = new ExceptionRepository(
+      dataSource.getRepository(Exception),
+    );
     providerPhotoRepository = new ProviderPhotoRepository(
       dataSource.getRepository(ProviderPhoto),
     );
@@ -211,7 +225,10 @@ describe('Providers module (e2e)', () => {
   });
 
   describe('role rejection: a client JWT gets 403 on every /providers/me/* route', () => {
-    const routes: Array<{ method: 'get' | 'post' | 'patch' | 'put' | 'delete'; path: string }> = [
+    const routes: Array<{
+      method: 'get' | 'post' | 'patch' | 'put' | 'delete';
+      path: string;
+    }> = [
       { method: 'get', path: '' },
       { method: 'patch', path: '' },
       { method: 'post', path: '/username' },
@@ -229,14 +246,17 @@ describe('Providers module (e2e)', () => {
       { method: 'get', path: '/reservations' },
     ];
 
-    it.each(routes)('$method $path -> 403 FORBIDDEN', async ({ method, path }) => {
-      const res = await request(app.getHttpServer())
-        [method](`${API}${path}`)
-        .set('Authorization', `Bearer ${clientToken()}`)
-        .send({});
-      expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('FORBIDDEN');
-    });
+    it.each(routes)(
+      '$method $path -> 403 FORBIDDEN',
+      async ({ method, path }) => {
+        const res = await request(app.getHttpServer())
+          [method](`${API}${path}`)
+          .set('Authorization', `Bearer ${clientToken()}`)
+          .send({});
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('FORBIDDEN');
+      },
+    );
   });
 
   describe('foreign provider ownership -> 404 (never 403)', () => {
@@ -384,7 +404,10 @@ describe('Providers module (e2e)', () => {
       const res = await request(app.getHttpServer())
         .post(`${API}/photos`)
         .set('Authorization', `Bearer ${providerToken(provider)}`)
-        .attach('file', fakeExeBuffer(), { filename: 'photo.jpg', contentType: 'image/jpeg' });
+        .attach('file', fakeExeBuffer(), {
+          filename: 'photo.jpg',
+          contentType: 'image/jpeg',
+        });
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe('INVALID_FILE_TYPE');
     });
@@ -394,7 +417,10 @@ describe('Providers module (e2e)', () => {
       const res = await request(app.getHttpServer())
         .post(`${API}/photos`)
         .set('Authorization', `Bearer ${providerToken(provider)}`)
-        .attach('file', jpegBuffer(6 * 1024 * 1024), { filename: 'photo.jpg', contentType: 'image/jpeg' });
+        .attach('file', jpegBuffer(6 * 1024 * 1024), {
+          filename: 'photo.jpg',
+          contentType: 'image/jpeg',
+        });
       expect(res.status).toBe(413);
       expect(res.body.error.code).toBe('FILE_TOO_LARGE');
     });
@@ -407,14 +433,20 @@ describe('Providers module (e2e)', () => {
         const ok = await request(app.getHttpServer())
           .post(`${API}/photos`)
           .set('Authorization', `Bearer ${token}`)
-          .attach('file', jpegBuffer(), { filename: `photo-${i}.jpg`, contentType: 'image/jpeg' });
+          .attach('file', jpegBuffer(), {
+            filename: `photo-${i}.jpg`,
+            contentType: 'image/jpeg',
+          });
         expect(ok.status).toBe(201);
       }
 
       const third = await request(app.getHttpServer())
         .post(`${API}/photos`)
         .set('Authorization', `Bearer ${token}`)
-        .attach('file', jpegBuffer(), { filename: 'photo-2.jpg', contentType: 'image/jpeg' });
+        .attach('file', jpegBuffer(), {
+          filename: 'photo-2.jpg',
+          contentType: 'image/jpeg',
+        });
       expect(third.status).toBe(422);
       expect(third.body.error.code).toBe('PHOTO_LIMIT_REACHED');
     });
@@ -426,7 +458,10 @@ describe('Providers module (e2e)', () => {
       const uploadRes = await request(app.getHttpServer())
         .post(`${API}/photos`)
         .set('Authorization', `Bearer ${token}`)
-        .attach('file', jpegBuffer(), { filename: 'photo.jpg', contentType: 'image/jpeg' });
+        .attach('file', jpegBuffer(), {
+          filename: 'photo.jpg',
+          contentType: 'image/jpeg',
+        });
       expect(uploadRes.status).toBe(201);
 
       const url: string = uploadRes.body.url;
@@ -489,13 +524,17 @@ describe('Providers module (e2e)', () => {
           ],
         });
       expect(put.status).toBe(200);
-      const putDay3 = put.body.workingHours.find((d: { dayOfWeek: number }) => d.dayOfWeek === 3);
+      const putDay3 = put.body.workingHours.find(
+        (d: { dayOfWeek: number }) => d.dayOfWeek === 3,
+      );
       expect(putDay3.ranges).toHaveLength(2);
 
       const get = await request(app.getHttpServer())
         .get(`${API}/working-hours`)
         .set('Authorization', `Bearer ${token}`);
-      const getDay3 = get.body.find((d: { dayOfWeek: number }) => d.dayOfWeek === 3);
+      const getDay3 = get.body.find(
+        (d: { dayOfWeek: number }) => d.dayOfWeek === 3,
+      );
       expect(getDay3.ranges).toHaveLength(2);
     });
   });
@@ -541,7 +580,9 @@ describe('Providers module (e2e)', () => {
       const list = await request(app.getHttpServer())
         .get(`${API}/services`)
         .set('Authorization', `Bearer ${token}`);
-      const found = list.body.find((s: { id: string }) => s.id === created.body.id);
+      const found = list.body.find(
+        (s: { id: string }) => s.id === created.body.id,
+      );
       expect(found).toBeDefined();
       expect(found.active).toBe(false);
     });
@@ -551,7 +592,10 @@ describe('Providers module (e2e)', () => {
     it('omits clientPhone for a held reservation, includes it once confirmed', async () => {
       const provider = await seedProvider();
       const token = providerToken(provider);
-      const client = await clientRepository.createVerified(nextClientPhone(), Language.FA);
+      const client = await clientRepository.createVerified(
+        nextClientPhone(),
+        Language.FA,
+      );
 
       const held = await dataSource.getRepository(Reservation).save(
         dataSource.getRepository(Reservation).create({
@@ -581,8 +625,12 @@ describe('Providers module (e2e)', () => {
         .set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(200);
 
-      const heldRow = res.body.items.find((r: { id: string }) => r.id === held.id);
-      const confirmedRow = res.body.items.find((r: { id: string }) => r.id === confirmed.id);
+      const heldRow = res.body.items.find(
+        (r: { id: string }) => r.id === held.id,
+      );
+      const confirmedRow = res.body.items.find(
+        (r: { id: string }) => r.id === confirmed.id,
+      );
       expect(heldRow.clientPhone).toBeUndefined();
       expect(confirmedRow.clientPhone).toBe(client.phone);
     });

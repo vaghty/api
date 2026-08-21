@@ -1,6 +1,9 @@
 import { DataSource } from 'typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
-import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import {
+  PostgreSqlContainer,
+  StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
 import { entities } from '../../src/database/entities';
 import { orderedMigrations } from '../../src/database/migrations';
 import { Client } from '../../src/modules/clients/entities/client.entity';
@@ -34,7 +37,6 @@ const PRICING_SNAPSHOT = {
   disputeWindowHours: 24,
   providerCompensationRateBp: 1_000,
 };
-
 
 /**
  * Phase 2 Definition of Done smoke test: proves the repository layer (not
@@ -74,7 +76,9 @@ describe('Repository smoke test (Phase 2 DoD)', () => {
     await dataSource.runMigrations();
 
     clientRepository = new ClientRepository(dataSource.getRepository(Client));
-    providerRepository = new ProviderRepository(dataSource.getRepository(Provider));
+    providerRepository = new ProviderRepository(
+      dataSource.getRepository(Provider),
+    );
     reservationRepository = new ReservationRepository(
       dataSource.getRepository(Reservation),
     );
@@ -86,7 +90,10 @@ describe('Repository smoke test (Phase 2 DoD)', () => {
   });
 
   it('ClientRepository.createVerified + findByPhone round-trip', async () => {
-    const created = await clientRepository.createVerified('+989120000010', Language.FA);
+    const created = await clientRepository.createVerified(
+      '+989120000010',
+      Language.FA,
+    );
     const found = await clientRepository.findByPhone('+989120000010');
 
     expect(found?.id).toBe(created.id);
@@ -95,8 +102,14 @@ describe('Repository smoke test (Phase 2 DoD)', () => {
   });
 
   it('ReservationRepository.insertHold + findManyOverlapping agree with each other', async () => {
-    const provider = await providerRepository.createVerified('+989120000020', Language.FA);
-    const client = await clientRepository.createVerified('+989120000030', Language.FA);
+    const provider = await providerRepository.createVerified(
+      '+989120000020',
+      Language.FA,
+    );
+    const client = await clientRepository.createVerified(
+      '+989120000030',
+      Language.FA,
+    );
 
     const start = new Date('2026-09-01T09:00:00Z');
     const end = new Date('2026-09-01T10:00:00Z');

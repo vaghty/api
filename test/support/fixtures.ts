@@ -45,8 +45,12 @@ export function nextClientPhone(): string {
 }
 
 export interface Fixtures {
-  createPendingProvider(overrides?: { preferredLang?: Language }): Promise<Provider>;
-  createApprovedProvider(overrides?: { preferredLang?: Language }): Promise<Provider>;
+  createPendingProvider(overrides?: {
+    preferredLang?: Language;
+  }): Promise<Provider>;
+  createApprovedProvider(overrides?: {
+    preferredLang?: Language;
+  }): Promise<Provider>;
   approveProvider(providerId: string): Promise<Provider>;
   suspendProvider(providerId: string): Promise<Provider>;
   createClient(overrides?: { preferredLang?: Language }): Promise<Client>;
@@ -69,7 +73,10 @@ export interface Fixtures {
   }): string;
 }
 
-export function createFixtures(dataSource: DataSource, jwt: JwtService): Fixtures {
+export function createFixtures(
+  dataSource: DataSource,
+  jwt: JwtService,
+): Fixtures {
   const providerRepository = new ProviderRepository(
     dataSource.getRepository(Provider),
   );
@@ -79,7 +86,9 @@ export function createFixtures(dataSource: DataSource, jwt: JwtService): Fixture
   const workingHoursRepository = new WorkingHoursRepository(
     dataSource.getRepository(WorkingHours),
   );
-  const clientRepository = new ClientRepository(dataSource.getRepository(Client));
+  const clientRepository = new ClientRepository(
+    dataSource.getRepository(Client),
+  );
 
   return {
     async createPendingProvider(overrides = {}) {
@@ -94,15 +103,24 @@ export function createFixtures(dataSource: DataSource, jwt: JwtService): Fixture
         nextProviderPhone(),
         overrides.preferredLang ?? Language.FA,
       );
-      return providerRepository.updateStatus(provider.id, ProviderStatus.APPROVED);
+      return providerRepository.updateStatus(
+        provider.id,
+        ProviderStatus.APPROVED,
+      );
     },
 
     async approveProvider(providerId: string) {
-      return providerRepository.updateStatus(providerId, ProviderStatus.APPROVED);
+      return providerRepository.updateStatus(
+        providerId,
+        ProviderStatus.APPROVED,
+      );
     },
 
     async suspendProvider(providerId: string) {
-      return providerRepository.updateStatus(providerId, ProviderStatus.SUSPENDED);
+      return providerRepository.updateStatus(
+        providerId,
+        ProviderStatus.SUSPENDED,
+      );
     },
 
     async createClient(overrides = {}) {

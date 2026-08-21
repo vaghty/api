@@ -27,20 +27,24 @@ export class PayoutAccountResponse {
   @ApiProperty() iban: string;
 
   @ApiProperty({
+    type: String,
     description: 'Whom the bank says the account belongs to.',
     nullable: true,
   })
   ownerName: string | null;
 
-  @ApiProperty({ nullable: true }) bankName: string | null;
+  @ApiProperty({ type: String, nullable: true }) bankName: string | null;
 
   @ApiProperty({
+    type: String,
+    format: 'date-time',
     description: 'No payout can be made until this is set.',
     nullable: true,
   })
   verifiedAt: Date | null;
 
   @ApiProperty({
+    type: String,
     description: 'Why the last check failed, if it did.',
     nullable: true,
   })

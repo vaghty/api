@@ -11,6 +11,8 @@ export class CreateReservationResponse {
   status: ReservationStatus;
 
   @ApiProperty({
+    type: String,
+    format: 'date-time',
     nullable: true,
     example: '2026-07-15T09:40:00.000Z',
     description: 'When the hold auto-releases if unpaid.',

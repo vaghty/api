@@ -7,6 +7,8 @@ import { NextAvailableQueryDto } from './dto/next-available.query';
 import { PublicProviderResponse } from './dto/public-provider.response';
 import { DayAvailabilityResponse } from './dto/day-availability.response';
 import { NextAvailableResponse } from './dto/next-available.response';
+import { QuoteQueryDto } from './dto/quote.query';
+import { QuoteResponse } from './dto/quote.response';
 import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
 
@@ -57,6 +59,26 @@ export class PublicController {
     @Query() query: GetAvailabilityQueryDto,
   ): Promise<DayAvailabilityResponse> {
     return this.publicService.getAvailability(username, query.date);
+  }
+
+  @Get(':username/quote')
+  @ApiOperation({
+    summary:
+      'Server-computed price breakdown for a basket: deposit band, ضمانت نوبت, ' +
+      'payable-now and remainder. The single implementation of the money maths ' +
+      '— a booking UI must never compute these itself.',
+  })
+  @ApiErrorResponses(
+    'PROVIDER_NOT_FOUND',
+    'SERVICE_NOT_AVAILABLE',
+    'VALIDATION_ERROR',
+    'TOO_MANY_REQUESTS',
+  )
+  getQuote(
+    @Param('username') username: string,
+    @Query() query: QuoteQueryDto,
+  ): Promise<QuoteResponse> {
+    return this.publicService.getQuote(username, query);
   }
 
   @Get(':username/next-available')

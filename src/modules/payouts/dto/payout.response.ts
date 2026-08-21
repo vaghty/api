@@ -22,7 +22,8 @@ export class PayoutResponse {
 
   @ApiProperty({ enum: PayoutStatus }) status: PayoutStatus;
 
-  @ApiProperty({ nullable: true }) paidAt: Date | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  paidAt: Date | null;
 
   @ApiProperty({ type: [PayoutLineItemResponse] })
   lineItems: PayoutLineItemResponse[];

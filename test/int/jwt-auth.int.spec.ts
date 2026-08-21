@@ -111,7 +111,9 @@ describe('JWT auth (integration)', () => {
   });
 
   it('rejects a missing token → 401 UNAUTHORIZED envelope', async () => {
-    const res = await request(app.getHttpServer()).get('/protected').expect(401);
+    const res = await request(app.getHttpServer())
+      .get('/protected')
+      .expect(401);
     expect(res.body.error.code).toBe('UNAUTHORIZED');
   });
 });

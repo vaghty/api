@@ -31,6 +31,10 @@
     "load:availability": "dotenv -e .env -- ts-node scripts/load/availability-sustained.load.ts",
     "load:otp": "dotenv -e .env -- ts-node scripts/load/otp-under-load.load.ts",
     "load:wallet-race": "ts-node scripts/load/wallet-debit-race.load.ts",
+    "minio:bootstrap": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/minio-bootstrap.ts",
+    "minio:check": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/minio-bootstrap.ts --check",
+    "openapi": "nest build && dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/export-openapi.ts",
+    "openapi:check": "nest build && dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/export-openapi.ts --check",
     "smoke": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/smoke-all-routes.ts",
     "schema:parity": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/schema-parity.ts",
     "ops:replay-payment-verification": "dotenv -e .env -- ts-node scripts/ops/replay-payment-verification.ts"
@@ -39,6 +43,8 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1114.0",
+    "@aws-sdk/s3-request-presigner": "^3.1114.0",
     "@fastify/cors": "^9.0.1",
     "@fastify/helmet": "^11.1.1",
     "@fastify/multipart": "^8.1.0",

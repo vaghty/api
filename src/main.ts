@@ -6,7 +6,7 @@ import {
 } from '@nestjs/platform-fastify';
 import { VersioningType, Logger } from '@nestjs/common';
 import { I18nValidationPipe } from 'nestjs-i18n';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from '@fastify/helmet';
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
@@ -17,6 +17,7 @@ import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { CacheControlInterceptor } from './common/interceptors/cache-control.interceptor';
+import { buildSwaggerConfig } from './swagger.config';
 
 /**
  * What Fastify may believe about X-Forwarded-For.
@@ -201,39 +202,7 @@ async function bootstrap() {
 
   // Swagger — disabled in production unless explicitly opted in behind admin auth later (Phase 14)
   if (isDev) {
-    const config = new DocumentBuilder()
-      .setTitle('Vaghty API')
-      .setDescription('The Vaghty reservation platform API')
-      .setVersion('1.0')
-      .addBearerAuth()
-      .addTag('health', 'Liveness/readiness — unauthenticated, unthrottled')
-      .addTag('auth', 'OTP request/verify, refresh, logout')
-      .addTag('clients', "A client's own profile and reservation history")
-      .addTag(
-        'providers',
-        'Provider self-service: profile, photos, services, working hours, exceptions, calendar',
-      )
-      .addTag(
-        'public',
-        'Unauthenticated vaghty.com/:username surface — profile, availability, next-available',
-      )
-      .addTag(
-        'reservations',
-        'The booking lifecycle: hold, confirm, cancel, reschedule, outcome, dispute',
-      )
-      .addTag(
-        'payments',
-        'Gateway callback (public) and authenticated payment status lookup',
-      )
-      .addTag(
-        'payouts',
-        "A provider's own payout history and the admin's aggregation trio",
-      )
-      .addTag(
-        'admin',
-        'Provider approval, dispute resolution, oversight lists, KPI metrics',
-      )
-      .build();
+    const config = buildSwaggerConfig();
     const document = SwaggerModule.createDocument(app, config);
     SwaggerModule.setup('docs', app, document, { useGlobalPrefix: true });
   }

@@ -1,5 +1,9 @@
 import { JwtService } from '@nestjs/jwt';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { createFixtures, Fixtures } from '../support/fixtures';
 import { HoldExpiryProcessor } from '../../src/modules/queue/processors/hold-expiry.processor';
@@ -57,7 +61,9 @@ describe('queue processor idempotency (against real, already-resolved rows)', ()
     );
 
     const processor = testApp.app.get(HoldExpiryProcessor);
-    await processor.process({ data: { reservationId: reservation.id } } as never);
+    await processor.process({
+      data: { reservationId: reservation.id },
+    } as never);
 
     const after = await repo.findOneOrFail({ where: { id: reservation.id } });
     expect(after.status).toBe(ReservationStatus.CONFIRMED);
@@ -81,7 +87,9 @@ describe('queue processor idempotency (against real, already-resolved rows)', ()
     );
 
     const processor = testApp.app.get(OutcomeDefaultProcessor);
-    await processor.process({ data: { reservationId: reservation.id } } as never);
+    await processor.process({
+      data: { reservationId: reservation.id },
+    } as never);
 
     const after = await repo.findOneOrFail({ where: { id: reservation.id } });
     expect(after.status).toBe(ReservationStatus.COMPLETED);

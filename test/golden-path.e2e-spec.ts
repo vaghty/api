@@ -38,7 +38,10 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
     await stopTestInfra(infra);
   });
 
-  async function requestAndScrapeOtp(phone: string, role: string): Promise<string> {
+  async function requestAndScrapeOtp(
+    phone: string,
+    role: string,
+  ): Promise<string> {
     const logged: string[] = [];
     const logSpy = jest
       .spyOn(Logger.prototype, 'log')
@@ -60,10 +63,14 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
     // line carries the E.164-normalized phone, not whatever local format
     // the caller passed to the OTP endpoint.
     const normalizedPhone = normalizeIranPhone(phone);
-    const smsLine = logged.find((line) => line.includes('MOCK SMS') && line.includes(normalizedPhone));
+    const smsLine = logged.find(
+      (line) => line.includes('MOCK SMS') && line.includes(normalizedPhone),
+    );
     const match = smsLine?.match(/\b(\d{5})\b/);
     if (!match) {
-      throw new Error(`Could not scrape OTP for ${phone}/${role} from: ${JSON.stringify(logged)}`);
+      throw new Error(
+        `Could not scrape OTP for ${phone}/${role} from: ${JSON.stringify(logged)}`,
+      );
     }
     return match[1];
   }
@@ -99,7 +106,9 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
       .set('Authorization', `Bearer ${providerToken}`)
       .send({
         ranges: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
-          dayOfWeek, startTime: '09:00', endTime: '20:00',
+          dayOfWeek,
+          startTime: '09:00',
+          endTime: '20:00',
         })),
       });
     expect(workingHoursRes.status).toBe(200);
@@ -114,7 +123,9 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
     const adminPhone = '+989000001234';
     await testApp.dataSource.getRepository(Admin).save(
       testApp.dataSource.getRepository(Admin).create({
-        phone: adminPhone, name: 'Golden Path Admin', active: true,
+        phone: adminPhone,
+        name: 'Golden Path Admin',
+        active: true,
       }),
     );
     const adminCode = await requestAndScrapeOtp(adminPhone, 'admin');
@@ -150,14 +161,20 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
     const clientId = clientMeRes.body.id as string;
 
     // 5. Client browses the now-public profile + availability.
-    const profileRes = await request(testApp.app.getHttpServer())
-      .get(`/api/v1/public/providers/${username}`);
+    const profileRes = await request(testApp.app.getHttpServer()).get(
+      `/api/v1/public/providers/${username}`,
+    );
     expect(profileRes.status).toBe(200);
-    expect(profileRes.body.services.some((s: { id: string }) => s.id === serviceId)).toBe(true);
+    expect(
+      profileRes.body.services.some((s: { id: string }) => s.id === serviceId),
+    ).toBe(true);
 
-    const targetDate = new Date(Date.now() + 5 * 24 * 3_600_000).toISOString().slice(0, 10);
-    const availabilityRes = await request(testApp.app.getHttpServer())
-      .get(`/api/v1/public/providers/${username}/availability?date=${targetDate}`);
+    const targetDate = new Date(Date.now() + 5 * 24 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const availabilityRes = await request(testApp.app.getHttpServer()).get(
+      `/api/v1/public/providers/${username}/availability?date=${targetDate}`,
+    );
     expect(availabilityRes.status).toBe(200);
     expect(availabilityRes.body.free.length).toBeGreaterThan(0);
 
@@ -170,8 +187,12 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
     expect(holdRes.status).toBe(201);
     const reservationId = holdRes.body.id as string;
 
-    const holdExpiryQueue = testApp.app.get<Queue>(getQueueToken(QUEUES.HOLD_EXPIRY));
-    const holdExpiryJob = await holdExpiryQueue.getJob(jobIds.holdExpiry(reservationId));
+    const holdExpiryQueue = testApp.app.get<Queue>(
+      getQueueToken(QUEUES.HOLD_EXPIRY),
+    );
+    const holdExpiryJob = await holdExpiryQueue.getJob(
+      jobIds.holdExpiry(reservationId),
+    );
     expect(holdExpiryJob).toBeDefined();
 
     // 7. Client confirms (creates a payment session) and pays via the mock gateway.
@@ -179,7 +200,9 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
       .post(`/api/v1/reservations/${reservationId}/confirm`)
       .set('Authorization', `Bearer ${clientToken}`);
     expect(confirmRes.status).toBe(200);
-    const authority = new URL(confirmRes.body.redirectUrl).searchParams.get('Authority');
+    const authority = new URL(confirmRes.body.redirectUrl).searchParams.get(
+      'Authority',
+    );
 
     const callbackRes = await request(testApp.app.getHttpServer()).get(
       `/api/v1/payments/callback/mock?Authority=${encodeURIComponent(authority as string)}&Status=OK`,
@@ -189,7 +212,8 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
 
     // 8. Both sides are notified, both reminders + the outcome-default job scheduled.
     const reservationRow = await testApp.dataSource.query(
-      `SELECT status, provider_id, client_id FROM reservations WHERE id = $1`, [reservationId],
+      `SELECT status, provider_id, client_id FROM reservations WHERE id = $1`,
+      [reservationId],
     );
     expect(reservationRow[0].status).toBe('confirmed');
 
@@ -199,13 +223,25 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
     );
     expect(confirmedNotifCount[0].count).toBe(2);
 
-    const remindersQueue = testApp.app.get<Queue>(getQueueToken(QUEUES.REMINDERS));
-    expect(await remindersQueue.getJob(jobIds.reminder(reservationId, 't24'))).toBeDefined();
-    expect(await remindersQueue.getJob(jobIds.reminder(reservationId, 't2'))).toBeDefined();
+    const remindersQueue = testApp.app.get<Queue>(
+      getQueueToken(QUEUES.REMINDERS),
+    );
+    expect(
+      await remindersQueue.getJob(jobIds.reminder(reservationId, 't24')),
+    ).toBeDefined();
+    expect(
+      await remindersQueue.getJob(jobIds.reminder(reservationId, 't2')),
+    ).toBeDefined();
 
-    const outcomeDefaultQueue = testApp.app.get<Queue>(getQueueToken(QUEUES.OUTCOME_DEFAULT));
-    expect(await outcomeDefaultQueue.getJob(jobIds.outcomeDefault(reservationId))).toBeDefined();
-    expect(await holdExpiryQueue.getJob(jobIds.holdExpiry(reservationId))).toBeUndefined();
+    const outcomeDefaultQueue = testApp.app.get<Queue>(
+      getQueueToken(QUEUES.OUTCOME_DEFAULT),
+    );
+    expect(
+      await outcomeDefaultQueue.getJob(jobIds.outcomeDefault(reservationId)),
+    ).toBeDefined();
+    expect(
+      await holdExpiryQueue.getJob(jobIds.holdExpiry(reservationId)),
+    ).toBeUndefined();
 
     // 9. Backdate the appointment (booking/payment stay 100% real) so the
     // outcome-recording window is already open, without a real wall-clock wait.
@@ -228,8 +264,12 @@ describe('golden path: signup -> booking -> payment -> outcome -> payout', () =>
     // periodStart and periodEnd can never collapse onto the same date
     // string regardless of what time of day this test happens to run —
     // runAdHoc rejects periodStart >= periodEnd as VALIDATION_ERROR.
-    const periodStart = new Date(Date.now() - 24 * 3_600_000).toISOString().slice(0, 10);
-    const periodEnd = new Date(Date.now() + 24 * 3_600_000).toISOString().slice(0, 10);
+    const periodStart = new Date(Date.now() - 24 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const periodEnd = new Date(Date.now() + 24 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
     const payoutRunRes = await request(testApp.app.getHttpServer())
       .post('/api/v1/admin/payouts/run')
       .set('Authorization', `Bearer ${adminToken}`)

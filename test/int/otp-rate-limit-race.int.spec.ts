@@ -1,5 +1,9 @@
 import request from 'supertest';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 
 jest.setTimeout(120_000);
@@ -45,7 +49,9 @@ describe('OTP per-phone rate limit under real concurrency', () => {
       ),
     );
 
-    const statuses = results.map((r) => (r.status === 'fulfilled' ? r.value.status : -1));
+    const statuses = results.map((r) =>
+      r.status === 'fulfilled' ? r.value.status : -1,
+    );
     const successes = statuses.filter((s) => s === 201).length;
     const throttled = statuses.filter((s) => s === 429).length;
 

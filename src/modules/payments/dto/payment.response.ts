@@ -20,10 +20,15 @@ export class PaymentResponse {
   @ApiProperty({ example: 'A00000000000000000000000000123456789' })
   gatewayReference: string;
 
-  @ApiProperty({ nullable: true, example: '123456789' })
+  @ApiProperty({ type: String, nullable: true, example: '123456789' })
   gatewayVerificationRef: string | null;
 
-  @ApiProperty({ nullable: true, example: '2026-07-15T09:35:00.000Z' })
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: '2026-07-15T09:35:00.000Z',
+  })
   verifiedAt: Date | null;
 
   @ApiProperty({ example: '2026-07-15T09:30:00.000Z' }) createdAt: Date;

@@ -34,14 +34,15 @@ export class AdminReservationResponse {
 
   @ApiProperty() clientId: string;
 
-  @ApiProperty({ nullable: true }) clientName: string | null;
+  @ApiProperty({ type: String, nullable: true }) clientName: string | null;
 
   @ApiProperty() clientPhone: string;
 
   @ApiProperty({ enum: CancelledBy, nullable: true })
   cancelledBy: CancelledBy | null;
 
-  @ApiProperty({ nullable: true }) cancelledAt: Date | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  cancelledAt: Date | null;
 
   @ApiProperty() createdAt: Date;
 

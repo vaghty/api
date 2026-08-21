@@ -5,6 +5,7 @@ export class CalendarFeedResponse {
   enabled: boolean;
 
   @ApiProperty({
+    type: String,
     nullable: true,
     description:
       'https:// form — for pasting into a desktop calendar or copying.',
@@ -12,6 +13,7 @@ export class CalendarFeedResponse {
   url: string | null;
 
   @ApiProperty({
+    type: String,
     nullable: true,
     description:
       'webcal:// form. Tapping this on a phone opens the calendar app with a ' +

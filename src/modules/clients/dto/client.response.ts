@@ -12,6 +12,7 @@ export class ClientResponse {
   @ApiProperty() phone: string;
 
   @ApiProperty({
+    type: String,
     nullable: true,
     description: 'Optional display name; null until the client sets one.',
   })

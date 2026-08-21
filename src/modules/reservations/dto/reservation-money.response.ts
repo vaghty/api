@@ -165,6 +165,7 @@ export class ProviderReservationMoneyResponse extends ReservationMoneyResponse {
   commissionRateBp: number;
 
   @ApiPropertyOptional({
+    type: Number,
     nullable: true,
     example: 4_500_000,
     description:
@@ -174,6 +175,7 @@ export class ProviderReservationMoneyResponse extends ReservationMoneyResponse {
   settlementProviderPayableRial: number | null;
 
   @ApiPropertyOptional({
+    type: Number,
     nullable: true,
     example: 500_000,
     description:
@@ -182,6 +184,8 @@ export class ProviderReservationMoneyResponse extends ReservationMoneyResponse {
   settlementPlatformFeeRial: number | null;
 
   @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
     nullable: true,
     description: 'When escrow was released and the books were closed.',
   })

@@ -13,7 +13,11 @@ import { Client } from '../../src/modules/clients/entities/client.entity';
 import { Reservation } from '../../src/modules/reservations/entities/reservation.entity';
 import { ReservationLineItem } from '../../src/modules/reservations/entities/reservation-line-item.entity';
 import { WorkingHoursRepository } from '../../src/modules/providers/repositories/working-hours.repository';
-import { ProviderCategory, ProviderStatus, ReservationStatus } from '../../src/common/enums';
+import {
+  ProviderCategory,
+  ProviderStatus,
+  ReservationStatus,
+} from '../../src/common/enums';
 
 jest.setTimeout(120_000);
 
@@ -151,13 +155,11 @@ describe('Providers module — repository/DB-level guarantees (Phase 7 DoD)', ()
   describe('Service soft-delete: existing line-item references stay intact', () => {
     it('rejects a raw hard-delete of a Service referenced by a ReservationLineItem (FK RESTRICT)', async () => {
       const provider = await seedProvider();
-      const client = await dataSource
-        .getRepository(Client)
-        .save(
-          dataSource
-            .getRepository(Client)
-            .create({ phone: `+98935${String(providerCounter).padStart(6, '0')}` }),
-        );
+      const client = await dataSource.getRepository(Client).save(
+        dataSource.getRepository(Client).create({
+          phone: `+98935${String(providerCounter).padStart(6, '0')}`,
+        }),
+      );
 
       const service = await dataSource.getRepository(Service).save(
         dataSource.getRepository(Service).create({

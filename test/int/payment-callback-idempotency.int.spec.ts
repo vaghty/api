@@ -1,7 +1,11 @@
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
 import { DateTime } from 'luxon';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { createFixtures, Fixtures } from '../support/fixtures';
 
@@ -33,10 +37,14 @@ describe('payment callback idempotency', () => {
   it('confirms once on the first callback; the second callback changes nothing', async () => {
     const provider = await fixtures.createApprovedProvider();
     await fixtures.createFullWeekWorkingHours(provider.id);
-    const service = await fixtures.createService(provider.id, { durationMin: 30 });
+    const service = await fixtures.createService(provider.id, {
+      durationMin: 30,
+    });
     const client = await fixtures.createClient();
     const token = fixtures.mintAccessToken({
-      sub: client.id, role: 'client', phone: client.phone,
+      sub: client.id,
+      role: 'client',
+      phone: client.phone,
     });
 
     const startTime = DateTime.now()
@@ -49,7 +57,11 @@ describe('payment callback idempotency', () => {
     const holdRes = await request(testApp.app.getHttpServer())
       .post('/api/v1/reservations')
       .set('Authorization', `Bearer ${token}`)
-      .send({ providerUsername: provider.username, serviceIds: [service.id], startTime });
+      .send({
+        providerUsername: provider.username,
+        serviceIds: [service.id],
+        startTime,
+      });
     expect(holdRes.status).toBe(201);
     const reservationId = holdRes.body.id;
 
@@ -58,22 +70,28 @@ describe('payment callback idempotency', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(confirmRes.status).toBe(200);
 
-    const authority = new URL(confirmRes.body.redirectUrl).searchParams.get('Authority');
+    const authority = new URL(confirmRes.body.redirectUrl).searchParams.get(
+      'Authority',
+    );
     expect(authority).toMatch(/^MOCK-/);
 
     const callbackUrl = `/api/v1/payments/callback/mock?Authority=${encodeURIComponent(authority as string)}&Status=OK`;
 
-    const firstCallback = await request(testApp.app.getHttpServer()).get(callbackUrl);
+    const firstCallback = await request(testApp.app.getHttpServer()).get(
+      callbackUrl,
+    );
     expect(firstCallback.status).toBe(302);
     expect(firstCallback.headers.location).toContain('/payment/success');
 
     const afterFirst = await testApp.dataSource.query(
-      `SELECT status FROM reservations WHERE id = $1`, [reservationId],
+      `SELECT status FROM reservations WHERE id = $1`,
+      [reservationId],
     );
     expect(afterFirst[0].status).toBe('confirmed');
 
     const paymentAfterFirst = await testApp.dataSource.query(
-      `SELECT status FROM payments WHERE reservation_id = $1`, [reservationId],
+      `SELECT status FROM payments WHERE reservation_id = $1`,
+      [reservationId],
     );
     expect(paymentAfterFirst[0].status).toBe('succeeded');
 
@@ -84,12 +102,15 @@ describe('payment callback idempotency', () => {
     expect(notificationCountAfterFirst[0].count).toBe(2); // client + provider, contact exchange
 
     // Second callback, same authority — idempotent no-op.
-    const secondCallback = await request(testApp.app.getHttpServer()).get(callbackUrl);
+    const secondCallback = await request(testApp.app.getHttpServer()).get(
+      callbackUrl,
+    );
     expect(secondCallback.status).toBe(302);
     expect(secondCallback.headers.location).toContain('/payment/success');
 
     const afterSecond = await testApp.dataSource.query(
-      `SELECT status FROM reservations WHERE id = $1`, [reservationId],
+      `SELECT status FROM reservations WHERE id = $1`,
+      [reservationId],
     );
     expect(afterSecond[0].status).toBe('confirmed');
 

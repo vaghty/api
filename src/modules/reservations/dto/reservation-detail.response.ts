@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiExtraModels,
+  ApiProperty,
+  ApiPropertyOptional,
+  getSchemaPath,
+} from '@nestjs/swagger';
 import { Reservation } from '../entities/reservation.entity';
 import { ReservationStatus } from '../../../common/enums';
 import { canExposeCounterpartyPhone } from '../../../common/utils/reservation-contact.util';
@@ -25,6 +30,7 @@ export class ReservationLineItemSummary {
  * number, so echoing it back is not a leak, and this avoids branching the
  * response shape by caller role.
  */
+@ApiExtraModels(ReservationMoneyResponse, ProviderReservationMoneyResponse)
 export class ReservationDetailResponse {
   @ApiProperty() id: string;
 
@@ -44,7 +50,7 @@ export class ReservationDetailResponse {
 
   @ApiProperty() providerUsername: string;
 
-  @ApiProperty({ nullable: true }) providerAddress: string | null;
+  @ApiProperty({ type: String, nullable: true }) providerAddress: string | null;
 
   @ApiPropertyOptional({
     description: 'Present only once the reservation is confirmed or later.',
@@ -53,7 +59,7 @@ export class ReservationDetailResponse {
 
   @ApiProperty() clientId: string;
 
-  @ApiProperty({ nullable: true }) clientName: string | null;
+  @ApiProperty({ type: String, nullable: true }) clientName: string | null;
 
   @ApiPropertyOptional({
     description: 'Present only once the reservation is confirmed or later.',
@@ -73,7 +79,15 @@ export class ReservationDetailResponse {
    * cannot drift apart, which is the failure mode that produced the Gen-2/Gen-3
    * split this field exists to close.
    */
-  @ApiProperty({ type: ReservationMoneyResponse })
+  @ApiProperty({
+    oneOf: [
+      { $ref: getSchemaPath(ReservationMoneyResponse) },
+      { $ref: getSchemaPath(ProviderReservationMoneyResponse) },
+    ],
+    description:
+      'The client sees ReservationMoneyResponse. The provider and admin see ' +
+      'ProviderReservationMoneyResponse, which adds commission and settlement.',
+  })
   money: ReservationMoneyResponse | ProviderReservationMoneyResponse;
 
   /**

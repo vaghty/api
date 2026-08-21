@@ -17,9 +17,10 @@ export class CreateDeeplinkDto {
 export class DeeplinkResponse {
   @ApiProperty() id: string;
   @ApiProperty() token: string;
-  @ApiProperty({ nullable: true }) label: string | null;
+  @ApiProperty({ type: String, nullable: true }) label: string | null;
   @ApiProperty() clickCount: number;
-  @ApiProperty({ nullable: true }) revokedAt: Date | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  revokedAt: Date | null;
 
   @ApiProperty({
     description:

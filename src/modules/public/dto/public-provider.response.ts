@@ -41,12 +41,24 @@ export class PublicServiceResponse {
 
   @ApiProperty({ description: 'Always Rial, never Toman.' }) priceRial: number;
 
+  @ApiProperty({
+    example: 3000,
+    description:
+      "This service's own deposit floor in basis points (3000 = 30%). The " +
+      'EFFECTIVE floor for a given booking may be higher — the platform ' +
+      "minimum and the client's credibility tier both raise it — so this is " +
+      'the number to render as "pay from N%" on the profile, not the number to ' +
+      'charge. Call /quote for the authoritative amount.',
+  })
+  depositFloorBp: number;
+
   static fromEntity(service: Service): PublicServiceResponse {
     return {
       id: service.id,
       name: service.name,
       durationMin: service.durationMin,
       priceRial: service.priceRial,
+      depositFloorBp: service.depositFloorBp,
     };
   }
 }
@@ -67,9 +79,9 @@ export class PublicProviderResponse {
 
   @ApiProperty({ enum: ProviderCategory }) category: ProviderCategory;
 
-  @ApiProperty({ nullable: true }) bio: string | null;
+  @ApiProperty({ type: String, nullable: true }) bio: string | null;
 
-  @ApiProperty({ nullable: true }) address: string | null;
+  @ApiProperty({ type: String, nullable: true }) address: string | null;
 
   @ApiProperty({ type: () => PublicPhotoResponse, isArray: true })
   photos: PublicPhotoResponse[];

@@ -29,7 +29,7 @@ export class ClientReservationResponse {
 
   @ApiProperty() providerUsername: string;
 
-  @ApiProperty({ nullable: true }) providerAddress: string | null;
+  @ApiProperty({ type: String, nullable: true }) providerAddress: string | null;
 
   @ApiPropertyOptional({
     description:

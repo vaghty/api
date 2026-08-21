@@ -17,10 +17,14 @@ export class PlatformSettingResponse {
   })
   unit: string;
 
-  @ApiProperty({ nullable: true, description: 'Null for seeded defaults.' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null for seeded defaults.',
+  })
   createdByAdminId: string | null;
 
-  @ApiProperty({ nullable: true }) note: string | null;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
 
   @ApiProperty() createdAt: Date;
 

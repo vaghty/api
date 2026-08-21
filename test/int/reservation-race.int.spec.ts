@@ -1,7 +1,11 @@
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
 import { DateTime } from 'luxon';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { createFixtures, Fixtures } from '../support/fixtures';
 
@@ -55,7 +59,9 @@ describe('reservation hold race (non-negotiable)', () => {
     for (let iteration = 0; iteration < 10; iteration++) {
       const provider = await fixtures.createApprovedProvider();
       await fixtures.createFullWeekWorkingHours(provider.id);
-      const service = await fixtures.createService(provider.id, { durationMin: 30 });
+      const service = await fixtures.createService(provider.id, {
+        durationMin: 30,
+      });
 
       // Real Client rows, not bare random ids — createHold() inserts
       // client_id as a real FK, so a client that doesn't exist in the DB

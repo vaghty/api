@@ -47,16 +47,22 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     providerId = provider.id;
     providerUsername = provider.username;
     await fixtures.createFullWeekWorkingHours(provider.id);
-    const service = await fixtures.createService(provider.id, { durationMin: 30 });
+    const service = await fixtures.createService(provider.id, {
+      durationMin: 30,
+    });
     serviceId = service.id;
     providerToken = fixtures.mintAccessToken({
-      sub: provider.id, role: 'provider', phone: provider.phone,
+      sub: provider.id,
+      role: 'provider',
+      phone: provider.phone,
     });
 
     const adminPhone = '+989000009999';
     await testApp.dataSource.getRepository(Admin).save(
       testApp.dataSource.getRepository(Admin).create({
-        phone: adminPhone, name: 'Adversarial Admin', active: true,
+        phone: adminPhone,
+        name: 'Adversarial Admin',
+        active: true,
       }),
     );
     const logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
@@ -66,7 +72,9 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
         .post('/api/v1/auth/otp/request')
         .send({ phone: adminPhone, role: 'admin' });
       const calls = logSpy.mock.calls.map((c) => String(c[0]));
-      const line = calls.find((l) => l.includes('MOCK SMS') && l.includes(adminPhone));
+      const line = calls.find(
+        (l) => l.includes('MOCK SMS') && l.includes(adminPhone),
+      );
       adminCode = line?.match(/\b(\d{5})\b/)?.[1] ?? '';
     } finally {
       logSpy.mockRestore();
@@ -92,7 +100,10 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
       .toISO() as string;
   }
 
-  async function bookAndPay(clientToken: string, startTime: string): Promise<string> {
+  async function bookAndPay(
+    clientToken: string,
+    startTime: string,
+  ): Promise<string> {
     const holdRes = await request(testApp.app.getHttpServer())
       .post('/api/v1/reservations')
       .set('Authorization', `Bearer ${clientToken}`)
@@ -104,7 +115,9 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
       .post(`/api/v1/reservations/${reservationId}/confirm`)
       .set('Authorization', `Bearer ${clientToken}`);
     expect(confirmRes.status).toBe(200);
-    const authority = new URL(confirmRes.body.redirectUrl).searchParams.get('Authority');
+    const authority = new URL(confirmRes.body.redirectUrl).searchParams.get(
+      'Authority',
+    );
 
     const callbackRes = await request(testApp.app.getHttpServer()).get(
       `/api/v1/payments/callback/mock?Authority=${encodeURIComponent(authority as string)}&Status=OK`,
@@ -114,7 +127,10 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     return reservationId;
   }
 
-  async function backdateToEnded(reservationId: string, hoursAgo = 3): Promise<void> {
+  async function backdateToEnded(
+    reservationId: string,
+    hoursAgo = 3,
+  ): Promise<void> {
     const start = new Date(Date.now() - hoursAgo * 3_600_000);
     const end = new Date(Date.now() - (hoursAgo - 0.5) * 3_600_000);
     await testApp.dataSource.query(
@@ -125,12 +141,20 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
 
   it('a second client racing an already-confirmed slot gets 409 SLOT_UNAVAILABLE', async () => {
     const clientA = await fixtures.createClient();
-    const tokenA = fixtures.mintAccessToken({ sub: clientA.id, role: 'client', phone: clientA.phone });
+    const tokenA = fixtures.mintAccessToken({
+      sub: clientA.id,
+      role: 'client',
+      phone: clientA.phone,
+    });
     const startTime = slotAt(5);
     await bookAndPay(tokenA, startTime);
 
     const clientB = await fixtures.createClient();
-    const tokenB = fixtures.mintAccessToken({ sub: clientB.id, role: 'client', phone: clientB.phone });
+    const tokenB = fixtures.mintAccessToken({
+      sub: clientB.id,
+      role: 'client',
+      phone: clientB.phone,
+    });
     const raceRes = await request(testApp.app.getHttpServer())
       .post('/api/v1/reservations')
       .set('Authorization', `Bearer ${tokenB}`)
@@ -141,7 +165,11 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
 
   it('cancelling outside the window succeeds, removes scheduled jobs, and frees the slot for a new booking', async () => {
     const clientA = await fixtures.createClient();
-    const tokenA = fixtures.mintAccessToken({ sub: clientA.id, role: 'client', phone: clientA.phone });
+    const tokenA = fixtures.mintAccessToken({
+      sub: clientA.id,
+      role: 'client',
+      phone: clientA.phone,
+    });
     const startTime = slotAt(6);
     const reservationId = await bookAndPay(tokenA, startTime);
 
@@ -150,15 +178,29 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
       .set('Authorization', `Bearer ${tokenA}`);
     expect(cancelRes.status).toBe(200);
 
-    const remindersQueue = testApp.app.get<Queue>(getQueueToken(QUEUES.REMINDERS));
-    expect(await remindersQueue.getJob(jobIds.reminder(reservationId, 't24'))).toBeUndefined();
-    expect(await remindersQueue.getJob(jobIds.reminder(reservationId, 't2'))).toBeUndefined();
-    const outcomeDefaultQueue = testApp.app.get<Queue>(getQueueToken(QUEUES.OUTCOME_DEFAULT));
-    expect(await outcomeDefaultQueue.getJob(jobIds.outcomeDefault(reservationId))).toBeUndefined();
+    const remindersQueue = testApp.app.get<Queue>(
+      getQueueToken(QUEUES.REMINDERS),
+    );
+    expect(
+      await remindersQueue.getJob(jobIds.reminder(reservationId, 't24')),
+    ).toBeUndefined();
+    expect(
+      await remindersQueue.getJob(jobIds.reminder(reservationId, 't2')),
+    ).toBeUndefined();
+    const outcomeDefaultQueue = testApp.app.get<Queue>(
+      getQueueToken(QUEUES.OUTCOME_DEFAULT),
+    );
+    expect(
+      await outcomeDefaultQueue.getJob(jobIds.outcomeDefault(reservationId)),
+    ).toBeUndefined();
 
     // The freed slot is bookable again by a different client.
     const clientC = await fixtures.createClient();
-    const tokenC = fixtures.mintAccessToken({ sub: clientC.id, role: 'client', phone: clientC.phone });
+    const tokenC = fixtures.mintAccessToken({
+      sub: clientC.id,
+      role: 'client',
+      phone: clientC.phone,
+    });
     const rebookRes = await request(testApp.app.getHttpServer())
       .post('/api/v1/reservations')
       .set('Authorization', `Bearer ${tokenC}`)
@@ -172,7 +214,11 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     // and how close it is decides what it costs. Refusing was worse for
     // everyone — the client no-showed instead, and the salon got nothing.
     const client = await fixtures.createClient();
-    const token = fixtures.mintAccessToken({ sub: client.id, role: 'client', phone: client.phone });
+    const token = fixtures.mintAccessToken({
+      sub: client.id,
+      role: 'client',
+      phone: client.phone,
+    });
     const reservationId = await bookAndPay(token, slotAt(7));
 
     // Move BOTH start_time and end_time to 90 minutes out — well inside the
@@ -207,7 +253,9 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     expect(Number(settled.settlement_provider_payable_rial)).toBe(
       Number(settled.deposit_floor_rial),
     );
-    expect(Number(settled.settlement_client_refund_rial)).toBeGreaterThanOrEqual(0);
+    expect(
+      Number(settled.settlement_client_refund_rial),
+    ).toBeGreaterThanOrEqual(0);
     expect(settled.settlement_settled_at).not.toBeNull();
 
     // Whatever the split, the money must still be fully accounted for.
@@ -221,7 +269,11 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     // The point of pricing rather than blocking: the salon can resell the
     // hour. A refused cancellation left the slot dead until the no-show.
     const client = await fixtures.createClient();
-    const token = fixtures.mintAccessToken({ sub: client.id, role: 'client', phone: client.phone });
+    const token = fixtures.mintAccessToken({
+      sub: client.id,
+      role: 'client',
+      phone: client.phone,
+    });
     const start = slotAt(9);
     const reservationId = await bookAndPay(token, start);
 
@@ -232,7 +284,9 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
 
     const second = await fixtures.createClient();
     const secondToken = fixtures.mintAccessToken({
-      sub: second.id, role: 'client', phone: second.phone,
+      sub: second.id,
+      role: 'client',
+      phone: second.phone,
     });
     await expect(bookAndPay(secondToken, start)).resolves.toEqual(
       expect.any(String),
@@ -241,12 +295,17 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
 
   it('rescheduling (outside the window) carries the existing payment to the new reservation', async () => {
     const client = await fixtures.createClient();
-    const token = fixtures.mintAccessToken({ sub: client.id, role: 'client', phone: client.phone });
+    const token = fixtures.mintAccessToken({
+      sub: client.id,
+      role: 'client',
+      phone: client.phone,
+    });
     const oldStart = slotAt(8);
     const oldReservationId = await bookAndPay(token, oldStart);
 
     const oldPaymentRow = await testApp.dataSource.query(
-      `SELECT id, gateway_reference FROM payments WHERE reservation_id = $1`, [oldReservationId],
+      `SELECT id, gateway_reference FROM payments WHERE reservation_id = $1`,
+      [oldReservationId],
     );
     expect(oldPaymentRow).toHaveLength(1);
 
@@ -261,19 +320,25 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     expect(rescheduleRes.body.status).toBe('confirmed');
 
     const oldRow = await testApp.dataSource.query(
-      `SELECT status FROM reservations WHERE id = $1`, [oldReservationId],
+      `SELECT status FROM reservations WHERE id = $1`,
+      [oldReservationId],
     );
     expect(oldRow[0].status).toBe('cancelled_client');
 
     const paymentAfter = await testApp.dataSource.query(
-      `SELECT reservation_id FROM payments WHERE id = $1`, [oldPaymentRow[0].id],
+      `SELECT reservation_id FROM payments WHERE id = $1`,
+      [oldPaymentRow[0].id],
     );
     expect(paymentAfter[0].reservation_id).toBe(newReservationId); // same payment row, re-linked
   });
 
   it('a client can self-report the provider as a no-show once the appointment has passed', async () => {
     const client = await fixtures.createClient();
-    const token = fixtures.mintAccessToken({ sub: client.id, role: 'client', phone: client.phone });
+    const token = fixtures.mintAccessToken({
+      sub: client.id,
+      role: 'client',
+      phone: client.phone,
+    });
     const reservationId = await bookAndPay(token, slotAt(10));
     await backdateToEnded(reservationId);
 
@@ -283,7 +348,8 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     expect(reportRes.status).toBe(200);
 
     const row = await testApp.dataSource.query(
-      `SELECT status FROM reservations WHERE id = $1`, [reservationId],
+      `SELECT status FROM reservations WHERE id = $1`,
+      [reservationId],
     );
     expect(row[0].status).toBe('no_show_provider');
   });
@@ -291,7 +357,9 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
   it('dispute lifecycle: an UPHELD dispute keeps the reservation payable; an OVERTURNED one excludes it forever', async () => {
     const clientUpheld = await fixtures.createClient();
     const tokenUpheld = fixtures.mintAccessToken({
-      sub: clientUpheld.id, role: 'client', phone: clientUpheld.phone,
+      sub: clientUpheld.id,
+      role: 'client',
+      phone: clientUpheld.phone,
     });
     const reservationUpheldId = await bookAndPay(tokenUpheld, slotAt(11));
     // Distinct hoursAgo per reservation: both are backdated for the SAME
@@ -302,9 +370,14 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
 
     const clientOverturned = await fixtures.createClient();
     const tokenOverturned = fixtures.mintAccessToken({
-      sub: clientOverturned.id, role: 'client', phone: clientOverturned.phone,
+      sub: clientOverturned.id,
+      role: 'client',
+      phone: clientOverturned.phone,
     });
-    const reservationOverturnedId = await bookAndPay(tokenOverturned, slotAt(12));
+    const reservationOverturnedId = await bookAndPay(
+      tokenOverturned,
+      slotAt(12),
+    );
     await backdateToEnded(reservationOverturnedId, 7);
 
     // Provider marks BOTH as no-shows.
@@ -335,13 +408,17 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
       ).id;
 
     const resolveUpheldRes = await request(testApp.app.getHttpServer())
-      .patch(`/api/v1/admin/disputes/${findDisputeId(reservationUpheldId)}/resolve`)
+      .patch(
+        `/api/v1/admin/disputes/${findDisputeId(reservationUpheldId)}/resolve`,
+      )
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ resolution: 'upheld' });
     expect(resolveUpheldRes.status).toBe(200);
 
     const resolveOverturnedRes = await request(testApp.app.getHttpServer())
-      .patch(`/api/v1/admin/disputes/${findDisputeId(reservationOverturnedId)}/resolve`)
+      .patch(
+        `/api/v1/admin/disputes/${findDisputeId(reservationOverturnedId)}/resolve`,
+      )
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ resolution: 'overturned' });
     expect(resolveOverturnedRes.status).toBe(200);
@@ -358,8 +435,12 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
 
     // Payout aggregation over a window covering both backdated appointments:
     // only the upheld one is payable, the overturned one is excluded forever.
-    const periodStart = new Date(Date.now() - 24 * 3_600_000).toISOString().slice(0, 10);
-    const periodEnd = new Date(Date.now() + 24 * 3_600_000).toISOString().slice(0, 10);
+    const periodStart = new Date(Date.now() - 24 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const periodEnd = new Date(Date.now() + 24 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
     const payoutRunRes = await request(testApp.app.getHttpServer())
       .post('/api/v1/admin/payouts/run')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -369,21 +450,29 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     const lineItemReservationIds: string[] = [];
     for (const payout of payoutRunRes.body) {
       const detail = await testApp.dataSource.query(
-        `SELECT reservation_id FROM payout_line_items WHERE payout_id = $1`, [payout.id],
+        `SELECT reservation_id FROM payout_line_items WHERE payout_id = $1`,
+        [payout.id],
       );
-      lineItemReservationIds.push(...detail.map((d: { reservation_id: string }) => d.reservation_id));
+      lineItemReservationIds.push(
+        ...detail.map((d: { reservation_id: string }) => d.reservation_id),
+      );
     }
     expect(lineItemReservationIds).toContain(reservationUpheldId);
     expect(lineItemReservationIds).not.toContain(reservationOverturnedId);
   });
 
-  it("suspending the provider 404s the public page and blocks new holds, but an existing confirmed booking stands untouched", async () => {
+  it('suspending the provider 404s the public page and blocks new holds, but an existing confirmed booking stands untouched', async () => {
     const client = await fixtures.createClient();
-    const token = fixtures.mintAccessToken({ sub: client.id, role: 'client', phone: client.phone });
+    const token = fixtures.mintAccessToken({
+      sub: client.id,
+      role: 'client',
+      phone: client.phone,
+    });
     const standingReservationId = await bookAndPay(token, slotAt(13));
 
-    const beforeSuspend = await request(testApp.app.getHttpServer())
-      .get(`/api/v1/public/providers/${providerUsername}`);
+    const beforeSuspend = await request(testApp.app.getHttpServer()).get(
+      `/api/v1/public/providers/${providerUsername}`,
+    );
     expect(beforeSuspend.status).toBe(200);
 
     const suspendRes = await request(testApp.app.getHttpServer())
@@ -392,20 +481,26 @@ describe('adversarial path: race, both cancel outcomes, reschedule, both no-show
     expect(suspendRes.status).toBe(200);
     expect(suspendRes.body.status).toBe('suspended');
 
-    const afterSuspend = await request(testApp.app.getHttpServer())
-      .get(`/api/v1/public/providers/${providerUsername}`);
+    const afterSuspend = await request(testApp.app.getHttpServer()).get(
+      `/api/v1/public/providers/${providerUsername}`,
+    );
     expect(afterSuspend.status).toBe(404);
     expect(afterSuspend.body.error.code).toBe('PROVIDER_NOT_FOUND');
 
     const standingRow = await testApp.dataSource.query(
-      `SELECT status FROM reservations WHERE id = $1`, [standingReservationId],
+      `SELECT status FROM reservations WHERE id = $1`,
+      [standingReservationId],
     );
     expect(standingRow[0].status).toBe('confirmed'); // untouched by suspension
 
     const newHoldRes = await request(testApp.app.getHttpServer())
       .post('/api/v1/reservations')
       .set('Authorization', `Bearer ${token}`)
-      .send({ providerUsername, serviceIds: [serviceId], startTime: slotAt(14) });
+      .send({
+        providerUsername,
+        serviceIds: [serviceId],
+        startTime: slotAt(14),
+      });
     expect(newHoldRes.status).toBe(404);
     expect(newHoldRes.body.error.code).toBe('PROVIDER_NOT_FOUND');
   });

@@ -23,7 +23,7 @@ export class ProviderReservationResponse {
 
   @ApiProperty() totalDurationMin: number;
 
-  @ApiProperty({ nullable: true }) clientName: string | null;
+  @ApiProperty({ type: String, nullable: true }) clientName: string | null;
 
   @ApiPropertyOptional({
     description:

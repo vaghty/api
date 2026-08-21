@@ -43,7 +43,7 @@ export class AddKnownClientsDto {
 export class KnownClientResponse {
   @ApiProperty() id: string;
   @ApiProperty() phone: string;
-  @ApiProperty({ nullable: true }) label: string | null;
+  @ApiProperty({ type: String, nullable: true }) label: string | null;
   @ApiProperty({
     description:
       'Only suppresses commission for bookings made AFTER this moment.',

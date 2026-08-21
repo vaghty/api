@@ -18,8 +18,7 @@ export async function waitFor(
     if (await predicate()) return;
     if (Date.now() >= deadline) {
       throw new Error(
-        options.message ??
-          `waitFor: condition not met within ${timeoutMs}ms`,
+        options.message ?? `waitFor: condition not met within ${timeoutMs}ms`,
       );
     }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));

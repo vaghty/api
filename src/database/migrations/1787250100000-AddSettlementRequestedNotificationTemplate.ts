@@ -26,9 +26,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * It is also idempotent, so a re-run against a database that already has the
  * label is a no-op rather than an error.
  */
-export class AddSettlementRequestedNotificationTemplate1787250100000
-  implements MigrationInterface
-{
+export class AddSettlementRequestedNotificationTemplate1787250100000 implements MigrationInterface {
   name = 'AddSettlementRequestedNotificationTemplate1787250100000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

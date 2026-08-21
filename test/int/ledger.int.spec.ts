@@ -1,5 +1,9 @@
 import { randomUUID } from 'crypto';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { LedgerService } from '../../src/modules/ledger/ledger.service';
 import { LedgerAccount } from '../../src/modules/ledger/entities/ledger-account.entity';
@@ -66,14 +70,22 @@ describe('ledger — database-enforced invariants', () => {
       idempotencyKey: key,
       reservationId,
       legs: [
-        { kind: LedgerAccountKind.CASH_VANDAR, ...platform, amountRial: depositRial + feeRial },
+        {
+          kind: LedgerAccountKind.CASH_VANDAR,
+          ...platform,
+          amountRial: depositRial + feeRial,
+        },
         {
           kind: LedgerAccountKind.ESCROW,
           ownerType: LedgerOwnerType.RESERVATION,
           ownerId: reservationId,
           amountRial: -depositRial,
         },
-        { kind: LedgerAccountKind.REVENUE_GUARANTEE_FEE, ...platform, amountRial: -feeRial },
+        {
+          kind: LedgerAccountKind.REVENUE_GUARANTEE_FEE,
+          ...platform,
+          amountRial: -feeRial,
+        },
       ],
     };
   }
@@ -95,7 +107,10 @@ describe('ledger — database-enforced invariants', () => {
         }),
       ).resolves.toBe(2_500_000);
       await expect(
-        ledger.getBalance({ kind: LedgerAccountKind.REVENUE_GUARANTEE_FEE, ...platform }),
+        ledger.getBalance({
+          kind: LedgerAccountKind.REVENUE_GUARANTEE_FEE,
+          ...platform,
+        }),
       ).resolves.toBe(150_000);
     });
 
@@ -119,7 +134,11 @@ describe('ledger — database-enforced invariants', () => {
             ownerId: PROV_1,
             amountRial: -2_250_000,
           },
-          { kind: LedgerAccountKind.REVENUE_COMMISSION, ...platform, amountRial: -250_000 },
+          {
+            kind: LedgerAccountKind.REVENUE_COMMISSION,
+            ...platform,
+            amountRial: -250_000,
+          },
         ],
       });
 
@@ -279,7 +298,11 @@ describe('ledger — database-enforced invariants', () => {
         kind: LedgerTransactionKind.PROVIDER_FAULT_REFUND,
         idempotencyKey: 'refund:seed',
         legs: [
-          { kind: LedgerAccountKind.CASH_VANDAR, ...platform, amountRial: 300_000 },
+          {
+            kind: LedgerAccountKind.CASH_VANDAR,
+            ...platform,
+            amountRial: 300_000,
+          },
           {
             kind: LedgerAccountKind.CLIENT_WALLET,
             ownerType: LedgerOwnerType.CLIENT,
@@ -367,8 +390,12 @@ describe('ledger — database-enforced invariants', () => {
 
       // One shared cash account and one shared revenue account, despite
       // twenty concurrent first-touches of each.
-      const accounts = await testApp.dataSource.getRepository(LedgerAccount).find();
-      const cash = accounts.filter((a) => a.kind === LedgerAccountKind.CASH_VANDAR);
+      const accounts = await testApp.dataSource
+        .getRepository(LedgerAccount)
+        .find();
+      const cash = accounts.filter(
+        (a) => a.kind === LedgerAccountKind.CASH_VANDAR,
+      );
       const revenue = accounts.filter(
         (a) => a.kind === LedgerAccountKind.REVENUE_GUARANTEE_FEE,
       );

@@ -8,13 +8,13 @@ export class ExceptionResponse {
 
   @ApiProperty() date: string;
 
-  @ApiProperty({ nullable: true }) startTime: string | null;
+  @ApiProperty({ type: String, nullable: true }) startTime: string | null;
 
-  @ApiProperty({ nullable: true }) endTime: string | null;
+  @ApiProperty({ type: String, nullable: true }) endTime: string | null;
 
   @ApiProperty({ enum: ExceptionType }) type: ExceptionType;
 
-  @ApiProperty({ nullable: true }) note: string | null;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
 
   static fromEntity(exception: AvailabilityException): ExceptionResponse {
     return {

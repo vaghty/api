@@ -21,6 +21,7 @@ import { RecordOutcomeDto } from './dto/record-outcome.dto';
 import { DisputeReservationDto } from './dto/dispute-reservation.dto';
 import { DisputeResponse } from './dto/dispute.response';
 import { ReservationDetailResponse } from './dto/reservation-detail.response';
+import { CancellationPreviewResponse } from './dto/cancellation-preview.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { OwnershipGuard } from '../../common/guards/ownership.guard';
@@ -82,8 +83,13 @@ export class ReservationsController {
     'FORBIDDEN',
     'FORBIDDEN_NOT_OWNER',
   )
-  getById(@Param('id') id: string): Promise<ReservationDetailResponse> {
-    return this.reservationsService.getById(id);
+  getById(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<ReservationDetailResponse> {
+    // OwnershipGuard has already proven this caller owns the row (or is an
+    // admin); the role only decides how much of the money block to serialise.
+    return this.reservationsService.getById(id, user.role);
   }
 
   @Post(':id/confirm')
@@ -117,6 +123,30 @@ export class ReservationsController {
   )
   releaseHold(@Param('id') id: string): Promise<void> {
     return this.reservationsService.releaseHold(id);
+  }
+
+  @Get(':id/cancellation-preview')
+  @Roles('client', 'provider')
+  @CheckOwnership({
+    entity: Reservation,
+    ownerFields: { client: 'clientId', provider: 'providerId' },
+  })
+  @ApiOperation({
+    summary:
+      'What cancelling right now would cost. Moves no money and changes ' +
+      'nothing — the priced confirmation a UI must show instead of a blocked ' +
+      'button, since a client may always cancel and the tier decides the price.',
+  })
+  @ApiErrorResponses(
+    'NOT_FOUND',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+    'FORBIDDEN_NOT_OWNER',
+  )
+  previewCancellation(
+    @Param('id') id: string,
+  ): Promise<CancellationPreviewResponse> {
+    return this.reservationsService.previewCancellation(id);
   }
 
   @Post(':id/cancel')

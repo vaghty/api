@@ -1,6 +1,10 @@
 import { randomUUID } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { createFixtures, Fixtures } from '../support/fixtures';
 import { LedgerService } from '../../src/modules/ledger/ledger.service';
@@ -73,8 +77,7 @@ describe('adversarial money paths', () => {
     status?: ReservationStatus;
   }) {
     const provider = await fixtures.createApprovedProvider();
-    const clientId =
-      options.clientId ?? (await fixtures.createClient()).id;
+    const clientId = options.clientId ?? (await fixtures.createClient()).id;
     const startTime = new Date(Date.now() + options.startsInHours * 3_600_000);
 
     const reservation = await testApp.dataSource
@@ -175,7 +178,11 @@ describe('adversarial money paths', () => {
             idempotencyKey: key,
             reservationId: reservation.id,
             legs: [
-              { kind: LedgerAccountKind.CASH_VANDAR, ...platform, amountRial: FLOOR },
+              {
+                kind: LedgerAccountKind.CASH_VANDAR,
+                ...platform,
+                amountRial: FLOOR,
+              },
               {
                 kind: LedgerAccountKind.ESCROW,
                 ownerType: LedgerOwnerType.RESERVATION,
@@ -211,7 +218,11 @@ describe('adversarial money paths', () => {
             ownerId: provider.id,
             amountRial: 0 + FLOOR,
           },
-          { kind: LedgerAccountKind.CASH_VANDAR, ...platform, amountRial: -FLOOR },
+          {
+            kind: LedgerAccountKind.CASH_VANDAR,
+            ...platform,
+            amountRial: -FLOOR,
+          },
         ],
       });
 
@@ -228,7 +239,11 @@ describe('adversarial money paths', () => {
                 ownerId: provider.id,
                 amountRial: FLOOR,
               },
-              { kind: LedgerAccountKind.CASH_VANDAR, ...platform, amountRial: -FLOOR },
+              {
+                kind: LedgerAccountKind.CASH_VANDAR,
+                ...platform,
+                amountRial: -FLOOR,
+              },
             ],
           })
           .catch(() => null);
@@ -298,7 +313,11 @@ describe('adversarial money paths', () => {
         kind: LedgerTransactionKind.MANUAL_ADJUSTMENT,
         idempotencyKey: `seed:${client.id}`,
         legs: [
-          { kind: LedgerAccountKind.CASH_VANDAR, ...platform, amountRial: 1_000_000 },
+          {
+            kind: LedgerAccountKind.CASH_VANDAR,
+            ...platform,
+            amountRial: 1_000_000,
+          },
           {
             kind: LedgerAccountKind.CLIENT_WALLET,
             ownerType: LedgerOwnerType.CLIENT,

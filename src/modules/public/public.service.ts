@@ -6,9 +6,19 @@ import { Provider } from '../providers/entities/provider.entity';
 import { AvailabilityService } from '../availability/availability.service';
 import { PublicCacheService } from './public-cache.service';
 import { PublicProviderResponse } from './dto/public-provider.response';
+import { QuoteQueryDto } from './dto/quote.query';
+import { DepositFloorReason, QuoteResponse } from './dto/quote.response';
 import { DayAvailabilityResponse } from './dto/day-availability.response';
 import { NextAvailableResponse } from './dto/next-available.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
+import { PlatformSettingsService } from '../platform-settings/platform-settings.service';
+import { PlatformSettingKey } from '../../common/enums';
+import {
+  computeBlendedDepositFloor,
+  computeRemainder,
+} from '../pricing/deposit.calculator';
+import { computeGuaranteeFee } from '../pricing/guarantee-fee.calculator';
+import { applyBasisPoints } from '../../common/utils/basis-points.util';
 
 /**
  * The read-only surface behind vaghty.com/:username — zero auth, zero
@@ -27,6 +37,7 @@ export class PublicService {
     private readonly serviceRepository: ServiceRepository,
     private readonly availabilityService: AvailabilityService,
     private readonly cache: PublicCacheService,
+    private readonly platformSettings: PlatformSettingsService,
   ) {}
 
   /** The only method that reads/writes PublicCacheService — availability below is deliberately never cached. */
@@ -71,6 +82,93 @@ export class PublicService {
       durationMin,
     );
     return NextAvailableResponse.build(startTime);
+  }
+
+  /**
+   * Price a basket before any hold exists.
+   *
+   * Mirrors the hold path's pricing sequence exactly — same three calculators,
+   * same order, same `platform_settings` snapshot — so a client is never shown
+   * a number the hold would then disagree with. The one intentional difference
+   * is the credibility floor, which this endpoint does not apply; see
+   * QuoteResponse's class comment for why.
+   */
+  async getQuote(
+    username: string,
+    query: QuoteQueryDto,
+  ): Promise<QuoteResponse> {
+    const provider = await this.loadApprovedProvider(username);
+
+    const services = await this.serviceRepository.findActiveOwnedByIds(
+      query.serviceIds,
+      provider.id,
+    );
+    // Same partial-match rule as createHold: a basket referencing an inactive
+    // or someone else's service is not a 404, it is an unavailable service.
+    if (services.length !== query.serviceIds.length) {
+      throw new DomainException('SERVICE_NOT_AVAILABLE');
+    }
+
+    const totalPriceRial = services.reduce((sum, s) => sum + s.priceRial, 0);
+    const totalDurationMin = services.reduce(
+      (sum, s) => sum + s.durationMin,
+      0,
+    );
+    const isFree = totalPriceRial === 0;
+
+    const settings = await this.platformSettings.getSnapshot();
+    const platformMinBp = settings[PlatformSettingKey.MIN_DEPOSIT_FLOOR_BP];
+
+    // clientMinDepositFloorBp is 0 here, not the caller's real credibility
+    // floor — this endpoint is unauthenticated and must not become an oracle
+    // for a stranger's no-show history.
+    const floor = computeBlendedDepositFloor(
+      services.map((service) => ({
+        priceRial: service.priceRial,
+        depositFloorBp: service.depositFloorBp,
+      })),
+      platformMinBp,
+      0,
+    );
+
+    // Clamp rather than reject: a slider should be draggable without every
+    // intermediate position producing a failed request. The hold still
+    // validates strictly via assertDepositWithinBand.
+    const requested = query.depositRial ?? floor.floorRial;
+    const depositRial = Math.min(
+      Math.max(requested, floor.floorRial),
+      floor.maxRial,
+    );
+
+    const guaranteeFeeRial = isFree
+      ? 0
+      : computeGuaranteeFee(
+          totalPriceRial,
+          settings[PlatformSettingKey.GUARANTEE_FEE_RATE_BP],
+          settings[PlatformSettingKey.GUARANTEE_FEE_CAP_RIAL],
+        );
+
+    // Which rule actually bound the floor. Compare the platform-wide amount
+    // against the blended per-service amount: if the services alone already
+    // demanded at least as much, the provider's own policy is the binding one.
+    const platformFloorRial = applyBasisPoints(totalPriceRial, platformMinBp);
+    const floorReason: DepositFloorReason =
+      floor.floorRial > platformFloorRial ? 'service' : 'platform';
+
+    return {
+      totalPriceRial,
+      totalDurationMin,
+      depositFloorBp: floor.effectiveFloorBp,
+      minDepositRial: floor.floorRial,
+      maxDepositRial: floor.maxRial,
+      depositRial,
+      depositClamped: depositRial !== requested,
+      guaranteeFeeRial,
+      payableNowRial: depositRial + guaranteeFeeRial,
+      remainderRial: computeRemainder(totalPriceRial, depositRial),
+      floorReason,
+      isFree,
+    };
   }
 
   /**

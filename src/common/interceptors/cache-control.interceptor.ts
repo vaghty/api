@@ -60,7 +60,10 @@ export class CacheControlInterceptor implements NestInterceptor {
     // `no-store` is the strong form: it also keeps these payloads out of the
     // browser's own disk cache and back/forward cache, which matters for
     // anything behind auth on a shared handset.
-    reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    reply.header(
+      'Cache-Control',
+      'no-store, no-cache, must-revalidate, private',
+    );
     // HTTP/1.0 intermediaries predate Cache-Control; still deployed in the wild.
     reply.header('Pragma', 'no-cache');
     reply.header('Expires', '0');

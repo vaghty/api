@@ -1,6 +1,10 @@
 import { randomUUID } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
-import { startTestInfra, stopTestInfra, TestInfra } from '../support/containers';
+import {
+  startTestInfra,
+  stopTestInfra,
+  TestInfra,
+} from '../support/containers';
 import { createTestApp, TestApp } from '../support/test-app';
 import { createFixtures, Fixtures } from '../support/fixtures';
 import { LedgerService } from '../../src/modules/ledger/ledger.service';
@@ -68,9 +72,7 @@ describe('settlement — the money table', () => {
   }) {
     const provider = await fixtures.createApprovedProvider();
     const client = await fixtures.createClient();
-    const startTime = new Date(
-      Date.now() + options.startsInHours * 3_600_000,
-    );
+    const startTime = new Date(Date.now() + options.startsInHours * 3_600_000);
 
     const reservation = await testApp.dataSource
       .getRepository(Reservation)
@@ -132,7 +134,10 @@ describe('settlement — the money table', () => {
   const providerBalance = (id: string) =>
     ledger.getWalletBalance(LedgerAccountKind.PROVIDER_WALLET, id);
   const commissionRevenue = () =>
-    ledger.getBalance({ kind: LedgerAccountKind.REVENUE_COMMISSION, ...platform });
+    ledger.getBalance({
+      kind: LedgerAccountKind.REVENUE_COMMISSION,
+      ...platform,
+    });
   const feeRevenue = () =>
     ledger.getBalance({
       kind: LedgerAccountKind.REVENUE_GUARANTEE_FEE,
@@ -145,7 +150,11 @@ describe('settlement — the money table', () => {
       ownerId: reservationId,
     });
 
-  function settle(reservation: Reservation, outcome: never | string, now = new Date()) {
+  function settle(
+    reservation: Reservation,
+    outcome: never | string,
+    now = new Date(),
+  ) {
     return testApp.dataSource.transaction((em) =>
       settlement.settle(reservation, outcome as never, now, em),
     );
