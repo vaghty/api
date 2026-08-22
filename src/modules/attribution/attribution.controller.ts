@@ -121,7 +121,7 @@ export class AttributionController {
       this.usernameOf(user.sub),
     ]);
     return links.map((link) =>
-      DeeplinkResponse.fromEntity(link, this.publicBaseUrl(), username),
+      DeeplinkResponse.fromEntity(link, this.appOrigin(), username),
     );
   }
 
@@ -140,7 +140,7 @@ export class AttributionController {
       this.attribution.createDeeplink(user.sub, dto.label),
       this.usernameOf(user.sub),
     ]);
-    return DeeplinkResponse.fromEntity(link, this.publicBaseUrl(), username);
+    return DeeplinkResponse.fromEntity(link, this.appOrigin(), username);
   }
 
   @Delete('deeplinks/:id')
@@ -160,8 +160,24 @@ export class AttributionController {
     }
   }
 
-  private publicBaseUrl(): string {
-    return this.config.getOrThrow<string>('uploads.publicBaseUrl');
+  /**
+   * The BOOKING SITE's origin — not this API's.
+   *
+   * A deeplink is `${origin}/${username}?ref=…`: a URL a provider pastes into
+   * an Instagram bio for clients to tap. It was built from
+   * `uploads.publicBaseUrl`, which is where photos are served from and, in
+   * every deployment, this API. So every 0%-commission link a provider shared
+   * pointed at a host with no such route — the whole commission-fairness
+   * feature failing at its last step, in a string that is perfectly
+   * well-formed and therefore passes every test that checks its shape.
+   *
+   * `frontend.appOrigin` is the key that means what this needs, and its own
+   * definition is commented with this exact `${appOrigin}/${username}`
+   * construction. It also strips trailing slashes, which the uploads key does
+   * not.
+   */
+  private appOrigin(): string {
+    return this.config.getOrThrow<string>('frontend.appOrigin');
   }
 
   private async usernameOf(providerId: string): Promise<string> {

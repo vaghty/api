@@ -276,14 +276,16 @@ export class AdminService {
 
     this.publicCacheService.invalidate(provider.username);
 
-    const publicBaseUrl = this.config.getOrThrow<string>(
-      'uploads.publicBaseUrl',
-    );
+    // The booking site, not this API. `profileUrl` goes into the approval SMS
+    // as "your page is live at …", and built from `uploads.publicBaseUrl` it
+    // pointed at the API host — so the first thing a newly approved provider
+    // was told to open 404'd.
+    const appOrigin = this.config.getOrThrow<string>('frontend.appOrigin');
     await this.notificationsService.notify({
       recipientType: AuthSubjectType.PROVIDER,
       recipientId: provider.id,
       template: NotificationTemplate.PROVIDER_APPROVED,
-      params: { profileUrl: `${publicBaseUrl}/${provider.username}` },
+      params: { profileUrl: `${appOrigin}/${provider.username}` },
     });
 
     return AdminProviderResponse.fromEntity(provider);

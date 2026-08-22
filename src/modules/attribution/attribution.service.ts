@@ -80,7 +80,30 @@ export class AttributionService {
       );
     }
 
-    const source = deeplink
+    // 🔴 The token must belong to the provider being booked.
+    //
+    // A deeplink token is PUBLIC by design — its whole purpose is to sit in an
+    // Instagram bio where anyone can read it. Accepting any valid token as
+    // proof for any booking therefore made commission opt-out universal:
+    // append `?ref=` with any provider's token and every booking, at every
+    // provider, comes out exempt. Nothing in the flow would look wrong, and
+    // the loss shows up only as commission revenue that never arrives.
+    //
+    // Cross-provider use is treated as no token at all rather than as an
+    // error: the client is not necessarily the abuser — they may simply have
+    // an old link in a tab — and failing their booking over it would punish
+    // the wrong person. The provider just does not get an exemption they
+    // cannot prove.
+    const ownsToken = deeplink?.providerId === input.providerId;
+    if (deeplink && !ownsToken) {
+      this.logger.warn(
+        `Deeplink ${deeplink.id} belongs to provider ${deeplink.providerId} ` +
+          `but was presented for a booking with ${input.providerId}; treating as direct.`,
+      );
+    }
+    const ownDeeplink = ownsToken ? deeplink : null;
+
+    const source = ownDeeplink
       ? AttributionSource.DEEPLINK
       : (input.declaredSource ?? AttributionSource.DIRECT);
 
@@ -123,7 +146,7 @@ export class AttributionService {
 
     return {
       source,
-      deeplinkId: deeplink?.id ?? null,
+      deeplinkId: ownDeeplink?.id ?? null,
       commissionApplies: decision.applies,
       commissionRial: decision.amountRial,
       reason: decision.reason,

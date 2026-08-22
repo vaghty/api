@@ -170,8 +170,12 @@ export class CalendarService {
     if (!token) {
       return { enabled: false, url: null, webcalUrl: null };
     }
+    // This API's own origin: the feed is `/api/v1/calendar/…`, served by this
+    // process. Not the uploads origin, which happens to be the same string
+    // today and stops being the day storage moves behind a CDN — the exact
+    // trap `app.publicBaseUrl`'s definition was written to close.
     const base = this.config
-      .getOrThrow<string>('uploads.publicBaseUrl')
+      .getOrThrow<string>('app.publicBaseUrl')
       .replace(/\/$/, '');
     const url = `${base}/api/v1/calendar/${token}.ics`;
     return {

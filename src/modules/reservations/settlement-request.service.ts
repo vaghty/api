@@ -96,7 +96,13 @@ export class SettlementRequestService {
         params: {
           providerName: provider.displayName,
           amount: formatRial(reservation.remainderRial),
-          payUrl: `${this.config.getOrThrow<string>('uploads.publicBaseUrl')}/pay/${created.id}`,
+          // TWO corrections in one line. The origin was `uploads.publicBaseUrl`
+          // — this API — when a client tapping this SMS needs the booking
+          // site. And the path was `/pay/`, which the customers app has never
+          // served: the route is `/settle/:id`. A remainder-payment link that
+          // 404s means the client phones the salon instead, which is the
+          // support contact this whole flow exists to avoid.
+          payUrl: `${this.config.getOrThrow<string>('frontend.appOrigin')}/settle/${created.id}`,
         },
       });
     }
