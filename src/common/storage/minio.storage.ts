@@ -10,6 +10,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'node:crypto';
 import { StoragePort } from '../interfaces/storage.port';
+import { variantKeyFrom } from './variant-key.util';
 
 const CONTENT_TYPE: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -97,6 +98,45 @@ export class MinioStorage implements StoragePort {
         ContentType: CONTENT_TYPE[input.ext],
         // Immutable is safe because a "changed" photo is always a NEW key —
         // this adapter never overwrites — so a cached URL can never be stale.
+        CacheControl: 'public, max-age=31536000, immutable',
+      }),
+    );
+
+    return { url: `${this.publicBaseUrl}/${key}` };
+  }
+
+  /**
+   * Puts a derivative under `{stem}-{width}.webp`, sharing the original's
+   * UUID stem so one prefix names the whole set.
+   *
+   * Same immutability argument as `save`, and it holds for the same reason:
+   * the stem is a UUID this adapter generated, a re-uploaded photo gets a new
+   * one, and nothing is ever overwritten — so a year-long immutable cache on
+   * a derivative can never go stale either.
+   *
+   * `originalUrl` is re-validated as ours before its key is derived; a URL
+   * from anywhere else is refused rather than turned into a PUT against an
+   * arbitrary key.
+   */
+  async saveVariant(input: {
+    originalUrl: string;
+    buffer: Buffer;
+    width: number;
+  }): Promise<{ url: string }> {
+    if (!input.originalUrl.startsWith(`${this.publicBaseUrl}/`)) {
+      throw new Error(
+        `Refusing to derive a variant key from a foreign URL: ${input.originalUrl}`,
+      );
+    }
+    const originalKey = input.originalUrl.slice(this.publicBaseUrl.length + 1);
+    const key = variantKeyFrom(originalKey, input.width);
+
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.publicBucket,
+        Key: key,
+        Body: input.buffer,
+        ContentType: CONTENT_TYPE.webp,
         CacheControl: 'public, max-age=31536000, immutable',
       }),
     );

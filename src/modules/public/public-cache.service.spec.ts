@@ -10,6 +10,8 @@ function makeResponse(username: string): PublicProviderResponse {
     address: null,
     photos: [],
     services: [],
+  ratingAverage: null,
+  ratingCount: 0,
   };
 }
 

@@ -63,6 +63,21 @@ interface ProviderSeed {
   category: ProviderCategory;
   bio: string;
   address: string;
+  /**
+   * City and approximate neighbourhood coordinates, for discovery
+   * (`GET /public/search`). Every seeded provider carries them because a
+   * search endpoint whose radius filter has never matched a row in
+   * development is a search endpoint nobody has actually tested — the
+   * distance maths, the bounding box and the haversine all have exactly one
+   * chance to be wrong and no way to notice.
+   *
+   * The coordinates are neighbourhood centroids rounded to four decimals
+   * (~11 m), which is the right precision for "a barber in Vanak" and is
+   * deliberately not a real street address.
+   */
+  city: string;
+  lat: number;
+  lng: number;
   phone: string;
   shift: keyof typeof SHIFTS;
   services: ServiceSeed[];
@@ -103,6 +118,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'اصلاح مردانه، مدرن و کلاسیک. بیش از ۱۰ سال تجربه.',
     address: 'تهران، سعادت‌آباد، خیابان علامه',
+    city: 'تهران',
+    lat: 35.7877,
+    lng: 51.3707,
     phone: '+989120000001',
     shift: 'standard',
     services: pick(BARBER_SERVICES, 6),
@@ -113,6 +131,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'فیدینگ و اصلاح تخصصی آقایان.',
     address: 'تهران، ونک، خیابان گاندی',
+    city: 'تهران',
+    lat: 35.757,
+    lng: 51.41,
     phone: '+989120000002',
     shift: 'late',
     services: pick(BARBER_SERVICES, 5),
@@ -123,6 +144,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'اصلاح و حالت‌دهی مو با جدیدترین متدها.',
     address: 'تهران، جردن، خیابان ناهید',
+    city: 'تهران',
+    lat: 35.769,
+    lng: 51.418,
     phone: '+989120000003',
     shift: 'morning',
     services: pick(BARBER_SERVICES, 4),
@@ -133,6 +157,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'اصلاح کلاسیک با تیغ و صفا.',
     address: 'تهران، نارمک، میدان هلال احمر',
+    city: 'تهران',
+    lat: 35.742,
+    lng: 51.503,
     phone: '+989120000004',
     shift: 'evening',
     services: pick(BARBER_SERVICES, 4),
@@ -143,6 +170,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'رنگ، مش و کراتینه تخصصی.',
     address: 'تهران، پاسداران، بوستان دوم',
+    city: 'تهران',
+    lat: 35.79,
+    lng: 51.463,
     phone: '+989120000005',
     shift: 'split',
     services: pick(BARBER_SERVICES, 6),
@@ -153,6 +183,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'محیطی آرام و حرفه‌ای برای آقایان.',
     address: 'تهران، شهرک غرب، خیابان ایران‌زمین',
+    city: 'تهران',
+    lat: 35.762,
+    lng: 51.369,
     phone: '+989120000006',
     shift: 'standard',
     services: pick(BARBER_SERVICES, 5),
@@ -163,6 +196,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'اصلاح سریع و تمیز.',
     address: 'تهران، تجریش، خیابان ولیعصر',
+    city: 'تهران',
+    lat: 35.799,
+    lng: 51.427,
     phone: '+989120000007',
     shift: 'late',
     services: pick(BARBER_SERVICES, 4),
@@ -173,6 +209,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'اصلاح مو و ریش با بهترین کیفیت.',
     address: 'تهران، صادقیه، فلکه دوم',
+    city: 'تهران',
+    lat: 35.716,
+    lng: 51.34,
     phone: '+989120000008',
     shift: 'morning',
     services: pick(BARBER_SERVICES, 5),
@@ -183,6 +222,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'استایلیست تخصصی مو.',
     address: 'تهران، میرداماد، خیابان شنگرف',
+    city: 'تهران',
+    lat: 35.764,
+    lng: 51.426,
     phone: '+989120000009',
     shift: 'standard',
     services: pick(BARBER_SERVICES, 6),
@@ -193,6 +235,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'اصلاح آقایان، نوبت‌دهی آنلاین.',
     address: 'تهران، یوسف‌آباد، خیابان فتحی شقاقی',
+    city: 'تهران',
+    lat: 35.729,
+    lng: 51.403,
     phone: '+989120000010',
     shift: 'evening',
     services: pick(BARBER_SERVICES, 4),
@@ -203,6 +248,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'خدمات کامل اصلاح مردانه.',
     address: 'تهران، گیشا، خیابان بیست‌وچهارم',
+    city: 'تهران',
+    lat: 35.734,
+    lng: 51.38,
     phone: '+989120000011',
     shift: 'standard',
     services: pick(BARBER_SERVICES, 5),
@@ -213,6 +261,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.BARBER,
     bio: 'فیدینگ مدرن و طراحی خط ریش.',
     address: 'تهران، اقدسیه، خیابان موحد دانش',
+    city: 'تهران',
+    lat: 35.802,
+    lng: 51.479,
     phone: '+989120000012',
     shift: 'late',
     services: pick(BARBER_SERVICES, 4),
@@ -223,6 +274,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.TATTOO_ARTIST,
     bio: 'طراحی و اجرای تاتوی اختصاصی.',
     address: 'تهران، اندرزگو، خیابان سلیمی',
+    city: 'تهران',
+    lat: 35.795,
+    lng: 51.45,
     phone: '+989120000013',
     shift: 'evening',
     services: pick(TATTOO_SERVICES, 3),
@@ -233,6 +287,9 @@ const PROVIDERS: ProviderSeed[] = [
     category: ProviderCategory.MAKEUP_ARTIST,
     bio: 'میکاپ عروس و مجلسی حرفه‌ای.',
     address: 'تهران، فرمانیه، خیابان لواسانی',
+    city: 'تهران',
+    lat: 35.798,
+    lng: 51.464,
     phone: '+989120000014',
     shift: 'standard',
     services: pick(MAKEUP_SERVICES, 4),
@@ -313,6 +370,18 @@ async function seedMockData(): Promise<void> {
 
       let services: Service[] = [];
       if (provider) {
+        // Backfill geography onto rows seeded before providers had any.
+        // The idempotency rule here is "never duplicate", not "never
+        // update" — and a provider stuck without coordinates is invisible to
+        // every radius search forever, which is exactly the silent-empty
+        // result that makes discovery look broken rather than unseeded.
+        // Guarded on absence so a hand-edited coordinate is never reverted.
+        if (provider.latitude === null || provider.city === null) {
+          provider.city ??= seed.city;
+          provider.latitude ??= seed.lat;
+          provider.longitude ??= seed.lng;
+          provider = await providerRepo.save(provider);
+        }
         services = await serviceRepo.find({
           where: { providerId: provider.id, active: true },
         });
@@ -324,6 +393,9 @@ async function seedMockData(): Promise<void> {
             category: seed.category,
             bio: seed.bio,
             address: seed.address,
+            city: seed.city,
+            latitude: seed.lat,
+            longitude: seed.lng,
             phone: seed.phone,
             phoneVerifiedAt: new Date(),
             status: ProviderStatus.APPROVED,

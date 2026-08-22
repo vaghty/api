@@ -82,3 +82,32 @@ export function toPayoutPeriod(
     periodEndUtc: periodEnd.toUTC().toJSDate(),
   };
 }
+
+/**
+ * The next moment the payout cron will sweep wallets, as of `now`.
+ *
+ * The mirror of `computeClosedPayoutPeriod`: that one answers "which window
+ * just closed", this one answers "when does the next one close", which is the
+ * question a provider looking at their earnings screen is actually asking.
+ *
+ * Derived from the same two boundary days (the 1st and the 16th of each
+ * Tehran month) rather than from a second reading of the cron expression, so
+ * the two cannot drift. If `PAYOUT_CRON` is ever changed away from
+ * `0 3 1,16 * *`, both this and `computeClosedPayoutPeriod` have to move
+ * together — which is why they live in the same file.
+ */
+export function nextPayoutRunAt(now: Date): Date {
+  const today = DateTime.fromJSDate(now, { zone: 'utc' }).setZone(TEHRAN_ZONE);
+
+  // 03:00 Tehran, matching the cron's hour field.
+  const atThree = (day: DateTime) => day.startOf('day').set({ hour: 3 });
+
+  const firstThisMonth = atThree(today.set({ day: 1 }));
+  const sixteenthThisMonth = atThree(today.set({ day: 16 }));
+
+  if (today < firstThisMonth) return firstThisMonth.toUTC().toJSDate();
+  if (today < sixteenthThisMonth) return sixteenthThisMonth.toUTC().toJSDate();
+  return atThree(today.plus({ months: 1 }).set({ day: 1 }))
+    .toUTC()
+    .toJSDate();
+}

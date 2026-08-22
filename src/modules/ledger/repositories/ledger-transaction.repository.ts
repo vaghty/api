@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
 import { LedgerTransaction } from '../entities/ledger-transaction.entity';
 import { LedgerTransactionKind } from '../../../common/enums';
 import { returnedRows } from '../../../common/utils/raw-result.util';
@@ -92,6 +92,36 @@ export class LedgerTransactionRepository {
     return this.scoped(em).findOne({
       where: { id },
       relations: { postings: true },
+    });
+  }
+
+  /**
+   * The admin finance drill-down's transaction list (D4-T11), newest first.
+   *
+   * Loads `postings` so one row reads as a complete journal entry — both
+   * legs, summing to zero. A transaction list without its postings shows an
+   * operator that something happened and not what moved, which is the one
+   * question they opened the ledger to answer.
+   */
+  listPagedForAdmin(opts: {
+    kind?: LedgerTransactionKind;
+    reservationId?: string;
+    page: number;
+    limit: number;
+  }): Promise<[LedgerTransaction[], number]> {
+    const where: FindOptionsWhere<LedgerTransaction> = {};
+    if (opts.kind) {
+      where.kind = opts.kind;
+    }
+    if (opts.reservationId) {
+      where.reservationId = opts.reservationId;
+    }
+    return this.repo.findAndCount({
+      where,
+      relations: { postings: true },
+      order: { occurredAt: 'DESC', id: 'ASC' },
+      skip: (opts.page - 1) * opts.limit,
+      take: opts.limit,
     });
   }
 

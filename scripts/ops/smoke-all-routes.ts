@@ -86,9 +86,26 @@ async function loadFixtures(): Promise<Fixtures> {
     const [provider] = await ds.query<{ id: string; username: string; phone: string }[]>(
       `SELECT id, username, phone FROM providers WHERE status = 'approved' AND username IS NOT NULL LIMIT 1`,
     );
+    // Deliberately a client who has BOOKED WITH THIS PROVIDER, not just any
+    // client. The provider CRM detail (B5) answers NOT_FOUND for a client the
+    // caller has never served — that 404 is the property that stops the route
+    // being walked to enumerate the platform's clients, so it is correct
+    // behaviour and a bad fixture would have the harness quietly accept it as
+    // "not built yet" forever. Falls back to any client when the provider has
+    // no bookings, in which case the B5 assertion tolerates the 404.
     const [client] = await ds.query<{ id: string; phone: string }[]>(
-      `SELECT id, phone FROM clients LIMIT 1`,
+      `SELECT c.id, c.phone
+         FROM clients c
+         JOIN reservations r ON r.client_id = c.id
+        WHERE r.provider_id = $1 AND r.status <> 'held'
+        LIMIT 1`,
+      [provider?.id],
     );
+    const [anyClient] = client
+      ? [client]
+      : await ds.query<{ id: string; phone: string }[]>(
+          `SELECT id, phone FROM clients LIMIT 1`,
+        );
     const [admin] = await ds.query<{ id: string; phone: string }[]>(
       `SELECT id, phone FROM admins WHERE active = true LIMIT 1`,
     );
@@ -96,7 +113,7 @@ async function loadFixtures(): Promise<Fixtures> {
       `SELECT id FROM reservations LIMIT 1`,
     );
 
-    if (!provider || !client || !admin) {
+    if (!provider || !anyClient || !admin) {
       throw new Error(
         'Seed data missing. Run `yarn seed:admin` and `yarn seed:mock` first.',
       );
@@ -110,8 +127,8 @@ async function loadFixtures(): Promise<Fixtures> {
       providerUsername: provider.username,
       providerId: provider.id,
       providerPhone: provider.phone,
-      clientId: client.id,
-      clientPhone: client.phone,
+      clientId: anyClient.id,
+      clientPhone: anyClient.phone,
       adminId: admin.id,
       adminPhone: admin.phone,
       reservationId: reservation?.id ?? null,
@@ -131,11 +148,12 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     extra: Partial<RouteCheck> = {},
   ): RouteCheck => ({ method, path, role, ok, ...extra });
 
-  // 404 is acceptable almost everywhere: these are the endpoints the MVP plan
-  // builds on Days 3–4 (B1–B11, search, quote, cancellation-preview). Listing
-  // them now means the harness reports the moment each one lands, and Day 10
-  // can tighten `ok` to remove 404.
-  const NOT_YET = [200, 404];
+  // Was: `const NOT_YET = [200, 404]`, the tolerance that let this harness
+  // list Days 3-4's endpoints before they existed and report the moment each
+  // landed. Day 4 closed Gate G2, so every route that carried it is now
+  // asserted as a hard 200 — the tolerance has served its purpose, and
+  // leaving it in place would silently accept the reappearance of the exact
+  // 404s it was introduced to track.
 
   return [
     // ── health ───────────────────────────────────────────────────────────
@@ -151,8 +169,11 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     // Built D2-T04. A non-UUID serviceIds is a validation error, not a 404 —
     // asserting 400 proves the route exists AND that its DTO is wired.
     R('GET', `/public/providers/${f.providerUsername}/quote?serviceIds=x`, 'anon', [400]),
-    R('GET', '/public/search?q=test', 'anon', NOT_YET, { note: 'D4-T09' }),
-    R('GET', '/public/verticals', 'anon', NOT_YET, { note: 'D4-T10' }),
+    R('GET', '/public/search?q=test', 'anon', [200], { note: 'D4-T09' }),
+    R('GET', '/public/search?lat=35.7&lng=51.4&radiusKm=5&sort=distance', 'anon', [200], { note: 'D4-T09 geo' }),
+    // Half a coordinate is a cross-field rule, enforced in the service.
+    R('GET', '/public/search?lat=35.7', 'anon', [400, 422], { note: 'D4-T09' }),
+    R('GET', '/public/verticals', 'anon', [200], { note: 'D4-T10' }),
 
     // ── auth (no OTP request: it would burn the SMS budget) ──────────────
     R('POST', '/auth/refresh', 'anon', [400, 401], { body: { refreshToken: 'not-a-real-token' } }),
@@ -190,15 +211,39 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     R('GET', '/providers/me', 'anon', [401]),
     R('GET', '/providers/me', 'client', [403]),
 
-    // Endpoints the frontends already call that do not exist yet.
-    R('GET', `/providers/me/agenda?from=${f.today}&to=${f.today}`, 'provider', NOT_YET, { note: 'B6 / D3-T01' }),
-    R('GET', '/providers/me/username/available?u=smoketest', 'provider', NOT_YET, { note: 'B10 / D3-T02' }),
-    R('GET', '/providers/me/stats/summary', 'provider', NOT_YET, { note: 'B1 / D4-T01' }),
-    R('GET', '/providers/me/stats/timeseries', 'provider', NOT_YET, { note: 'B2 / D4-T02' }),
-    R('GET', '/providers/me/stats/breakdown', 'provider', NOT_YET, { note: 'B3 / D4-T03' }),
-    R('GET', '/providers/me/clients', 'provider', NOT_YET, { note: 'B4 / D4-T04' }),
-    R('GET', '/providers/me/earnings', 'provider', NOT_YET, { note: 'B7 / D4-T06' }),
-    R('GET', '/providers/me/notifications', 'provider', NOT_YET, { note: 'B8 / D4-T07' }),
+    // B1-B11. Every one of these was NOT_YET at some point in Days 3-4; they
+    // are asserted as hard 200s now, which is what makes this harness a
+    // REGRESSION check rather than a progress report. A route that starts
+    // 404ing again must fail here, and NOT_YET would hide exactly that.
+    R('GET', `/providers/me/agenda?from=${f.today}&to=${f.today}`, 'provider', [200], { note: 'B6 / D3-T01' }),
+    R('GET', '/providers/me/username/available?u=smoketest', 'provider', [200], { note: 'B10 / D3-T02' }),
+    R('GET', '/providers/me/stats/summary', 'provider', [200], { note: 'B1 / D4-T01' }),
+    R('GET', '/providers/me/stats/timeseries?bucket=week', 'provider', [200], { note: 'B2 / D4-T02' }),
+    R('GET', '/providers/me/stats/breakdown', 'provider', [200], { note: 'B3 / D4-T03' }),
+    R('GET', '/providers/me/clients?limit=5', 'provider', [200], { note: 'B4 / D4-T04' }),
+    ...(f.clientId
+      ? [
+          // 404 is a PASS here and not a fudge: this client may never have
+          // booked with this particular provider, and NOT_FOUND is the
+          // documented, deliberate answer for that — it is what stops the
+          // route being walked to enumerate the platform's clients.
+          R('GET', `/providers/me/clients/${f.clientId}`, 'provider', [200, 404], { note: 'B5 / D4-T05' }),
+        ]
+      : []),
+    R('GET', '/providers/me/earnings', 'provider', [200], { note: 'B7 / D4-T06' }),
+    R('GET', '/providers/me/notifications', 'provider', [200], { note: 'B8 / D4-T07' }),
+    R('GET', '/providers/me/notifications/unread-count', 'provider', [200], { note: 'B8 / D4-T07' }),
+    R('PATCH', '/providers/me/notifications', 'provider', [200], { body: { ids: [] }, note: 'B8 / D4-T07' }),
+    // Walk-in (B9 / D4-T08) with a deliberately empty service list: the
+    // point of the assertion is that the route EXISTS and validates, not
+    // that the harness creates a real appointment on every run. A smoke
+    // harness that books slots leaves seeded data behind and eventually
+    // collides with itself.
+    R('POST', '/providers/me/reservations', 'provider', [400, 422], { body: { serviceIds: [], startTime: `${f.today}T09:00:00.000Z`, phone: '09120000099' }, note: 'B9 / D4-T08' }),
+
+    // Role separation on the new provider surface.
+    R('GET', '/providers/me/stats/summary', 'anon', [401]),
+    R('GET', '/providers/me/clients', 'client', [403]),
 
     // ── reservations ─────────────────────────────────────────────────────
     ...(f.reservationId

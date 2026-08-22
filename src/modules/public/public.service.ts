@@ -19,6 +19,10 @@ import {
 } from '../pricing/deposit.calculator';
 import { computeGuaranteeFee } from '../pricing/guarantee-fee.calculator';
 import { applyBasisPoints } from '../../common/utils/basis-points.util';
+import { ReviewRepository } from '../reviews/repositories/review.repository';
+import { ReviewResponse } from '../reviews/dto/review.response';
+import { Paginated } from '../../common/dto/paginated.response';
+import { PaginationQueryDto } from '../../common/dto/pagination.query';
 
 /**
  * The read-only surface behind vaghty.com/:username — zero auth, zero
@@ -38,6 +42,7 @@ export class PublicService {
     private readonly availabilityService: AvailabilityService,
     private readonly cache: PublicCacheService,
     private readonly platformSettings: PlatformSettingsService,
+    private readonly reviews: ReviewRepository,
   ) {}
 
   /** The only method that reads/writes PublicCacheService — availability below is deliberately never cached. */
@@ -48,16 +53,51 @@ export class PublicService {
     }
 
     const provider = await this.loadApprovedProvider(username);
-    const [photos, services] = await Promise.all([
+    const [photos, services, rating] = await Promise.all([
       this.providerPhotoRepository.listByProvider(provider.id),
       this.serviceRepository.listByProvider(provider.id, {
         activeOnly: true,
       }),
+      // In the same Promise.all rather than after it: this is the most-hit
+      // endpoint in the product and the aggregate is independent of the other
+      // two, so serialising it would add a round-trip to every profile view.
+      this.reviews.aggregateForProvider(provider.id),
     ]);
 
-    const response = PublicProviderResponse.build(provider, photos, services);
+    const response = PublicProviderResponse.build(
+      provider,
+      photos,
+      services,
+      rating,
+    );
     this.cache.set(username, response);
     return response;
+  }
+
+  /**
+   * A provider's visible reviews, newest first.
+   *
+   * Resolves the username through `loadApprovedProvider` so an unapproved or
+   * unknown provider 404s here exactly as it does on the profile — otherwise
+   * this endpoint would confirm the existence of accounts the profile hides.
+   */
+  async listReviews(
+    username: string,
+    query: PaginationQueryDto,
+  ): Promise<Paginated<ReviewResponse>> {
+    const provider = await this.loadApprovedProvider(username);
+    const [rows, total] = await this.reviews.listVisibleByProvider(
+      provider.id,
+      query.page,
+      query.limit,
+    );
+    return Paginated.of(
+      rows.map((review) =>
+        ReviewResponse.fromEntity(review, review.client?.name ?? null),
+      ),
+      total,
+      query,
+    );
   }
 
   async getAvailability(

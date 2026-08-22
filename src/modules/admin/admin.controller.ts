@@ -8,7 +8,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AdminService } from './admin.service';
 import { RefundService } from '../payments/refund.service';
@@ -32,6 +37,22 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
 import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
+import { ListAdminClientsQueryDto } from './dto/list-admin-clients.query';
+import { ListAdminSettlementRequestsQueryDto } from './dto/list-admin-settlement-requests.query';
+import {
+  ListLedgerAccountsQueryDto,
+  ListLedgerTransactionsQueryDto,
+} from './dto/list-admin-ledger.query';
+import { OverrideCredibilityDto } from './dto/override-credibility.dto';
+import {
+  AdminClientResponse,
+  AdminCredibilityResponse,
+} from './dto/admin-client.response';
+import {
+  LedgerAccountResponse,
+  LedgerTransactionResponse,
+} from './dto/ledger.response';
+import { SettlementRequestResponse } from '../reservations/dto/settlement-request.response';
 import { PaginationQueryDto } from '../../common/dto/pagination.query';
 import { Paginated } from '../../common/dto/paginated.response';
 
@@ -66,6 +87,129 @@ export class AdminController {
     private readonly metricsService: MetricsService,
     private readonly refundService: RefundService,
   ) {}
+
+  // ── D4-T11: the operator fills ───────────────────────────────────────
+  //
+  // Five surfaces that had a working backend and no way to look at it. All
+  // read-only except the credibility override — the one place an operator
+  // overrules a number the system computed for itself.
+
+  @Get('admin/providers/:id')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'One provider in full, with their portfolio.',
+    description:
+      'What the approve/suspend decision is actually made on. The list ' +
+      'endpoint answers who needs a decision; this answers what you are ' +
+      'deciding about.',
+  })
+  @ApiOkResponse({ type: AdminProviderResponse })
+  @ApiErrorResponses('PROVIDER_NOT_FOUND', 'UNAUTHORIZED', 'FORBIDDEN')
+  getProvider(@Param('id') id: string): Promise<AdminProviderResponse> {
+    return this.adminService.getProvider(id);
+  }
+
+  @Get('admin/clients')
+  @Roles('admin')
+  @ApiOperation({ summary: 'The client directory. Search by name or phone.' })
+  @ApiPaginatedResponse(AdminClientResponse)
+  @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
+  listClients(
+    @Query() query: ListAdminClientsQueryDto,
+  ): Promise<Paginated<AdminClientResponse>> {
+    return this.adminService.listClients(query);
+  }
+
+  @Get('admin/clients/:id/credibility')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'A client’s credibility record, with the counts behind it.',
+    description:
+      'A client with no record is a client with no history — returned as a ' +
+      'clean NEW tier, not a 404. Only an id that belongs to nobody 404s.',
+  })
+  @ApiOkResponse({ type: AdminCredibilityResponse })
+  @ApiErrorResponses('NOT_FOUND', 'UNAUTHORIZED', 'FORBIDDEN')
+  getCredibility(@Param('id') id: string): Promise<AdminCredibilityResponse> {
+    return this.adminService.getCredibility(id);
+  }
+
+  @Patch('admin/clients/:id/credibility')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'Override a client’s credibility tier and deposit floor.',
+    description:
+      'For the cases the history got wrong — a no-show recorded for a ' +
+      'booking cancelled by phone, an outcome defaulted for a visit that ' +
+      'never happened. NOT PERMANENT: credibility is recomputed after every ' +
+      'terminal outcome and by the nightly sweep, and the next recomputation ' +
+      'for this client will overwrite what you set here. The underlying ' +
+      'counts are deliberately left untouched — they are the evidence. Your ' +
+      'admin id and your stated reason are written to the application log.',
+  })
+  @ApiOkResponse({ type: AdminCredibilityResponse })
+  @ApiErrorResponses(
+    'VALIDATION_ERROR',
+    'NOT_FOUND',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+  )
+  overrideCredibility(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: OverrideCredibilityDto,
+  ): Promise<AdminCredibilityResponse> {
+    return this.adminService.overrideCredibility(id, user.sub, dto);
+  }
+
+  @Get('admin/settlement-requests')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'Provider-raised pay links, newest first.',
+    description:
+      'The one money object that had no operator view at all — which is ' +
+      'where "I sent the link" versus "I never got it" lands.',
+  })
+  @ApiPaginatedResponse(SettlementRequestResponse)
+  @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
+  listSettlementRequests(
+    @Query() query: ListAdminSettlementRequestsQueryDto,
+  ): Promise<Paginated<SettlementRequestResponse>> {
+    return this.adminService.listSettlementRequests(query);
+  }
+
+  @Get('admin/ledger/accounts')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'Ledger accounts and their balances.',
+    description:
+      'Read-only, structurally: there is no admin route that posts or ' +
+      'adjusts an entry. LedgerService is the only writer of these tables, ' +
+      'and it is reached through operations that carry a reason.',
+  })
+  @ApiPaginatedResponse(LedgerAccountResponse)
+  @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
+  listLedgerAccounts(
+    @Query() query: ListLedgerAccountsQueryDto,
+  ): Promise<Paginated<LedgerAccountResponse>> {
+    return this.adminService.listLedgerAccounts(query);
+  }
+
+  @Get('admin/ledger/transactions')
+  @Roles('admin')
+  @ApiOperation({
+    summary: 'Journal entries with both legs, newest first.',
+    description:
+      'Filter by `reservationId` for every movement of money one booking ' +
+      'caused — the drill-down for a provider disputing what they were paid.',
+  })
+  @ApiPaginatedResponse(LedgerTransactionResponse)
+  @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
+  listLedgerTransactions(
+    @Query() query: ListLedgerTransactionsQueryDto,
+  ): Promise<Paginated<LedgerTransactionResponse>> {
+    return this.adminService.listLedgerTransactions(query);
+  }
 
   @Get('admin/providers')
   @Roles('admin')

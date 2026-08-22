@@ -49,6 +49,69 @@ export class ClientRepository {
     return this.scoped(em).save(client);
   }
 
+  /**
+   * The admin's client directory (D4-T11), newest first.
+   *
+   * `q` matches name and phone with one ILIKE each, the same grammar the
+   * provider CRM uses — an operator and a provider looking someone up type
+   * the same thing, and two search behaviours for one concept is two bug
+   * reports.
+   *
+   * No credibility, no reservation counts, no wallet balance. Those are
+   * per-client aggregates and joining four of them onto a paged directory is
+   * the N+1 that AdminProviderResponse's own comment already talks the
+   * codebase out of once. The detail routes serve them.
+   */
+  listPaged(opts: {
+    q?: string;
+    page: number;
+    limit: number;
+  }): Promise<[Client[], number]> {
+    const qb = this.repo.createQueryBuilder('c');
+    if (opts.q) {
+      qb.where('(c.name ILIKE :pattern OR c.phone ILIKE :pattern)', {
+        pattern: `%${opts.q.trim()}%`,
+      });
+    }
+    return qb
+      .orderBy('c.created_at', 'DESC')
+      .addOrderBy('c.id', 'ASC')
+      .skip((opts.page - 1) * opts.limit)
+      .take(opts.limit)
+      .getManyAndCount();
+  }
+
+  /**
+   * The walk-in path (B9): a provider records an appointment for someone who
+   * has no Vaghty account.
+   *
+   * `phoneVerifiedAt` stays NULL and that is the entire point of this method
+   * existing beside `createVerified`. We have not verified this number — a
+   * provider typed it. Writing a verification timestamp we did not earn would
+   * put a row in the database that claims a check happened when none did, and
+   * every later question that asks "is this number confirmed to reach this
+   * person" would get the wrong answer. The client verifies it themselves the
+   * first time they log in with an OTP, at which point the auth path sets it.
+   *
+   * `name` is accepted here because the provider knows it and there is
+   * nowhere else it would come from — an unverified client has no profile of
+   * their own to fill in yet.
+   */
+  createUnverified(
+    phone: string,
+    name: string | null,
+    preferredLang: Language,
+    em?: EntityManager,
+  ): Promise<Client> {
+    const client = this.scoped(em).create({
+      phone,
+      name,
+      preferredLang,
+      phoneVerifiedAt: null,
+    });
+    return this.scoped(em).save(client);
+  }
+
   async updateProfile(
     id: string,
     patch: Partial<Pick<Client, 'name' | 'preferredLang'>>,

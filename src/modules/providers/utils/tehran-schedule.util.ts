@@ -35,3 +35,47 @@ export function localRangeToUtcInterval(
     .toJSDate();
   return { start, end };
 }
+
+/**
+ * Converts an inclusive range of Tehran calendar dates into the half-open UTC
+ * interval `[start, end)` that Postgres actually compares against.
+ *
+ * The end is the START of the day AFTER `toDate`, not the end of `toDate`:
+ * a reservation at 23:59:59.999 local on the last day belongs to the range,
+ * and "23:59:59.999" as a literal is the kind of boundary that quietly drops
+ * a booking once someone changes a column's precision. Half-open has no such
+ * edge.
+ *
+ * Iran's UTC+3:30 offset is exactly why this goes through luxon's zone maths
+ * rather than a hand-rolled ±3.5h shift.
+ */
+export function tehranDateRangeToUtcInterval(
+  fromDate: string,
+  toDate: string,
+): { start: Date; end: Date } {
+  const start = DateTime.fromISO(fromDate, { zone: TEHRAN_ZONE })
+    .startOf('day')
+    .toUTC()
+    .toJSDate();
+  const end = DateTime.fromISO(toDate, { zone: TEHRAN_ZONE })
+    .startOf('day')
+    .plus({ days: 1 })
+    .toUTC()
+    .toJSDate();
+  return { start, end };
+}
+
+/**
+ * Inclusive day count across a Tehran date range — `2026-08-01`..`2026-08-01`
+ * is 1 day, not 0. Computed on calendar dates in the Tehran zone, so a DST
+ * transition (Iran has none today, but the zone database is not a promise)
+ * cannot turn 62 days into 61.98 and round the bound away.
+ */
+export function tehranInclusiveDayCount(
+  fromDate: string,
+  toDate: string,
+): number {
+  const from = DateTime.fromISO(fromDate, { zone: TEHRAN_ZONE }).startOf('day');
+  const to = DateTime.fromISO(toDate, { zone: TEHRAN_ZONE }).startOf('day');
+  return to.diff(from, 'days').days + 1;
+}

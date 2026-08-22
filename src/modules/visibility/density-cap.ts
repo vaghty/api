@@ -17,8 +17,31 @@
 export const SPONSORED_DENSITY = 5;
 
 export interface RankedItem {
+  /**
+   * The identity of the THING being ranked — a provider — not of the
+   * placement that bought the slot. The de-duplication below turns on this,
+   * so a salon that already appears organically is not shown a second time
+   * as an ad.
+   */
   readonly id: string;
+
   readonly sponsored: boolean;
+
+  /**
+   * Which placement seated this item, when one did.
+   *
+   * Separate from `id` because the two answer different questions and
+   * conflating them breaks one of them. De-duplication needs the provider
+   * ("is this salon already on the page?"); billing needs the placement
+   * ("which campaign do I charge for this impression?"). A single field
+   * cannot be both, and whichever meaning it took, the other behaviour
+   * silently stopped working — dedupe comparing placement ids to provider
+   * ids matches nothing, and impressions keyed on provider ids record
+   * nothing.
+   *
+   * Optional so an organic item simply omits it.
+   */
+  readonly placementId?: string;
 }
 
 /**

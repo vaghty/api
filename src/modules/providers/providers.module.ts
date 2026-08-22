@@ -16,6 +16,12 @@ import { ServicesService } from './services.service';
 import { WorkingHoursService } from './working-hours.service';
 import { ExceptionsService } from './exceptions.service';
 import { PhotosService } from './photos.service';
+import { PhotoDerivativesService } from './photo-derivatives.service';
+import { StatsService } from './stats.service';
+import { CrmService } from './crm.service';
+import { CredibilityModule } from '../credibility/credibility.module';
+import { AttributionModule } from '../attribution/attribution.module';
+import { StatsCacheService } from './stats-cache.service';
 import { StorageModule } from '../../common/storage/storage.module';
 import { ReservationsModule } from '../reservations/reservations.module';
 
@@ -47,6 +53,11 @@ import { ReservationsModule } from '../reservations/reservations.module';
     ]),
     StorageModule,
     forwardRef(() => ReservationsModule),
+    // B5 reads the client's credibility tier and roster membership. Both are
+    // read-only lookups through repositories those modules already export —
+    // no entity is re-registered here (roadmap §C.6).
+    forwardRef(() => CredibilityModule),
+    forwardRef(() => AttributionModule),
   ],
   controllers: [ProvidersController],
   providers: [
@@ -60,6 +71,10 @@ import { ReservationsModule } from '../reservations/reservations.module';
     WorkingHoursService,
     ExceptionsService,
     PhotosService,
+    PhotoDerivativesService,
+    StatsService,
+    StatsCacheService,
+    CrmService,
   ],
   exports: [
     ProviderRepository,

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, MoreThanOrEqual, Repository } from 'typeorm';
+import { Between, EntityManager, MoreThanOrEqual, Repository } from 'typeorm';
 import { Exception } from '../entities/exception.entity';
 
 type InsertExceptionData = Pick<Exception, 'providerId' | 'date'> &
@@ -27,6 +27,27 @@ export class ExceptionRepository {
   listUpcoming(providerId: string, fromDate: string): Promise<Exception[]> {
     return this.repo.find({
       where: { providerId, date: MoreThanOrEqual(fromDate) },
+      order: { date: 'ASC' },
+    });
+  }
+
+  /**
+   * Overrides falling inside an inclusive Tehran date range — the agenda's
+   * slice (B6), as opposed to listUpcoming's open-ended "everything from
+   * today on".
+   *
+   * `date` is a DATE column holding a Tehran calendar date, so this compares
+   * strings and needs no zone conversion: the range endpoints arrive in the
+   * same `YYYY-MM-DD` form the column stores, and that form sorts
+   * lexicographically in the same order it sorts chronologically.
+   */
+  listInRange(
+    providerId: string,
+    fromDate: string,
+    toDate: string,
+  ): Promise<Exception[]> {
+    return this.repo.find({
+      where: { providerId, date: Between(fromDate, toDate) },
       order: { date: 'ASC' },
     });
   }

@@ -200,6 +200,112 @@ describe('PaymentsService', () => {
     });
   });
 
+  /**
+   * The JSON transport the frontend callback page uses.
+   *
+   * `handleCallback` above covers the same money path through the redirect
+   * transport; these assert the parts that are specific to answering a page
+   * rather than steering a browser — chiefly that `pending` stays its own
+   * state all the way to the client. Collapsing it into `failed` would tell a
+   * payer whose money may already have moved that it had not, and the obvious
+   * response to that is to pay again.
+   */
+  describe('settleCallback', () => {
+    it("returns 'unknown' for a token that matches no payment", async () => {
+      const deps = makeDeps();
+      deps.paymentRepository.findByGatewayReference.mockResolvedValue(null);
+      const service = makeService(deps);
+      await expect(
+        service.settleCallback('vandar', 'nope', 'OK'),
+      ).resolves.toEqual({ state: 'unknown' });
+    });
+
+    it('carries the reservation id back on success, so the page need not remember it', async () => {
+      // This is what removes the flow's dependency on a localStorage handoff
+      // written before the redirect — which is lost whenever the gateway
+      // returns the payer in a different browser context.
+      const deps = makeDeps();
+      deps.paymentRepository.findByGatewayReference.mockResolvedValue({
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 603_000,
+      });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'verified',
+        receiptRef: 'REF-1',
+        paidAmountRial: 603_000,
+        gatewayWageRial: 0,
+      });
+      const service = makeService(deps);
+      await expect(
+        service.settleCallback('vandar', 'TOKEN-1', 'OK'),
+      ).resolves.toEqual({
+        state: 'succeeded',
+        paymentId: 'pay-1',
+        reservationId: 'res-1',
+        amountRial: 603_000,
+      });
+    });
+
+    it("reports a transient verify failure as 'pending', never as 'failed'", async () => {
+      const deps = makeDeps();
+      deps.paymentRepository.findByGatewayReference.mockResolvedValue({
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
+      });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'failed',
+        transient: true,
+        reason: 'timeout',
+      });
+      const service = makeService(deps);
+      const outcome = await service.settleCallback('vandar', 'TOKEN-1', 'OK');
+      expect(outcome.state).toBe('pending');
+      // The money may have moved, so the row must NOT be closed as failed.
+      expect(deps.paymentRepository.markFailed).not.toHaveBeenCalled();
+    });
+
+    it("treats Vandar's FAILED as an abort without calling the gateway", async () => {
+      const deps = makeDeps();
+      deps.paymentRepository.findByGatewayReference.mockResolvedValue({
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
+      });
+      const service = makeService(deps);
+      const outcome = await service.settleCallback('vandar', 'TOKEN-1', 'FAILED');
+      expect(outcome.state).toBe('failed');
+      expect(deps.paymentProvider.verify).not.toHaveBeenCalled();
+    });
+
+    it('a browser-supplied OK can never by itself make a payment succeed', async () => {
+      // The whole security property of this endpoint in one assertion: the
+      // status in the URL came through the payer's browser and is forgeable.
+      // It gates only the abort shortcut; success requires the gateway's own
+      // server-to-server answer (docs/vandar.md §4.2).
+      const deps = makeDeps();
+      deps.paymentRepository.findByGatewayReference.mockResolvedValue({
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        reservationId: 'res-1',
+        amountRial: 100,
+      });
+      deps.paymentProvider.verify.mockResolvedValue({
+        status: 'failed',
+        transient: false,
+        reason: 'not paid',
+      });
+      const service = makeService(deps);
+      const outcome = await service.settleCallback('vandar', 'TOKEN-1', 'OK');
+      expect(outcome.state).toBe('failed');
+      expect(deps.reservationsService.confirmPayment).not.toHaveBeenCalled();
+    });
+  });
+
   describe('handleCallback', () => {
     it('an unknown authority redirects to the failure URL without throwing (no internal-state oracle)', async () => {
       const deps = makeDeps();

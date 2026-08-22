@@ -23,6 +23,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { ProvidersModule } from './modules/providers/providers.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ReservationsModule } from './modules/reservations/reservations.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 import { AvailabilityModule } from './modules/availability/availability.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PayoutsModule } from './modules/payouts/payouts.module';
@@ -36,6 +37,7 @@ import { WalletModule } from './modules/wallet/wallet.module';
 import { CredibilityModule } from './modules/credibility/credibility.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
+import { VerticalsModule } from './modules/verticals/verticals.module';
 import { VisibilityModule } from './modules/visibility/visibility.module';
 
 @Module({
@@ -164,6 +166,7 @@ import { VisibilityModule } from './modules/visibility/visibility.module';
     // meter nothing, so importing them changes no existing behaviour.
     SubscriptionsModule,
     VisibilityModule,
+    VerticalsModule,
     // Phase 2: repository-only feature modules — no controllers/services
     // exist in these yet (those land in their own later phases).
     ClientsModule,
@@ -172,6 +175,7 @@ import { VisibilityModule } from './modules/visibility/visibility.module';
     ProvidersModule,
     AuthModule,
     ReservationsModule,
+    ReviewsModule,
     AvailabilityModule,
     PaymentsModule,
     PayoutsModule,

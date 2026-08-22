@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Matches } from 'class-validator';
 import { i18nValidationMessage } from 'nestjs-i18n';
+import { USERNAME_PATTERN } from '../providers.constants';
 
 /**
  * Body for POST /providers/me/username — the set-once public URL slug
@@ -14,7 +15,7 @@ export class SetUsernameDto {
     pattern: '^[a-z0-9_]{3,30}$',
     example: 'sara_barber',
   })
-  @Matches(/^[a-z0-9_]{3,30}$/, {
+  @Matches(USERNAME_PATTERN, {
     message: i18nValidationMessage('validation.pattern'),
   })
   username: string;

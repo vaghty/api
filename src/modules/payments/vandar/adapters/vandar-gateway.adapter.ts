@@ -7,6 +7,7 @@ import {
   GatewayVerifyResult,
   PaymentGatewayPort,
 } from '../../../../common/interfaces/payment-gateway.port';
+import { PaymentGateway } from '../../../../common/enums';
 import { VandarHttpClient } from '../vandar-http.client';
 import { toIpgAmountRial } from '../../currency.util';
 import { DomainException } from '../../../../common/exceptions/domain.exception';
@@ -60,6 +61,8 @@ interface TransactionResponse {
  */
 @Injectable()
 export class VandarGatewayAdapter implements PaymentGatewayPort {
+  readonly gateway = PaymentGateway.VANDAR;
+
   private readonly logger = new Logger(VandarGatewayAdapter.name);
 
   constructor(
@@ -91,10 +94,20 @@ export class VandarGatewayAdapter implements PaymentGatewayPort {
       // capture has no failure variant: there is nothing sensible for a
       // caller to do with a half-started checkout, and the reservation must
       // not be left thinking a session exists.
+      // PAYMENT_CAPTURE_FAILED, not PAYMENT_VERIFY_FAILED: nothing has been
+      // verified because nothing was ever charged. The old code sent anyone
+      // debugging this to the callback handler looking for a payment row that
+      // does not exist.
+      //
+      // The overwhelmingly common cause in development is `callback_url` —
+      // Vandar only accepts one on a registered domain, and it allow-lists
+      // the calling IP, so a localhost API can never open a session. That is
+      // a deployment fact rather than a bug, and it is why `.env.example`
+      // ships `PAYMENT_PROVIDER=mock`.
       throw new DomainException(
         result.ok === false && result.transient
           ? 'GATEWAY_UNAVAILABLE'
-          : 'PAYMENT_VERIFY_FAILED',
+          : 'PAYMENT_CAPTURE_FAILED',
         { reason: result.ok ? 'no token returned' : result.code },
       );
     }

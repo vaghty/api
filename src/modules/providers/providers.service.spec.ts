@@ -20,14 +20,20 @@ function makeDeps() {
   };
   const workingHoursRepository = {
     countByProvider: jest.fn(),
+    listByProvider: jest.fn().mockResolvedValue([]),
+  };
+  const exceptionRepository = {
+    listInRange: jest.fn().mockResolvedValue([]),
   };
   const reservationRepository = {
     listForProviderCalendar: jest.fn(),
+    listForProviderRange: jest.fn().mockResolvedValue([]),
   };
   return {
     providerRepository,
     serviceRepository,
     workingHoursRepository,
+    exceptionRepository,
     reservationRepository,
   };
 }
@@ -37,6 +43,7 @@ function makeService(deps: ReturnType<typeof makeDeps>): ProvidersService {
     deps.providerRepository as never,
     deps.serviceRepository as never,
     deps.workingHoursRepository as never,
+    deps.exceptionRepository as never,
     deps.reservationRepository as never,
   );
 }
@@ -300,6 +307,157 @@ describe('ProvidersService', () => {
         page: 1,
         limit: 20,
       });
+    });
+  });
+
+  describe('getAgenda (B6)', () => {
+    it('accepts exactly 62 days and rejects 63', async () => {
+      const deps = makeDeps();
+      const service = makeService(deps);
+
+      // 2026-08-01 .. 2026-10-01 inclusive is 62 days.
+      await expect(
+        service.getAgenda('provider-1', { from: '2026-08-01', to: '2026-10-01' }),
+      ).resolves.toBeDefined();
+
+      await expect(
+        service.getAgenda('provider-1', { from: '2026-08-01', to: '2026-10-02' }),
+      ).rejects.toMatchObject({ code: 'DATE_OUT_OF_RANGE' });
+    });
+
+    it('treats a single day as a valid 1-day range', async () => {
+      const deps = makeDeps();
+      const service = makeService(deps);
+
+      await expect(
+        service.getAgenda('provider-1', { from: '2026-08-01', to: '2026-08-01' }),
+      ).resolves.toMatchObject({ from: '2026-08-01', to: '2026-08-01' });
+    });
+
+    it('rejects a backwards range rather than returning nothing', async () => {
+      // Silently returning [] here would render as "no bookings this month",
+      // which is the same pixels as a real empty month.
+      const deps = makeDeps();
+      const service = makeService(deps);
+
+      await expect(
+        service.getAgenda('provider-1', { from: '2026-08-10', to: '2026-08-01' }),
+      ).rejects.toMatchObject({ code: 'DATE_OUT_OF_RANGE' });
+    });
+
+    it('queries the half-open UTC interval for the Tehran days requested', async () => {
+      const deps = makeDeps();
+      const service = makeService(deps);
+
+      await service.getAgenda('provider-1', {
+        from: '2026-08-01',
+        to: '2026-08-31',
+      });
+
+      const [providerId, from, to] =
+        deps.reservationRepository.listForProviderRange.mock.calls[0];
+      expect(providerId).toBe('provider-1');
+      // Tehran is UTC+3:30, so local midnight is 20:30 UTC the previous day.
+      expect(from.toISOString()).toBe('2026-07-31T20:30:00.000Z');
+      // Half-open: the end is the START of 2026-09-01 local, so a booking at
+      // 23:59 local on the 31st is still inside the range.
+      expect(to.toISOString()).toBe('2026-08-31T20:30:00.000Z');
+    });
+
+    it('range-filters exceptions but returns the full weekly template', async () => {
+      const deps = makeDeps();
+      const service = makeService(deps);
+
+      const result = await service.getAgenda('provider-1', {
+        from: '2026-08-01',
+        to: '2026-08-31',
+      });
+
+      expect(deps.exceptionRepository.listInRange).toHaveBeenCalledWith(
+        'provider-1',
+        '2026-08-01',
+        '2026-08-31',
+      );
+      expect(deps.workingHoursRepository.listByProvider).toHaveBeenCalledWith(
+        'provider-1',
+      );
+      // groupByDay always yields 7 entries, even with zero rows.
+      expect(result.workingHours).toHaveLength(7);
+    });
+  });
+
+  describe('checkUsernameAvailability (B10)', () => {
+    it('reports a malformed name as `format`, not as a 400', async () => {
+      const deps = makeDeps();
+      const service = makeService(deps);
+
+      await expect(
+        service.checkUsernameAvailability('Bad Name!'),
+      ).resolves.toEqual({
+        username: 'Bad Name!',
+        available: false,
+        reason: 'format',
+      });
+      expect(deps.providerRepository.existsByUsername).not.toHaveBeenCalled();
+    });
+
+    it('distinguishes `reserved` from `taken`', async () => {
+      // A provider told "taken" for a reserved word tries admin1, admin2, ...
+      const deps = makeDeps();
+      const service = makeService(deps);
+
+      await expect(service.checkUsernameAvailability('admin')).resolves.toEqual({
+        username: 'admin',
+        available: false,
+        reason: 'reserved',
+      });
+      expect(deps.providerRepository.existsByUsername).not.toHaveBeenCalled();
+    });
+
+    it('reports an existing name as `taken`', async () => {
+      const deps = makeDeps();
+      deps.providerRepository.existsByUsername.mockResolvedValue(true);
+      const service = makeService(deps);
+
+      await expect(
+        service.checkUsernameAvailability('sara_barber'),
+      ).resolves.toEqual({
+        username: 'sara_barber',
+        available: false,
+        reason: 'taken',
+      });
+    });
+
+    it('reports a free, well-formed, unreserved name as available', async () => {
+      const deps = makeDeps();
+      deps.providerRepository.existsByUsername.mockResolvedValue(false);
+      const service = makeService(deps);
+
+      await expect(
+        service.checkUsernameAvailability('sara_barber'),
+      ).resolves.toEqual({
+        username: 'sara_barber',
+        available: true,
+        reason: null,
+      });
+    });
+
+    it('runs the same checks setUsername runs, in the same order', async () => {
+      // The preview must not be able to disagree with the commit: a name the
+      // preview calls free must be one setUsername accepts.
+      const deps = makeDeps();
+      deps.providerRepository.existsByUsername.mockResolvedValue(false);
+      const service = makeService(deps);
+
+      const preview = await service.checkUsernameAvailability('vaghty');
+      expect(preview.reason).toBe('reserved');
+
+      deps.providerRepository.findByIdWithProfile.mockResolvedValue(
+        makeProvider(),
+      );
+      await expect(
+        service.setUsername('provider-1', { username: 'vaghty' }),
+      ).rejects.toMatchObject({ code: 'USERNAME_RESERVED' });
     });
   });
 });

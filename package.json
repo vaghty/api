@@ -33,6 +33,7 @@
     "load:wallet-race": "ts-node scripts/load/wallet-debit-race.load.ts",
     "minio:bootstrap": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/minio-bootstrap.ts",
     "minio:check": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/minio-bootstrap.ts --check",
+    "minio:migrate": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/migrate-uploads-to-minio.ts",
     "openapi": "nest build && dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/export-openapi.ts",
     "openapi:check": "nest build && dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/export-openapi.ts --check",
     "smoke": "dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/ops/smoke-all-routes.ts",
@@ -73,6 +74,7 @@
     "pg": "^8.11.3",
     "reflect-metadata": "^0.1.13",
     "rxjs": "^7.8.1",
+    "sharp": "^0.35.3",
     "typeorm": "^0.3.19",
     "typeorm-naming-strategies": "^4.1.0"
   },

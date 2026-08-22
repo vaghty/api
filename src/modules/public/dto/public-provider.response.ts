@@ -89,11 +89,35 @@ export class PublicProviderResponse {
   @ApiProperty({ type: () => PublicServiceResponse, isArray: true })
   services: PublicServiceResponse[];
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 4.7,
+    description:
+      'Mean rating over visible reviews, or NULL when there are none.\n\n' +
+      'Null rather than 0, and the distinction is load-bearing: a new provider ' +
+      'with no reviews must not render as a zero-star business. A UI should ' +
+      'show nothing at all when this is null, never a default.',
+  })
+  ratingAverage: number | null;
+
+  @ApiProperty({
+    example: 23,
+    description:
+      'Number of visible reviews. Zero is the honest value here — unlike the ' +
+      'average, a count of none means none.',
+  })
+  ratingCount: number;
+
   /** photos must already be sorted (ProviderPhotoRepository.listByProvider) and services pre-filtered to active-only. */
   static build(
     provider: Provider,
     photos: ProviderPhoto[],
     services: Service[],
+    rating: { average: number | null; count: number } = {
+      average: null,
+      count: 0,
+    },
   ): PublicProviderResponse {
     return {
       username: provider.username,
@@ -105,6 +129,11 @@ export class PublicProviderResponse {
       services: services.map((service) =>
         PublicServiceResponse.fromEntity(service),
       ),
+      // Rounded to one decimal: the extra precision is noise a reader cannot
+      // act on, and «۴٫۶۶۶۷ ستاره» is not a thing anyone says.
+      ratingAverage:
+        rating.average === null ? null : Math.round(rating.average * 10) / 10,
+      ratingCount: rating.count,
     };
   }
 }

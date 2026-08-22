@@ -57,6 +57,29 @@ services:
       # account and never the root user — see docs/mvp/03 §17.
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-vaghty}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-vaghty_minio_dev}
+      # Enables MinIO's BUILT-IN KMS, which is what SSE-S3 needs — without a
+      # key here, PutBucketEncryption fails with "KMS is not configured" and
+      # objects are stored in the clear. The §17 checklist calls for SSE-S3 on
+      # every bucket, so the key is part of the environment, not an optional
+      # extra somebody enables later.
+      #
+      # DEV VALUE ONLY. Production runs KES (or a real KMS) with a key that
+      # lives outside the compose file — losing this key means losing every
+      # object encrypted under it, which is a different kind of outage from
+      # losing a password.
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:-vaghty-key:PGZmZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQ=}
+      # The image ships MINIO_KMS_SECRET_KEY_FILE pointing at a Docker-secret
+      # path that does not exist here. MinIO prefers the _FILE variant when it
+      # is set, so the plain key above is ignored unless this is cleared —
+      # which presents as "KMS is not configured" despite a valid key being
+      # right there in the environment.
+      MINIO_KMS_SECRET_KEY_FILE: ''
+      # CORS allow-list. MinIO does NOT implement the S3 PutBucketCors API —
+      # cross-origin policy is a server setting, not bucket state — so this is
+      # where the §17 "exact origins, never `*`" rule actually lives.
+      # scripts/ops/minio-bootstrap.ts verifies it behaviourally, by sending a
+      # real request with an Origin header and reading what comes back.
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_API_CORS_ALLOW_ORIGIN:-http://localhost:5173,http://localhost:5174,http://localhost:5175}
     ports:
       - '9000:9000' # S3 API
       - '9001:9001' # console — never exposed publicly in production

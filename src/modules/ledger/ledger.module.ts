@@ -32,6 +32,15 @@ import { LedgerService } from './ledger.service';
   // LedgerService — the repository has no update or delete method to abuse.
   // LedgerAccountRepository is exported for the payout run, which needs to
   // ask "whom do we owe?" — a read. Writing remains LedgerService-only.
-  exports: [LedgerService, LedgerPostingRepository, LedgerAccountRepository],
+  // LedgerTransactionRepository joins the exports for the admin finance
+  // drill-down (D4-T11) — a read-only listing. LedgerService remains the ONLY
+  // writer of the three ledger tables; exporting a repository does not change
+  // that, and nothing outside this module calls its insert path.
+  exports: [
+    LedgerService,
+    LedgerPostingRepository,
+    LedgerAccountRepository,
+    LedgerTransactionRepository,
+  ],
 })
 export class LedgerModule {}

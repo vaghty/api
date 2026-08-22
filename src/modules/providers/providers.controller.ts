@@ -15,16 +15,19 @@ import {
 import {
   ApiBearerAuth,
   ApiConsumes,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { FastifyRequest } from 'fastify';
 import { ProvidersService } from './providers.service';
 import { ServicesService } from './services.service';
 import { WorkingHoursService } from './working-hours.service';
 import { ExceptionsService } from './exceptions.service';
 import { PhotosService } from './photos.service';
+import { StatsService } from './stats.service';
+import { CrmService } from './crm.service';
 import { UpdateProviderDto } from './dto/update-provider.dto';
 import { SetUsernameDto } from './dto/set-username.dto';
 import { CreateServiceDto } from './dto/create-service.dto';
@@ -32,6 +35,9 @@ import { UpdateServiceDto } from './dto/update-service.dto';
 import { PutWorkingHoursDto } from './dto/put-working-hours.dto';
 import { CreateExceptionDto } from './dto/create-exception.dto';
 import { ListProviderReservationsQueryDto } from './dto/list-provider-reservations.query';
+import { AgendaQueryDto } from './dto/agenda.query';
+import { UsernameAvailabilityQueryDto } from './dto/username-availability.query';
+import { ReorderPhotosDto } from './dto/reorder-photos.dto';
 import { ProviderResponse } from './dto/provider.response';
 import { ProviderPhotoResponse } from './dto/provider-photo.response';
 import { ServiceResponse } from './dto/service.response';
@@ -44,6 +50,20 @@ import {
   ExceptionResponse,
 } from './dto/exception.response';
 import { ProviderReservationResponse } from './dto/provider-reservation.response';
+import { AgendaResponse } from './dto/agenda.response';
+import { UsernameAvailabilityResponse } from './dto/username-availability.response';
+import { ListProviderClientsQueryDto } from './dto/list-provider-clients.query';
+import {
+  ProviderClientDetailResponse,
+  ProviderClientResponse,
+} from './dto/provider-client.response';
+import { StatsRangeQueryDto } from './dto/stats-range.query';
+import { StatsTimeseriesQueryDto } from './dto/stats-timeseries.query';
+import {
+  StatsBreakdownResponse,
+  StatsSummaryResponse,
+  StatsTimeseriesResponse,
+} from './dto/stats.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
@@ -84,6 +104,8 @@ export class ProvidersController {
     private readonly workingHoursService: WorkingHoursService,
     private readonly exceptionsService: ExceptionsService,
     private readonly photosService: PhotosService,
+    private readonly statsService: StatsService,
+    private readonly crmService: CrmService,
   ) {}
 
   @Get()
@@ -129,6 +151,177 @@ export class ProvidersController {
     return this.providersService.setUsername(user.sub, dto);
   }
 
+  @Get('username/available')
+  @Roles('provider')
+  // Six times tighter than the controller's generous `api` tier (120/min).
+  // "Is this username taken?" answered cheaply and repeatedly IS a provider
+  // directory scrape — the endpoint necessarily discloses, for any string,
+  // whether a provider owns it. 20/min is comfortably above a debounced
+  // onboarding field and well below anything that enumerates usefully.
+  @Throttle({ api: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Check whether a username is free, before trying to claim it.',
+    description:
+      'Runs the same three checks POST /username runs, in the same order, so the ' +
+      'preview cannot disagree with the commit. Never 404s: an unusable name is a ' +
+      '200 with `available: false` and a reason.',
+  })
+  @ApiErrorResponses(
+    'VALIDATION_ERROR',
+    'TOO_MANY_REQUESTS',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+  )
+  checkUsername(
+    @Query() query: UsernameAvailabilityQueryDto,
+  ): Promise<UsernameAvailabilityResponse> {
+    return this.providersService.checkUsernameAvailability(query.u);
+  }
+
+  @Get('agenda')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'Reservations, working hours and exceptions for a date range.',
+    description:
+      'Unpaginated, so a busy month is never silently truncated. Bounded instead ' +
+      'by range length: more than 62 days is DATE_OUT_OF_RANGE. Dates are Tehran ' +
+      'calendar dates, inclusive at both ends.',
+  })
+  @ApiErrorResponses(
+    'VALIDATION_ERROR',
+    'DATE_OUT_OF_RANGE',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+  )
+  getAgenda(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: AgendaQueryDto,
+  ): Promise<AgendaResponse> {
+    return this.providersService.getAgenda(user.sub, query);
+  }
+
+  // ── CRM (B4/B5) ──────────────────────────────────────────────────────
+  //
+  // A provider's "clients" are an aggregate over reservations, not a table.
+  // Both routes therefore scope to the caller inherently: a client the
+  // provider has never served produces no aggregate and the detail route
+  // 404s, so neither can be walked to enumerate the platform's clients.
+
+  @Get('clients')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'Your clients, with visit count, last visit, value and no-shows.',
+    description:
+      'Everyone who has ever booked with you and not abandoned the hold. ' +
+      'Search matches name and phone; the phone is included because these ' +
+      'are people you have already served.',
+  })
+  @ApiPaginatedResponse(ProviderClientResponse)
+  @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
+  listClients(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: ListProviderClientsQueryDto,
+  ): Promise<Paginated<ProviderClientResponse>> {
+    return this.crmService.listClients(user.sub, query);
+  }
+
+  @Get('clients/:id')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'One client: history, value, no-shows, credibility, roster.',
+    description:
+      'NOT_FOUND for anyone you have never served — including a client who ' +
+      'exists on Vaghty but not with you. The credibility tier is ' +
+      'platform-wide and is shown to explain their deposit floor; the counts ' +
+      'behind it are another business’s record and are not exposed.',
+  })
+  @ApiOkResponse({ type: ProviderClientDetailResponse })
+  @ApiErrorResponses('NOT_FOUND', 'UNAUTHORIZED', 'FORBIDDEN')
+  getClient(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ): Promise<ProviderClientDetailResponse> {
+    return this.crmService.getClient(user.sub, id);
+  }
+
+  // ── Analytics (B1/B2/B3) ─────────────────────────────────────────────
+  //
+  // All three share StatsRangeQueryDto's optional window, all three are
+  // Redis-cached for 60 s inside StatsService, and all three aggregate in
+  // Postgres. `from`/`to` are Tehran calendar dates and the window is
+  // measured on the APPOINTMENT, not on when it was booked — a provider
+  // asking about August means August's appointments.
+
+  @Get('stats/summary')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'Headline numbers for a date range: revenue, outcomes, mix.',
+    description:
+      'Defaults to the last 30 Tehran days. Rates are basis points (10000 = ' +
+      '100%), and both share the `decidedBookings` denominator returned ' +
+      'beside them — a rate without its denominator cannot distinguish a bad ' +
+      'month from a quiet one.',
+  })
+  @ApiOkResponse({ type: StatsSummaryResponse })
+  @ApiErrorResponses(
+    'VALIDATION_ERROR',
+    'DATE_OUT_OF_RANGE',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+  )
+  statsSummary(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: StatsRangeQueryDto,
+  ): Promise<StatsSummaryResponse> {
+    return this.statsService.getSummary(user.sub, query);
+  }
+
+  @Get('stats/timeseries')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'Bookings and revenue per day or per week, zero-filled.',
+    description:
+      'Every bucket in the range is present, including the empty ones. The ' +
+      'chart never has to know the calendar, and it can never disagree with ' +
+      'another screen about whether a gap means zero or means missing.',
+  })
+  @ApiOkResponse({ type: StatsTimeseriesResponse })
+  @ApiErrorResponses(
+    'VALIDATION_ERROR',
+    'DATE_OUT_OF_RANGE',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+  )
+  statsTimeseries(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: StatsTimeseriesQueryDto,
+  ): Promise<StatsTimeseriesResponse> {
+    return this.statsService.getTimeseries(user.sub, query);
+  }
+
+  @Get('stats/breakdown')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'Top services, busiest hours, no-show rate, repeat-client share.',
+    description:
+      'Service revenue reads the line-item price SNAPSHOT, so raising your ' +
+      'prices today does not restate last month. The hour histogram is all ' +
+      '24 hours, densified.',
+  })
+  @ApiOkResponse({ type: StatsBreakdownResponse })
+  @ApiErrorResponses(
+    'VALIDATION_ERROR',
+    'DATE_OUT_OF_RANGE',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+  )
+  statsBreakdown(
+    @CurrentUser() user: JwtPayload,
+    @Query() query: StatsRangeQueryDto,
+  ): Promise<StatsBreakdownResponse> {
+    return this.statsService.getBreakdown(user.sub, query);
+  }
+
   @Post('photos')
   @Roles('provider')
   @ApiConsumes('multipart/form-data')
@@ -152,6 +345,28 @@ export class ProvidersController {
       throw new DomainException('VALIDATION_ERROR');
     }
     return this.photosService.upload(user.sub, file);
+  }
+
+  @Patch('photos/order')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'Reorder the whole portfolio. Index 0 becomes the cover photo.',
+    description:
+      "The list must be exactly the provider's current photo set — every id, once " +
+      'each, none foreign. Anything else is rejected whole; nothing is partially ' +
+      'applied.',
+  })
+  @ApiErrorResponses(
+    'PHOTO_ORDER_MISMATCH',
+    'VALIDATION_ERROR',
+    'UNAUTHORIZED',
+    'FORBIDDEN',
+  )
+  reorderPhotos(
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: ReorderPhotosDto,
+  ): Promise<ProviderPhotoResponse[]> {
+    return this.photosService.reorder(user.sub, dto.photoIds);
   }
 
   @Delete('photos/:photoId')

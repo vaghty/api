@@ -148,6 +148,16 @@ export const configValidationSchema = Joi.object({
   }),
   MINIO_BUCKET_PUBLIC: Joi.string().default('vaghty-public'),
   MINIO_BUCKET_PRIVATE: Joi.string().default('vaghty-private'),
+  MINIO_BUCKET_QUARANTINE: Joi.string().default('vaghty-quarantine'),
+  /**
+   * Exact browser origins allowed to read vaghty-public cross-origin. Read by
+   * scripts/ops/minio-bootstrap.ts, not by the app itself — MinIO enforces
+   * CORS server-side (MINIO_API_CORS_ALLOW_ORIGIN), and this is the value the
+   * bootstrap script probes the running server against.
+   */
+  MINIO_CORS_ORIGINS: Joi.string().default(
+    'http://localhost:5173,http://localhost:5174,http://localhost:5175',
+  ),
   MINIO_PUBLIC_BASE_URL: Joi.string()
     .uri()
     .default('http://localhost:9000/vaghty-public'),
@@ -180,12 +190,22 @@ export const configValidationSchema = Joi.object({
     .default(15_000),
   ADMIN_SEED_PHONE: Joi.string().default('+989000000000'),
   ADMIN_SEED_NAME: Joi.string().default('Vaghty Admin'),
+  // ⚠️ In production this MUST be on the domain registered with Vandar, or
+  // /api/v4/send refuses to open a checkout session (docs/vandar.md §3.1).
+  // Not validated further here — only Vandar knows which domain is registered,
+  // and a regex guessing at it would reject a legitimate staging host.
+  FRONTEND_PAYMENT_CALLBACK_URL: Joi.string()
+    .uri()
+    .default('http://localhost:5173/payment/callback'),
   FRONTEND_PAYMENT_SUCCESS_URL: Joi.string()
     .uri()
     .default('http://localhost:5173/payment/success'),
   FRONTEND_PAYMENT_FAILURE_URL: Joi.string()
     .uri()
     .default('http://localhost:5173/payment/failure'),
+  // Origin of the clients SPA. Used to build canonical/og:url in the crawler
+  // preview served for vaghty.com/:username link unfurls.
+  FRONTEND_APP_ORIGIN: Joi.string().uri().default('http://localhost:5173'),
   // Optional in dev (main.ts falls back to reflecting every origin). In
   // production an unset value would silently lock CORS to deny-all (main.ts's
   // `?? false` fallback) rather than fail the boot — required here instead,

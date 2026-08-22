@@ -23,6 +23,14 @@ function makeDeps() {
       guarantee_fee_cap_rial: 1_000_000,
     }),
   };
+  // No reviews by default — the ordinary state for a provider, and what every
+  // pre-existing test in this file assumes.
+  const reviews = {
+    aggregateForProvider: jest
+      .fn()
+      .mockResolvedValue({ average: null, count: 0 }),
+    listVisibleByProvider: jest.fn().mockResolvedValue([[], 0]),
+  };
   return {
     providerRepository,
     providerPhotoRepository,
@@ -30,6 +38,7 @@ function makeDeps() {
     availabilityService,
     cache,
     platformSettings,
+    reviews,
   };
 }
 
@@ -41,6 +50,7 @@ function makeService(deps: ReturnType<typeof makeDeps>): PublicService {
     deps.availabilityService as never,
     deps.cache as never,
     deps.platformSettings as never,
+    deps.reviews as never,
   );
 }
 

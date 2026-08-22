@@ -97,6 +97,14 @@ function makeDeps() {
   const providerRepository = {
     findApprovedByUsername: jest.fn(),
   };
+  // B9's walk-in resolves (or creates) the client behind the phone number
+  // the provider typed. findByPhone returning null is the new-client path.
+  const clientRepository = {
+    findByPhone: jest.fn().mockResolvedValue(null),
+    createUnverified: jest
+      .fn()
+      .mockResolvedValue({ id: 'client-walkin', phone: '+989120000099' }),
+  };
   const serviceRepository = {
     findActiveOwnedByIds: jest.fn(),
   };
@@ -147,6 +155,10 @@ function makeDeps() {
       .mockResolvedValue({ created: true, transaction: { id: 'txn-1' } }),
     getBalance: jest.fn().mockResolvedValue(0),
   };
+  // Empty by default: a client with no credit is the ordinary case, and every
+  // existing test in this file predates wallet payment and must keep taking
+  // the gateway path.
+  const wallet = { getClientBalance: jest.fn().mockResolvedValue(0) };
   const settlement = { settle: jest.fn().mockResolvedValue(true) };
   const escrowReleaseProducer = { schedule: jest.fn(), cancel: jest.fn() };
   const settlementRequests = {
@@ -170,6 +182,7 @@ function makeDeps() {
     attribution,
     credibility,
     ledger,
+    wallet,
     settlement,
     escrowReleaseProducer,
     settlementRequests,
@@ -181,6 +194,7 @@ function makeDeps() {
     slotLock,
     providerRepository,
     serviceRepository,
+    clientRepository,
     availabilityService,
     paymentsService,
     notifier,
@@ -204,6 +218,7 @@ function makeService(
     deps.slotLock as never,
     deps.providerRepository as never,
     deps.serviceRepository as never,
+    deps.clientRepository as never,
     deps.availabilityService as never,
     deps.paymentsService as never,
     deps.notifier as never,
@@ -214,6 +229,7 @@ function makeService(
     deps.platformSettings as never,
     deps.attribution as never,
     deps.ledger as never,
+    deps.wallet as never,
     deps.settlement as never,
     deps.escrowReleaseProducer as never,
     deps.settlementRequests as never,
@@ -224,6 +240,139 @@ function makeService(
 describe('ReservationsService', () => {
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  describe('walk-in (B9)', () => {
+    function walkInDeps() {
+      const deps = makeDeps();
+      deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 1_800_000,
+          name: 'اصلاح مو',
+          depositFloorBp: 3_000,
+        },
+      ]);
+      deps.reservationRepository.insertHold.mockImplementation(
+        (data: Record<string, unknown>) =>
+          Promise.resolve({
+            id: 'walkin-1',
+            status: ReservationStatus.HELD,
+            endTime: new Date('2026-08-22T09:30:00.000Z'),
+            ...data,
+          }),
+      );
+      return deps;
+    }
+
+    const dto = {
+      serviceIds: ['s1'],
+      startTime: '2026-08-22T09:00:00.000Z',
+      phone: '09120000099',
+      clientName: 'مهمان',
+    };
+
+    it('takes no deposit, charges no guarantee fee, and owes no commission', async () => {
+      // The three facts that make a walk-in a zero-revenue booking, and the
+      // ones a future change is most likely to get wrong. Under the deposit
+      // model, commission is owed on bookings VAGHTY SOURCED — a person
+      // standing in the shop was sourced by the shop.
+      const deps = walkInDeps();
+      await makeService(deps).createWalkIn('provider-1', dto);
+
+      const [written] = deps.reservationRepository.insertHold.mock.calls[0];
+      expect(written.depositRial).toBe(0);
+      expect(written.guaranteeFeeRial).toBe(0);
+      expect(written.commissionApplies).toBe(false);
+      expect(written.remainderRial).toBe(1_800_000);
+    });
+
+    it('confirms immediately instead of creating a hold that would expire', async () => {
+      const deps = walkInDeps();
+      const result = await makeService(deps).createWalkIn('provider-1', dto);
+
+      expect(result.status).toBe(ReservationStatus.CONFIRMED);
+      const [written] = deps.reservationRepository.insertHold.mock.calls[0];
+      expect(written.holdExpiresAt).toBeNull();
+      // A hold-expiry job would cancel an appointment that is happening.
+      expect(deps.holdExpiryProducer.schedule).not.toHaveBeenCalled();
+    });
+
+    it('does not text anybody about an appointment already under way', async () => {
+      // The number was typed by a provider and has never been verified by us.
+      const deps = walkInDeps();
+      await makeService(deps).createWalkIn('provider-1', dto);
+
+      expect(deps.notifier.notifyConfirmed).not.toHaveBeenCalled();
+      expect(deps.remindersProducer.scheduleBoth).not.toHaveBeenCalled();
+    });
+
+    it('still schedules the outcome default, or the visit never completes', async () => {
+      // The one confirmed-booking side effect that DOES apply. Without it a
+      // walk-in sits at `confirmed` forever — invisible to completion rate,
+      // to revenue, and to settlement.
+      const deps = walkInDeps();
+      await makeService(deps).createWalkIn('provider-1', dto);
+      expect(deps.outcomeDefaultProducer.schedule).toHaveBeenCalledWith(
+        'walkin-1',
+        expect.any(Date),
+      );
+    });
+
+    it('canonicalises the phone so the client is one row, not two', async () => {
+      // A provider types `0912…`; the client later logs in as `+98912…`. If
+      // these did not resolve to the same row, the visit would disappear from
+      // their history the moment they made an account.
+      const deps = walkInDeps();
+      await makeService(deps).createWalkIn('provider-1', dto);
+      expect(deps.clientRepository.findByPhone).toHaveBeenCalledWith(
+        '+989120000099',
+      );
+    });
+
+    it('creates an UNVERIFIED client — we never checked that number', async () => {
+      const deps = walkInDeps();
+      await makeService(deps).createWalkIn('provider-1', dto);
+      expect(deps.clientRepository.createUnverified).toHaveBeenCalledWith(
+        '+989120000099',
+        'مهمان',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it('reuses an existing client instead of creating a second one', async () => {
+      const deps = walkInDeps();
+      deps.clientRepository.findByPhone.mockResolvedValue({
+        id: 'existing-client',
+        phone: '+989120000099',
+      });
+      await makeService(deps).createWalkIn('provider-1', dto);
+
+      expect(deps.clientRepository.createUnverified).not.toHaveBeenCalled();
+      const [written] = deps.reservationRepository.insertHold.mock.calls[0];
+      expect(written.clientId).toBe('existing-client');
+    });
+
+    it('refuses a service the provider does not own', async () => {
+      const deps = walkInDeps();
+      deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([]);
+      await expect(
+        makeService(deps).createWalkIn('provider-1', dto),
+      ).rejects.toMatchObject({ code: 'SERVICE_NOT_AVAILABLE' });
+    });
+
+    it('works with payments switched off — no gateway is involved', async () => {
+      // A provider must be able to record their day while PAYMENTS_ENABLED is
+      // false. This booking never reaches a gateway, so the switch that
+      // governs gateway capture has nothing to say about it.
+      const deps = walkInDeps();
+      const result = await makeService(deps, {
+        'payments.enabled': false,
+      }).createWalkIn('provider-1', dto);
+      expect(result.status).toBe(ReservationStatus.CONFIRMED);
+    });
   });
 
   describe('payments disabled — free bookings only', () => {
@@ -406,6 +555,190 @@ describe('ReservationsService', () => {
         code: 'PAYMENT_NOT_REQUIRED',
       });
     });
+
+  describe('paying from wallet credit', () => {
+    /** 100,000 Rial service → 30,000 deposit + 3,000 guarantee = 33,000 payable. */
+    const PAYABLE = 33_000;
+
+    function walletDeps(balanceRial: number) {
+      const deps = makeDeps();
+      deps.providerRepository.findApprovedByUsername.mockResolvedValue({
+        id: 'provider-1',
+      });
+      deps.serviceRepository.findActiveOwnedByIds.mockResolvedValue([
+        {
+          id: 's1',
+          durationMin: 30,
+          priceRial: 100_000,
+          name: 'Cut',
+          depositFloorBp: 3_000,
+        },
+      ]);
+      deps.wallet.getClientBalance.mockResolvedValue(balanceRial);
+      deps.reservationRepository.insertHold.mockImplementation(
+        (data: Partial<Reservation>) =>
+          Promise.resolve(
+            makeReservation({ ...data, status: ReservationStatus.HELD }),
+          ),
+      );
+      deps.reservationRepository.lockById.mockImplementation(() =>
+        Promise.resolve(
+          makeReservation({
+            id: 'res-1',
+            clientId: 'client-1',
+            totalPriceRial: 100_000,
+            depositRial: 30_000,
+            guaranteeFeeRial: 3_000,
+            status: ReservationStatus.HELD,
+          }),
+        ),
+      );
+      deps.reservationRepository.save.mockImplementation((r: Reservation) =>
+        Promise.resolve(r),
+      );
+      deps.reservationRepository.findByIdWithDetails.mockResolvedValue(
+        makeReservation({
+          totalPriceRial: 100_000,
+          status: ReservationStatus.CONFIRMED,
+        }),
+      );
+      return deps;
+    }
+
+    const booking = {
+      providerUsername: 'sara',
+      serviceIds: ['s1'],
+      startTime: '2026-08-10T09:00:00Z',
+      useWalletCredit: true,
+    };
+
+    it('confirms immediately when credit covers the whole payable amount', async () => {
+      const deps = walletDeps(PAYABLE);
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      const res = await service.createHold('client-1', booking);
+
+      expect(res.status).toBe(ReservationStatus.CONFIRMED);
+      // No gateway hop, and therefore no hold to expire.
+      expect(deps.holdExpiryProducer.schedule).not.toHaveBeenCalled();
+      expect(deps.paymentsService.createSession).not.toHaveBeenCalled();
+    });
+
+    it('records what was applied on the row', async () => {
+      const deps = walletDeps(PAYABLE);
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      await service.createHold('client-1', booking);
+
+      const inserted = deps.reservationRepository.insertHold.mock.calls[0][0];
+      expect(inserted.walletAppliedRial).toBe(PAYABLE);
+    });
+
+    it('posts a balanced entry that DEBITS the wallet and credits escrow + revenue', async () => {
+      // The sign convention is the thing most worth pinning: legs are
+      // accounting-signed, CLIENT_WALLET is a liability, so a positive
+      // (debit) leg is what reduces what we owe the client. Getting this
+      // backwards would credit the wallet for spending it.
+      const deps = walletDeps(PAYABLE);
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      await service.createHold('client-1', booking);
+
+      expect(deps.ledger.post).toHaveBeenCalledTimes(1);
+      const entry = deps.ledger.post.mock.calls[0][0] as {
+        idempotencyKey: string;
+        legs: { kind: string; ownerId: string | null; amountRial: number }[];
+      };
+
+      const leg = (kind: string) => entry.legs.find((l) => l.kind === kind)!;
+      const wallet = leg('client_wallet');
+      const escrow = leg('escrow');
+      const revenue = leg('revenue_guarantee_fee');
+
+      expect(wallet.amountRial).toBe(PAYABLE);
+      expect(wallet.ownerId).toBe('client-1');
+      expect(escrow.amountRial).toBe(-30_000);
+      expect(revenue.amountRial).toBe(-3_000);
+
+      // Balanced, which the ledger enforces again but which must be true here.
+      expect(
+        entry.legs.reduce((sum: number, l) => sum + l.amountRial, 0),
+      ).toBe(0);
+    });
+
+    it('never posts a gateway-wage leg — no gateway was involved', async () => {
+      const deps = walletDeps(PAYABLE);
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      await service.createHold('client-1', booking);
+
+      const entry = deps.ledger.post.mock.calls[0][0] as {
+        legs: { kind: string }[];
+      };
+      expect(entry.legs.some((l) => l.kind === 'expense_gateway_wage')).toBe(
+        false,
+      );
+      expect(entry.legs.some((l) => l.kind === 'cash_vandar')).toBe(false);
+    });
+
+    it('keys the entry on the reservation, so a retry cannot double-charge', async () => {
+      const deps = walletDeps(PAYABLE);
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      await service.createHold('client-1', booking);
+
+      expect(
+        (deps.ledger.post.mock.calls[0][0] as { idempotencyKey: string })
+          .idempotencyKey,
+      ).toBe(
+        'wallet-capture:res-1',
+      );
+    });
+
+    it('falls back to the gateway when the balance is short, without erroring', async () => {
+      // A client who asked to use credit and has too little wants the
+      // booking, not a rejection.
+      const deps = walletDeps(PAYABLE - 1);
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      const res = await service.createHold('client-1', booking);
+
+      expect(res.status).toBe(ReservationStatus.HELD);
+      const inserted = deps.reservationRepository.insertHold.mock.calls[0][0];
+      expect(inserted.walletAppliedRial).toBe(0);
+      expect(deps.ledger.post).not.toHaveBeenCalled();
+      expect(deps.holdExpiryProducer.schedule).toHaveBeenCalled();
+    });
+
+    it('does not touch the wallet unless asked', async () => {
+      const deps = walletDeps(10_000_000);
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      await service.createHold('client-1', {
+        providerUsername: 'sara',
+        serviceIds: ['s1'],
+        startTime: '2026-08-10T09:00:00Z',
+      });
+
+      expect(deps.wallet.getClientBalance).not.toHaveBeenCalled();
+      const inserted = deps.reservationRepository.insertHold.mock.calls[0][0];
+      expect(inserted.walletAppliedRial).toBe(0);
+    });
+
+    it('rolls the whole booking back when the debit is refused', async () => {
+      // The balance can be spent between the read and the lock. The ledger's
+      // conditional UPDATE is what catches it, and the reservation must not
+      // survive as confirmed-but-unpaid.
+      const deps = walletDeps(PAYABLE);
+      deps.ledger.post.mockRejectedValueOnce(
+        new DomainException('INSUFFICIENT_WALLET_BALANCE'),
+      );
+      const service = makeService(deps, { 'payments.enabled': true });
+
+      await expect(service.createHold('client-1', booking)).rejects.toThrow();
+      expect(deps.reservationRepository.save).not.toHaveBeenCalled();
+    });
+  });
 
     it('rejects confirm() on a paid reservation while payments are off', async () => {
       const deps = makeDeps();

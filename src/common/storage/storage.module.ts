@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { STORAGE_PORT, StoragePort } from '../interfaces/storage.port';
 import { LocalDiskStorage } from './local-disk.storage';
 import { MinioStorage } from './minio.storage';
+import { StorageHealthService } from './storage-health.service';
 
 /**
  * Every storage driver this application knows how to build.
@@ -54,7 +55,7 @@ const storageProvider: Provider = {
  * edits.
  */
 @Module({
-  providers: [storageProvider],
-  exports: [STORAGE_PORT],
+  providers: [storageProvider, StorageHealthService],
+  exports: [STORAGE_PORT, StorageHealthService],
 })
 export class StorageModule {}

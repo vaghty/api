@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
 import { LedgerAccount } from '../entities/ledger-account.entity';
 import {
   LedgerAccountKind,
@@ -169,6 +169,39 @@ export class LedgerAccountRepository {
       .orderBy('a.balance_rial', 'DESC')
       .take(limit)
       .getMany();
+  }
+
+  /**
+   * The admin finance drill-down's account list (D4-T11).
+   *
+   * Ordered by kind then owner so the platform singletons (cash, the five
+   * revenue lines, the three expense lines) group together and are readable
+   * as a trial balance, rather than interleaved with thousands of per-client
+   * wallets in creation order.
+   */
+  listPagedForAdmin(opts: {
+    kind?: LedgerAccountKind;
+    ownerType?: LedgerOwnerType;
+    ownerId?: string;
+    page: number;
+    limit: number;
+  }): Promise<[LedgerAccount[], number]> {
+    const where: FindOptionsWhere<LedgerAccount> = {};
+    if (opts.kind) {
+      where.kind = opts.kind;
+    }
+    if (opts.ownerType) {
+      where.ownerType = opts.ownerType;
+    }
+    if (opts.ownerId) {
+      where.ownerId = opts.ownerId;
+    }
+    return this.repo.findAndCount({
+      where,
+      order: { kind: 'ASC', ownerId: 'ASC', id: 'ASC' },
+      skip: (opts.page - 1) * opts.limit,
+      take: opts.limit,
+    });
   }
 
   listByOwner(

@@ -8,12 +8,19 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PayoutsService } from './payouts.service';
 import { PayoutPeriodDto } from './dto/payout-period.dto';
 import { ListAdminPayoutsQueryDto } from './dto/list-admin-payouts.query';
 import { PayoutResponse } from './dto/payout.response';
+import { EarningsResponse } from './dto/earnings.response';
+import { EarningsService } from './earnings.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
@@ -45,7 +52,25 @@ import { Paginated } from '../../common/dto/paginated.response';
 @UseGuards(JwtAuthGuard, RolesGuard, ApiThrottlerGuard)
 @SkipThrottle({ default: true, public: true, paymentCallback: true })
 export class PayoutsController {
-  constructor(private readonly payoutsService: PayoutsService) {}
+  constructor(
+    private readonly payoutsService: PayoutsService,
+    private readonly earningsService: EarningsService,
+  ) {}
+
+  @Get('providers/me/earnings')
+  @Roles('provider')
+  @ApiOperation({
+    summary: 'Own money position: pending, available, paid out, lifetime.',
+    description:
+      'Sourced from the ledger and the payouts table, never from a ' +
+      'reservation aggregation — the Generation-2 version filtered on a ' +
+      'column nothing ever wrote and returned zero, silently, forever.',
+  })
+  @ApiOkResponse({ type: EarningsResponse })
+  @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
+  earnings(@CurrentUser() user: JwtPayload): Promise<EarningsResponse> {
+    return this.earningsService.getForProvider(user.sub);
+  }
 
   @Get('providers/me/payouts')
   @Roles('provider')

@@ -170,6 +170,18 @@ export class Reservation extends BaseEntity {
   @Column({ type: 'bigint', transformer: bigintNumberTransformer, default: 0 })
   remainderRial: number;
 
+  /**
+   * How much of `depositRial + guaranteeFeeRial` was paid from the client's
+   * in-app credit instead of the gateway.
+   *
+   * Written ONLY in the transaction that posts the ledger entry debiting the
+   * wallet, so a non-zero value here always has a matching posting. There is
+   * no "pending" state: a hold that expires was never charged, because
+   * nothing is written until it is paid.
+   */
+  @Column({ type: 'bigint', transformer: bigintNumberTransformer, default: 0 })
+  walletAppliedRial: number;
+
   @Column({
     type: 'enum',
     enum: RemainderStatus,

@@ -108,6 +108,20 @@ export class ReservationMoneyResponse {
   payableNowRial: number;
 
   @ApiProperty({
+    example: 0,
+    description:
+      "How much of payableNowRial was taken from the client's in-app credit " +
+      'rather than the gateway. Zero for an ordinary card booking.\n\n' +
+      'When it equals payableNowRial the booking was confirmed on creation ' +
+      'with no gateway hop at all — `POST /reservations` returns ' +
+      "`status: 'confirmed'` and there is nothing to redirect to. A client " +
+      'asking to pay from credit with too small a balance gets zero here and ' +
+      'the normal card flow, so read this rather than assuming the request ' +
+      'was honoured.',
+  })
+  walletAppliedRial: number;
+
+  @ApiProperty({
     example: 3_500_000,
     description: 'Still owed at the salon: totalPriceRial − depositRial.',
   })
@@ -132,6 +146,7 @@ export class ReservationMoneyResponse {
       // Derived rather than stored: there is no `payable_now_rial` column, and
       // adding one would be a third place the same number could drift.
       payableNowRial: reservation.depositRial + reservation.guaranteeFeeRial,
+      walletAppliedRial: reservation.walletAppliedRial,
       remainderRial: reservation.remainderRial,
       remainderStatus: reservation.remainderStatus,
       cancellationPolicy: {
@@ -191,6 +206,21 @@ export class ProviderReservationMoneyResponse extends ReservationMoneyResponse {
   })
   settlementSettledAt: Date | null;
 
+  @ApiProperty({
+    example: 1000,
+    description:
+      'Goodwill credit issued to the client on PROVIDER fault, in basis ' +
+      'points of the service price, snapshotted at hold time. Charged to the ' +
+      'provider — which is why provider wallets are allowed to go negative.\n' +
+      '\n' +
+      'Exposed so the cancel confirmation can state what cancelling actually ' +
+      'costs. A provider cancelling inside the window refunds the client in ' +
+      'full INCLUDING the guarantee fee and is then debited this much on top; ' +
+      'a dialog that says only "are you sure?" is asking them to agree to a ' +
+      'charge nobody has named.',
+  })
+  providerCompensationRateBp: number;
+
   static fromEntity(
     reservation: Reservation,
   ): ProviderReservationMoneyResponse {
@@ -202,6 +232,7 @@ export class ProviderReservationMoneyResponse extends ReservationMoneyResponse {
         reservation.settlementProviderPayableRial ?? null,
       settlementPlatformFeeRial: reservation.settlementPlatformFeeRial ?? null,
       settlementSettledAt: reservation.settlementSettledAt ?? null,
+      providerCompensationRateBp: reservation.providerCompensationRateBp,
     };
   }
 }

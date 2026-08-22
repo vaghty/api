@@ -44,6 +44,9 @@ import { ClientsModule } from '../clients/clients.module';
     BookingAttributionRepository,
     AttributionService,
   ],
-  exports: [AttributionService],
+  // ProviderKnownClientRepository is exported for the same reason the
+  // credibility repository is: B5 asks one read-only question of the roster
+  // ("is this client on it?") and does not participate in attribution.
+  exports: [AttributionService, ProviderKnownClientRepository],
 })
 export class AttributionModule {}

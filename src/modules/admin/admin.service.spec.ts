@@ -32,6 +32,25 @@ function makeDeps() {
     listForAdminPaged: jest.fn().mockResolvedValue([[], 0]),
   };
   const publicCacheService = { invalidate: jest.fn() };
+  // D4-T11's five fills. All read-only except the credibility override, which
+  // is the one place an operator overrules a computed number.
+  const clientRepository = {
+    findById: jest.fn().mockResolvedValue({ id: 'client-1' }),
+    listPaged: jest.fn().mockResolvedValue([[], 0]),
+  };
+  const credibilityRepository = {
+    findByClient: jest.fn().mockResolvedValue(null),
+    upsert: jest.fn().mockResolvedValue(undefined),
+  };
+  const settlementRequestRepository = {
+    listPaged: jest.fn().mockResolvedValue([[], 0]),
+  };
+  const ledgerAccounts = {
+    listPagedForAdmin: jest.fn().mockResolvedValue([[], 0]),
+  };
+  const ledgerTransactions = {
+    listPagedForAdmin: jest.fn().mockResolvedValue([[], 0]),
+  };
   const notificationsService = { notify: jest.fn() };
   const config = {
     getOrThrow: jest.fn().mockReturnValue('https://vaghty.example'),
@@ -47,6 +66,11 @@ function makeDeps() {
     publicCacheService,
     notificationsService,
     config,
+    clientRepository,
+    credibilityRepository,
+    settlementRequestRepository,
+    ledgerAccounts,
+    ledgerTransactions,
   };
 }
 
@@ -62,6 +86,11 @@ function makeService(deps: ReturnType<typeof makeDeps>): AdminService {
     deps.dataSource as never,
     deps.settlement as never,
     deps.escrowReleaseProducer as never,
+    deps.clientRepository as never,
+    deps.credibilityRepository as never,
+    deps.settlementRequestRepository as never,
+    deps.ledgerAccounts as never,
+    deps.ledgerTransactions as never,
   );
 }
 

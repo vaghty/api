@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsISO8601,
   IsInt,
   IsNotEmpty,
@@ -71,4 +72,22 @@ export class CreateReservationDto {
   @IsString({ message: i18nValidationMessage('validation.string') })
   @MaxLength(64, { message: i18nValidationMessage('validation.maxLength') })
   deeplinkToken?: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      "Pay this booking from the caller's in-app credit instead of the " +
+      'gateway. A BOOLEAN, not an amount: the server decides how much credit ' +
+      'applies, because letting a client name the figure would put the money ' +
+      'arithmetic on both sides of the wire.\n\n' +
+      'Currently applies only when the balance covers the whole payable ' +
+      'amount (deposit + guarantee fee); the booking is then confirmed ' +
+      'immediately with no gateway hop. When the balance is short, the flag ' +
+      'is ignored and the booking proceeds as a normal card payment — check ' +
+      '`money.walletAppliedRial` in the response to see what actually ' +
+      'happened rather than assuming.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: i18nValidationMessage('validation.boolean') })
+  useWalletCredit?: boolean;
 }

@@ -1,7 +1,15 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PublicService } from './public.service';
+import { ProviderPreviewService } from './provider-preview.service';
 import { GetAvailabilityQueryDto } from './dto/get-availability.query';
 import { NextAvailableQueryDto } from './dto/next-available.query';
 import { PublicProviderResponse } from './dto/public-provider.response';
@@ -11,6 +19,10 @@ import { QuoteQueryDto } from './dto/quote.query';
 import { QuoteResponse } from './dto/quote.response';
 import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard';
 import { ApiErrorResponses } from '../../common/decorators/api-error-responses.decorator';
+import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
+import { Paginated } from '../../common/dto/paginated.response';
+import { PaginationQueryDto } from '../../common/dto/pagination.query';
+import { ReviewResponse } from '../reviews/dto/review.response';
 
 /**
  * The unauthenticated surface that powers vaghty.com/:username — the page a
@@ -29,7 +41,10 @@ import { ApiErrorResponses } from '../../common/decorators/api-error-responses.d
 @UseGuards(PublicThrottlerGuard)
 @SkipThrottle({ default: true, paymentCallback: true, api: true })
 export class PublicController {
-  constructor(private readonly publicService: PublicService) {}
+  constructor(
+    private readonly publicService: PublicService,
+    private readonly previewService: ProviderPreviewService,
+  ) {}
 
   @Get(':username')
   @ApiOperation({
@@ -41,6 +56,57 @@ export class PublicController {
     @Param('username') username: string,
   ): Promise<PublicProviderResponse> {
     return this.publicService.getProfile(username);
+  }
+
+  /**
+   * Server-rendered Open Graph head for a provider's page.
+   *
+   * nginx routes link-preview crawlers here; humans keep getting the SPA. See
+   * ProviderPreviewService for why a client-rendered app cannot solve this on
+   * its own.
+   *
+   * Returns text/html rather than JSON, which is the one handler in this
+   * controller that does — it exists to be read by a scraper, not by the app.
+   */
+  @Get(':username/preview')
+  @Header('content-type', 'text/html; charset=utf-8')
+  // Crawlers re-fetch a link every time it is shared. Five minutes keeps a
+  // freshly-changed cover photo from being stale for long while absorbing the
+  // burst when a provider posts their link to a channel.
+  @Header('cache-control', 'public, max-age=300')
+  @ApiOperation({
+    summary:
+      'Pre-rendered HTML head for link-preview crawlers (Telegram, WhatsApp, ' +
+      'Instagram). Not for browsers — nginx routes only crawler user-agents here.',
+  })
+  @ApiErrorResponses('PROVIDER_NOT_FOUND', 'TOO_MANY_REQUESTS')
+  getPreview(@Param('username') username: string): Promise<string> {
+    return this.previewService.renderProfile(username);
+  }
+
+  /**
+   * A provider's visible reviews, newest first.
+   *
+   * Public and paginated. Deliberately separate from the profile: the profile
+   * carries the AGGREGATE (`ratingAverage`, `ratingCount`), which is what a
+   * booking page needs to render a header, and a client who wants to read the
+   * actual reviews asks for them. Bundling a page of reviews into every
+   * profile fetch would put text nobody scrolled to on the critical path of
+   * the app's most-hit endpoint.
+   */
+  @Get(':username/reviews')
+  @ApiOperation({
+    summary:
+      "A provider's reviews from completed visits, newest first. Hidden " +
+      'reviews never appear.',
+  })
+  @ApiPaginatedResponse(ReviewResponse)
+  @ApiErrorResponses('PROVIDER_NOT_FOUND', 'VALIDATION_ERROR', 'TOO_MANY_REQUESTS')
+  listReviews(
+    @Param('username') username: string,
+    @Query() query: PaginationQueryDto,
+  ): Promise<Paginated<ReviewResponse>> {
+    return this.publicService.listReviews(username, query);
   }
 
   @Get(':username/availability')

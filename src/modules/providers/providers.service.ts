@@ -3,13 +3,27 @@ import { Provider } from './entities/provider.entity';
 import { ProviderRepository } from './repositories/provider.repository';
 import { ServiceRepository } from './repositories/service.repository';
 import { WorkingHoursRepository } from './repositories/working-hours.repository';
+import { ExceptionRepository } from './repositories/exception.repository';
 import { ReservationRepository } from '../reservations/repositories/reservation.repository';
 import { UpdateProviderDto } from './dto/update-provider.dto';
 import { SetUsernameDto } from './dto/set-username.dto';
 import { ProviderResponse } from './dto/provider.response';
 import { ProviderReservationResponse } from './dto/provider-reservation.response';
 import { ListProviderReservationsQueryDto } from './dto/list-provider-reservations.query';
-import { RESERVED_USERNAMES } from './providers.constants';
+import { AgendaQueryDto } from './dto/agenda.query';
+import { AgendaResponse } from './dto/agenda.response';
+import { UsernameAvailabilityResponse } from './dto/username-availability.response';
+import { groupByDay } from './dto/working-hours.response';
+import { ExceptionResponse } from './dto/exception.response';
+import {
+  tehranDateRangeToUtcInterval,
+  tehranInclusiveDayCount,
+} from './utils/tehran-schedule.util';
+import {
+  AGENDA_MAX_RANGE_DAYS,
+  RESERVED_USERNAMES,
+  USERNAME_PATTERN,
+} from './providers.constants';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { Paginated } from '../../common/dto/paginated.response';
 
@@ -28,6 +42,7 @@ export class ProvidersService {
     private readonly providerRepository: ProviderRepository,
     private readonly serviceRepository: ServiceRepository,
     private readonly workingHoursRepository: WorkingHoursRepository,
+    private readonly exceptionRepository: ExceptionRepository,
     private readonly reservationRepository: ReservationRepository,
   ) {}
 
@@ -140,6 +155,82 @@ export class ProvidersService {
       total,
       query,
     );
+  }
+
+  /**
+   * B6 — everything a calendar needs to paint a date range, in one query set.
+   *
+   * Replaces the three-call composition the providers app does today, and
+   * with it the 100-row page cap that silently truncates a busy provider's
+   * month. The range bound is checked HERE rather than only in AgendaQueryDto,
+   * because the DTO guards one HTTP shape while this method is the thing that
+   * is actually unsafe unbounded — a future internal caller that skips the
+   * DTO must still hit the bound.
+   *
+   * Reservations are range-filtered; the working-hours template is a weekly
+   * pattern and is always returned whole (7 entries); exceptions are
+   * range-filtered because they are per-date.
+   */
+  async getAgenda(
+    providerId: string,
+    query: AgendaQueryDto,
+  ): Promise<AgendaResponse> {
+    const days = tehranInclusiveDayCount(query.from, query.to);
+    // A backwards range (to < from) lands here as a non-positive count and is
+    // rejected by the same check — it does not need a second error code, and
+    // silently returning nothing for it would look like "no bookings".
+    if (days < 1 || days > AGENDA_MAX_RANGE_DAYS) {
+      throw new DomainException('DATE_OUT_OF_RANGE');
+    }
+
+    const { start, end } = tehranDateRangeToUtcInterval(query.from, query.to);
+    const [reservations, workingHours, exceptions] = await Promise.all([
+      this.reservationRepository.listForProviderRange(providerId, start, end),
+      this.workingHoursRepository.listByProvider(providerId),
+      this.exceptionRepository.listInRange(providerId, query.from, query.to),
+    ]);
+
+    return {
+      from: query.from,
+      to: query.to,
+      reservations: reservations.map((row) =>
+        ProviderReservationResponse.fromEntity(row),
+      ),
+      workingHours: groupByDay(workingHours),
+      exceptions: exceptions.map((row) => ExceptionResponse.fromEntity(row)),
+    };
+  }
+
+  /**
+   * B10 — "can I have this username?", for the onboarding field.
+   *
+   * Runs the SAME three checks setUsername runs, in the same order, so the
+   * preview cannot disagree with the commit: shape, then the reserved list,
+   * then uniqueness. The username grammar now lives in one exported constant
+   * that both SetUsernameDto and this method read, rather than a regex
+   * written out twice that drifts the first time somebody widens it.
+   *
+   * `reason` is deliberately distinct per failure. A provider told "taken"
+   * when the real answer is "reserved" will sit there trying variations of a
+   * name they can never have.
+   *
+   * RESERVED_USERNAMES stays server-side: shipping the list would hand an
+   * attacker the platform's own route table, and the check is one string
+   * comparison here anyway.
+   */
+  async checkUsernameAvailability(
+    username: string,
+  ): Promise<UsernameAvailabilityResponse> {
+    if (!USERNAME_PATTERN.test(username)) {
+      return { username, available: false, reason: 'format' };
+    }
+    if (RESERVED_USERNAMES.has(username)) {
+      return { username, available: false, reason: 'reserved' };
+    }
+    if (await this.providerRepository.existsByUsername(username)) {
+      return { username, available: false, reason: 'taken' };
+    }
+    return { username, available: true, reason: null };
   }
 
   /**

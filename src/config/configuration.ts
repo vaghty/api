@@ -18,6 +18,19 @@ export interface Config {
     port: number;
     isDev: boolean;
     isProd: boolean;
+    /**
+     * This API's own public origin — where a gateway, a webhook sender or a
+     * browser can reach it from outside.
+     *
+     * Distinct from `uploads.publicBaseUrl` even though both currently read
+     * PUBLIC_BASE_URL. The payment callback URL used to be built from the
+     * uploads one, which was harmless only while uploads were served by this
+     * process. They are not any more — storage moved to MinIO — so the day
+     * somebody repoints the uploads origin at a CDN, the payment callback
+     * would silently start pointing at the CDN too, and every gateway return
+     * would 404 after the money had moved.
+     */
+    publicBaseUrl: string;
   };
   database: {
     url: string;
@@ -204,8 +217,29 @@ export interface Config {
     trustedProxyCidrs: string[];
   };
   frontend: {
+    /**
+     * Where the gateway returns the payer.
+     *
+     * ⚠️ **Must be on the domain registered with Vandar**, or `/api/v4/send`
+     * refuses to open a session at all (docs/vandar.md §3.1, §4.1). This is
+     * why `PAYMENT_PROVIDER=vandar` cannot work from a developer machine, and
+     * why it is its own setting rather than being derived from the API's
+     * origin: the page the payer lands on is served by the frontend, on the
+     * public domain, while the API may sit behind a different host entirely.
+     */
+    paymentCallbackUrl: string;
     paymentSuccessUrl: string;
     paymentFailureUrl: string;
+    /**
+     * Origin of the clients app — `https://vaghty.com`.
+     *
+     * Used to build canonical and og:url values in the crawler preview
+     * (GET /public/providers/:username/preview). Deliberately its own setting
+     * rather than derived from the payment URLs: those point at specific
+     * paths, and parsing an origin back out of one would break silently the
+     * day a gateway needs a path on a different host.
+     */
+    appOrigin: string;
   };
   adminSeed: {
     phone: string;
@@ -219,6 +253,7 @@ export default (): Config => ({
     port: parseInt(process.env.PORT || '3000', 10),
     isDev: process.env.NODE_ENV !== 'production',
     isProd: process.env.NODE_ENV === 'production',
+    publicBaseUrl: process.env.PUBLIC_BASE_URL || 'http://localhost:3000',
   },
   database: {
     url: process.env.DATABASE_URL || '',
@@ -393,12 +428,21 @@ export default (): Config => ({
       .filter(Boolean),
   },
   frontend: {
+    paymentCallbackUrl:
+      process.env.FRONTEND_PAYMENT_CALLBACK_URL ||
+      'http://localhost:5173/payment/callback',
     paymentSuccessUrl:
       process.env.FRONTEND_PAYMENT_SUCCESS_URL ||
       'http://localhost:5173/payment/success',
     paymentFailureUrl:
       process.env.FRONTEND_PAYMENT_FAILURE_URL ||
       'http://localhost:5173/payment/failure',
+    // Trailing slashes stripped so `${appOrigin}/${username}` never yields a
+    // double slash — a canonical URL that differs from the real one by a
+    // slash is a duplicate-content signal, not a cosmetic issue.
+    appOrigin: (
+      process.env.FRONTEND_APP_ORIGIN || 'http://localhost:5173'
+    ).replace(/\/+$/, ''),
   },
   adminSeed: {
     phone: process.env.ADMIN_SEED_PHONE || '+989000000000',

@@ -10,6 +10,10 @@ import {
 } from './modules/queue/queue-health.indicator';
 import { VandarTokenService } from './modules/payments/vandar/vandar-token.service';
 import { ReconciliationService } from './modules/reconciliation/reconciliation.service';
+import {
+  StorageHealthService,
+  StorageHealth,
+} from './common/storage/storage-health.service';
 
 const CHECK_TIMEOUT_MS = 2_000;
 
@@ -48,6 +52,13 @@ interface ReadinessBody {
     queues: Record<string, DependencyStatus | 'paused'>;
     gatewayToken: GatewayTokenCheck;
     reconciliation: ReconciliationCheck;
+    /**
+     * Object storage. Fatal when the configured driver HAS a remote to
+     * check and it is unreachable: this instance cannot accept a photo
+     * upload, which is precisely what readiness exists to route around.
+     * `not_applicable` under the local-disk driver, and never fatal there.
+     */
+    storage: StorageHealth;
   };
 }
 
@@ -85,6 +96,7 @@ export class HealthController {
     private readonly config: ConfigService,
     private readonly vandarTokens: VandarTokenService,
     private readonly reconciliation: ReconciliationService,
+    private readonly storageHealth: StorageHealthService,
   ) {}
 
   @Get()
@@ -101,19 +113,21 @@ export class HealthController {
   async ready(
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<ReadinessBody> {
-    const [database, queueResult, gatewayToken, reconciliation] =
+    const [database, queueResult, gatewayToken, reconciliation, storage] =
       await Promise.all([
         this.checkDatabase(),
         this.queueHealth.check(),
         this.checkGatewayToken(),
         this.checkReconciliation(),
+        this.storageHealth.check(),
       ]);
 
     const allUp =
       database === 'up' &&
       queueResult.redis === 'up' &&
       Object.values(queueResult.queues).every((s) => s === 'up') &&
-      gatewayToken.status !== 'down';
+      gatewayToken.status !== 'down' &&
+      storage.status !== 'down';
 
     if (!allUp) {
       reply.status(503);
@@ -127,6 +141,7 @@ export class HealthController {
         queues: queueResult.queues,
         gatewayToken,
         reconciliation,
+        storage,
       },
     };
   }

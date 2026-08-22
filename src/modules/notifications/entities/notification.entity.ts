@@ -49,4 +49,16 @@ export class Notification extends BaseEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   sentAt: Date | null;
+
+  /**
+   * When the RECIPIENT read it — deliberately not derivable from `status`.
+   *
+   * `status` is delivery: what the SMS gateway did with the message. `readAt`
+   * is the provider opening their bell. They are independent facts, and
+   * merging them would mean a gateway retry marking an already-read message
+   * unread again. Null is the overwhelmingly common case, which is why the
+   * index over it is partial.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  readAt: Date | null;
 }

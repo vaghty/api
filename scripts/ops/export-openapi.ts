@@ -27,7 +27,7 @@
  * of scope: the apps' `api/` modules already own URL construction, and
  * generating that too would replace working code rather than protect it.
  *
- * Usage:  yarn openapi          writes openapi.json + both frontends' generated types
+ * Usage:  yarn openapi          writes openapi.json + every frontend's generated types
  *         yarn openapi --check  regenerates in memory and fails if anything differs
  *                               (the CI form — proves the checked-in types match)
  */
@@ -60,6 +60,11 @@ const REPO_ROOT = resolve(API_ROOT, '..');
 const TARGETS = [
   join(REPO_ROOT, 'customers/src/api/generated.ts'),
   join(REPO_ROOT, 'providers/src/api/generated.ts'),
+  // The admin app, scaffolded on Day 4. Added to the SAME list rather than
+  // given its own generation step, so `yarn openapi:check` fails when any one
+  // of the three drifts — a third frontend that had to remember to regenerate
+  // itself would be the one that silently went stale.
+  join(REPO_ROOT, 'admin/src/api/generated.ts'),
 ];
 
 // ── OpenAPI schema shapes (only what this generator reads) ─────────────────

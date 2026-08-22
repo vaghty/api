@@ -11,6 +11,9 @@ import { PaymentsModule } from '../payments/payments.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PublicModule } from '../public/public.module';
 import { QueueModule } from '../queue/queue.module';
+import { ClientsModule } from '../clients/clients.module';
+import { CredibilityModule } from '../credibility/credibility.module';
+import { LedgerModule } from '../ledger/ledger.module';
 
 /**
  * Owns the admins table (unchanged since Phase 2) plus, as of Phase 15, the
@@ -46,6 +49,15 @@ import { QueueModule } from '../queue/queue.module';
     // For EscrowReleaseProducer: resolving a dispute is what unblocks the
     // release the dispute itself was holding open.
     forwardRef(() => QueueModule),
+    // D4-T11's fills. Each is consumed through the owning module's own
+    // exports — ClientRepository, ClientCredibilityRepository, the two
+    // ledger repositories — never by re-registering an entity here (§C.6).
+    // forwardRef on the first two for the same defensive reason the four
+    // above carry it: both sit on the QueueModule-anchored cycle. LedgerModule
+    // does not — its imports lead nowhere back here.
+    forwardRef(() => ClientsModule),
+    forwardRef(() => CredibilityModule),
+    LedgerModule,
   ],
   controllers: [AdminController],
   providers: [AdminRepository, AdminService, MetricsService],

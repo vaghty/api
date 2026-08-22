@@ -55,6 +55,29 @@ export class SettlementRequestRepository {
     return repo.save(repo.create(data));
   }
 
+  /**
+   * The admin oversight list (D4-T11), newest first, optionally filtered by
+   * status.
+   *
+   * Exists because a settlement request is the one money object with no
+   * operator view at all: a provider can raise one and a client can pay it,
+   * but nobody at the platform could see the population of them — which is
+   * exactly where "the provider says they asked and the client says they
+   * never got a link" disputes land.
+   */
+  listPaged(opts: {
+    status?: SettlementRequestStatus;
+    page: number;
+    limit: number;
+  }): Promise<[SettlementRequest[], number]> {
+    return this.repo.findAndCount({
+      where: opts.status ? { status: opts.status } : {},
+      order: { createdAt: 'DESC' },
+      skip: (opts.page - 1) * opts.limit,
+      take: opts.limit,
+    });
+  }
+
   async attachPayment(
     id: string,
     paymentId: string,

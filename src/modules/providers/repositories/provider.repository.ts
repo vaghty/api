@@ -5,6 +5,27 @@ import { Provider } from '../entities/provider.entity';
 import { Language, ProviderStatus } from '../../../common/enums';
 import { derivePlaceholderUsername } from '../utils/username-placeholder.util';
 
+export const SEARCH_SORTS = ['relevance', 'distance', 'rating', 'newest'] as const;
+export type SearchSort = (typeof SEARCH_SORTS)[number];
+
+export interface ProviderSearchCriteria {
+  q?: string;
+  city?: string;
+  vertical?: string;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  sort: SearchSort;
+  page: number;
+  limit: number;
+}
+
+export interface ProviderSearchRow {
+  provider: Provider;
+  /** Straight-line kilometres from the caller, or null when no point was given. */
+  distanceKm: number | null;
+}
+
 /**
  * The ONLY class allowed to touch TypeORM for the providers table.
  * `findApprovedByUsername` is the single most security-relevant method here:
@@ -63,6 +84,187 @@ export class ProviderRepository {
    * real guarantee under concurrent requests — this is a UX nicety, not the
    * safety net.
    */
+  /**
+   * The discovery query behind `GET /public/search` (D4-T09).
+   *
+   * ── APPROVED-ONLY IS STRUCTURAL, NOT A FILTER ─────────────────────────
+   *
+   * `status = 'approved'` is the first predicate and the two discovery
+   * indexes are PARTIAL over it, so a pending or suspended provider is not
+   * merely filtered out of the results — they are not in the index the
+   * planner uses at all. This is the same discipline `findApprovedByUsername`
+   * carries, extended to the one other route that exposes providers to
+   * strangers. A provider must also have claimed a username: without one
+   * there is no page to send the searcher to, and a result that cannot be
+   * clicked is worse than no result.
+   *
+   * ── WHY THERE IS NO PostGIS ───────────────────────────────────────────
+   *
+   * A bounding box narrows the candidate set on a plain btree index, and an
+   * exact haversine then orders and cuts what survives. At the radius a
+   * person actually searches — a neighbourhood, a city — this is correct to
+   * within metres, and it costs one index instead of an extension that the
+   * ops runbook, the Docker image and every future restore would have to
+   * carry. The box is computed in the SERVICE, where the latitude-dependent
+   * longitude degree is a testable pure function rather than trigonometry
+   * embedded in a query string.
+   *
+   * The box is a PREFILTER and not the answer: it is a square around a
+   * circle, so it admits corners up to ~41% further away than the radius.
+   * The haversine HAVING clause below is what actually enforces `radiusKm`.
+   *
+   * ── SORTS ─────────────────────────────────────────────────────────────
+   *
+   * `relevance` with a `q` orders by trigram similarity — the same operator
+   * class the GIN index is built on. Without a `q` there is nothing to be
+   * relevant to, so it degrades to distance when a point was given and to
+   * newest otherwise. Every sort ends with `id` as a tiebreak, or paging
+   * shows the same provider twice.
+   */
+  async searchApproved(
+    criteria: ProviderSearchCriteria,
+    box: {
+      minLat: number;
+      maxLat: number;
+      minLng: number;
+      maxLng: number;
+    } | null,
+  ): Promise<[ProviderSearchRow[], number]> {
+    const qb = this.repo
+      .createQueryBuilder('p')
+      .where('p.status = :approved', { approved: ProviderStatus.APPROVED })
+      .andWhere('p.username IS NOT NULL');
+
+    if (criteria.vertical) {
+      qb.andWhere('p.category = :vertical', { vertical: criteria.vertical });
+    }
+    if (criteria.city) {
+      // Case- and whitespace-insensitive equality, not a LIKE: «تهران» and
+      // «Tehran » are the same city, but a substring match would make
+      // "Rey" match "Tehran-Rey" and every other city containing it.
+      qb.andWhere('lower(btrim(p.city)) = lower(btrim(:city))', {
+        city: criteria.city,
+      });
+    }
+    if (criteria.q) {
+      qb.andWhere('(p.display_name ILIKE :like OR p.bio ILIKE :like)', {
+        like: `%${criteria.q}%`,
+      });
+    }
+    if (box) {
+      qb.andWhere('p.latitude BETWEEN :minLat AND :maxLat', {
+        minLat: box.minLat,
+        maxLat: box.maxLat,
+      }).andWhere('p.longitude BETWEEN :minLng AND :maxLng', {
+        minLng: box.minLng,
+        maxLng: box.maxLng,
+      });
+    }
+
+    const hasPoint =
+      criteria.lat !== undefined && criteria.lng !== undefined;
+
+    // Haversine, 6371 km mean Earth radius, as a selected expression so it
+    // can be both ordered on and returned without computing it twice.
+    const distanceExpr = hasPoint
+      ? `6371 * acos(LEAST(1, GREATEST(-1,
+           cos(radians(:originLat)) * cos(radians(p.latitude))
+             * cos(radians(p.longitude) - radians(:originLng))
+           + sin(radians(:originLat)) * sin(radians(p.latitude))
+         )))`
+      : null;
+
+    if (distanceExpr) {
+      qb.setParameters({
+        originLat: criteria.lat,
+        originLng: criteria.lng,
+      });
+      // LEAST/GREATEST clamp the cosine into [-1, 1]. Floating point can
+      // push it a hair outside for a provider at the exact search point, and
+      // `acos` of 1.0000000000000002 is NaN in Postgres as it is everywhere
+      // else — one row at zero distance would otherwise poison the sort.
+      if (criteria.radiusKm !== undefined) {
+        qb.andWhere(`${distanceExpr} <= :radiusKm`, {
+          radiusKm: criteria.radiusKm,
+        });
+      }
+    }
+
+    const total = await qb.clone().getCount();
+
+    const effectiveSort: SearchSort =
+      criteria.sort === 'relevance' && !criteria.q
+        ? hasPoint
+          ? 'distance'
+          : 'newest'
+        : criteria.sort;
+
+    switch (effectiveSort) {
+      case 'distance':
+        if (distanceExpr) {
+          qb.orderBy(distanceExpr, 'ASC');
+        } else {
+          // Asked to sort by distance from nowhere. Answering with an
+          // arbitrary order that LOOKS distance-sorted would be worse than
+          // falling back visibly to the one order that is always defined.
+          qb.orderBy('p.created_at', 'DESC');
+        }
+        break;
+      case 'relevance':
+        qb.orderBy('similarity(p.display_name, :simQ)', 'DESC').setParameter(
+          'simQ',
+          criteria.q,
+        );
+        break;
+      case 'rating':
+        // Rating lives in another table and another module. Ordering by it
+        // here would mean this repository joining `reviews`, which belongs
+        // to ReviewRepository — so the ordering is applied in the service
+        // over the aggregate it already fetches. The stable order here is
+        // what that re-sort is applied to.
+        qb.orderBy('p.created_at', 'DESC');
+        break;
+      case 'newest':
+      default:
+        qb.orderBy('p.created_at', 'DESC');
+        break;
+    }
+    qb.addOrderBy('p.id', 'ASC');
+
+    // The distance is SELECTED, not recomputed in TypeScript from the
+    // returned coordinates. A second implementation of the same formula on
+    // the other side of the wire is a real drift risk, and the way it fails
+    // is the worst kind: a provider filtered IN by the SQL radius but
+    // displayed with a distance that says they are outside it.
+    //
+    // `offset`/`limit` rather than `skip`/`take`: the latter wraps the query
+    // in a DISTINCT id sub-select to survive row-multiplying joins, and that
+    // wrapper drops the raw alias this reads. There are no such joins here,
+    // so the plain form is both correct and cheaper.
+    if (distanceExpr) {
+      qb.addSelect(distanceExpr, 'distance_km');
+    }
+
+    const { entities, raw } = await qb
+      .offset((criteria.page - 1) * criteria.limit)
+      .limit(criteria.limit)
+      .getRawAndEntities<{ distance_km: string | null }>();
+
+    return [
+      entities.map((provider, index) => {
+        const distance = raw[index]?.distance_km;
+        return {
+          provider,
+          distanceKm:
+            distance === null || distance === undefined
+              ? null
+              : Number(distance),
+        };
+      }),
+      total,
+    ];
+  }
+
   async existsByUsername(username: string): Promise<boolean> {
     return this.repo.existsBy({ username });
   }

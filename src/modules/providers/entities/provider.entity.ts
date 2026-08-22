@@ -22,7 +22,8 @@ import { Reservation } from '../../reservations/entities/reservation.entity';
 import { Payout } from '../../payouts/entities/payout.entity';
 
 @Entity('providers')
-@Check(`"category" IN ('barber', 'tattoo_artist', 'makeup_artist', 'other')`)
+@Check(`"latitude" IS NULL OR ("latitude" BETWEEN -90 AND 90)`)
+@Check(`"longitude" IS NULL OR ("longitude" BETWEEN -180 AND 180)`)
 export class Provider extends BaseEntity {
   /** Public URL slug: vaghty.com/:username. Lowercase/slug-format is enforced in the DTO layer, not here. */
   @Index({ unique: true })
@@ -39,7 +40,19 @@ export class Provider extends BaseEntity {
   @Column({ type: 'varchar', length: 120 })
   displayName: string;
 
-  /** Checked varchar, not a native Postgres enum — see ProviderCategory's doc comment in common/enums. */
+  /**
+   * The provider's vertical. A varchar with an FK to `verticals.slug`, NOT a
+   * native Postgres enum and no longer a CHECK constraint either
+   * (AddDiscoveryAndVerticals): the legal set lives in the `verticals` table,
+   * so opening a new market is one INSERT rather than a migration plus a
+   * redeploy (`02-…md` §2.5 — verticals are configuration, not code).
+   *
+   * The type is still `ProviderCategory` because every slug the application
+   * code refers to BY NAME is in that enum. It is a convenience over known
+   * rows, not the set of legal values — the database will happily hold a slug
+   * the enum has never heard of, and search, the taxonomy endpoint and the
+   * admin surface all handle that correctly because they read the table.
+   */
   @Column({ type: 'varchar', length: 30, default: ProviderCategory.OTHER })
   category: ProviderCategory;
 
@@ -48,6 +61,34 @@ export class Provider extends BaseEntity {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   address: string | null;
+
+  /**
+   * Discovery's coarse filter, and the only one most searches will use — a
+   * person looking for a barber searches a city or a neighbourhood far more
+   * often than they draw a radius. Free text rather than an FK to a cities
+   * table: Iran's administrative divisions are not a list this product should
+   * be in the business of maintaining, and `GET /public/search` matches it
+   * case-insensitively.
+   */
+  @Index()
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  city: string | null;
+
+  /**
+   * Decimal degrees, WGS-84. Both nullable and, per CHK_providers_geo_pair,
+   * null TOGETHER — half a coordinate is not a partially locatable provider,
+   * it is a row that would silently render on the Greenwich meridian.
+   *
+   * `double precision`, not `numeric`: this is a measurement fed to
+   * trigonometry, not money. The float-versus-integer rule in CLAUDE.md is
+   * about Rial, and applying it here would mean casting on every distance
+   * computation to defend against an error of a few centimetres.
+   */
+  @Column({ type: 'double precision', nullable: true })
+  latitude: number | null;
+
+  @Column({ type: 'double precision', nullable: true })
+  longitude: number | null;
 
   /**
    * Gates public visibility — profile is served at /public/providers/:username

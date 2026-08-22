@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { StoragePort } from '../interfaces/storage.port';
+import { variantKeyFrom } from './variant-key.util';
 
 /** URL prefix the static handler in main.ts serves UPLOAD_DIR under. */
 const URL_PREFIX = '/uploads/';
@@ -37,6 +38,32 @@ export class LocalDiskStorage implements StoragePort {
     await writeFile(join(dir, filename), input.buffer);
     // URL mirrors the on-disk layout under the static prefix.
     return { url: `${URL_PREFIX}${input.providerId}/${filename}` };
+  }
+
+  /**
+   * Writes a derivative beside its original, under `{stem}-{width}.webp`.
+   *
+   * `originalUrl` is re-validated as one of this adapter's own URLs before it
+   * is used to build a path — the same guard `remove` applies, for the same
+   * reason: a URL that did not come from here must never be resolved against
+   * the upload root.
+   */
+  async saveVariant(input: {
+    originalUrl: string;
+    buffer: Buffer;
+    width: number;
+  }): Promise<{ url: string }> {
+    if (!input.originalUrl.startsWith(URL_PREFIX)) {
+      throw new Error(
+        `Refusing to derive a variant key from a foreign URL: ${input.originalUrl}`,
+      );
+    }
+    const url = variantKeyFrom(input.originalUrl, input.width);
+    const relative = url.slice(URL_PREFIX.length);
+    const target = join(this.root, relative);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, input.buffer);
+    return { url };
   }
 
   async remove(url: string): Promise<void> {

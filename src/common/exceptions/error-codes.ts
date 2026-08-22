@@ -43,8 +43,36 @@ export const ErrorCodes = {
   DISPUTE_ALREADY_EXISTS: { status: HttpStatus.CONFLICT },
   DISPUTE_NOT_ALLOWED: { status: HttpStatus.CONFLICT },
   DISPUTE_ALREADY_RESOLVED: { status: HttpStatus.CONFLICT },
+  /**
+   * The reservation exists and belongs to the caller, but there is no visit to
+   * rate — it was cancelled, no-showed, or has not happened yet. Only a
+   * `completed` booking can be reviewed, which is what makes a provider's
+   * rating mean "people who actually sat in the chair".
+   */
+  REVIEW_NOT_ALLOWED: { status: HttpStatus.CONFLICT },
+  REVIEW_ALREADY_EXISTS: { status: HttpStatus.CONFLICT },
+  /**
+   * The gateway refused to OPEN a checkout session. Nothing was charged and
+   * no payment row exists.
+   *
+   * Distinct from PAYMENT_VERIFY_FAILED, which means the opposite end of the
+   * flow: the client came back from the gateway and we could not confirm the
+   * money is ours. Capture used to reuse that code, so a checkout that never
+   * started reported itself as "the payment could not be verified" — which
+   * sends everyone looking at the callback handler for a payment that does
+   * not exist. The two failures need different investigations and now say so.
+   */
+  PAYMENT_CAPTURE_FAILED: { status: HttpStatus.BAD_GATEWAY },
   PAYMENT_VERIFY_FAILED: { status: HttpStatus.CONFLICT },
   PHOTO_LIMIT_REACHED: { status: HttpStatus.UNPROCESSABLE_ENTITY },
+  /**
+   * PATCH /providers/me/photos/order was sent a list that is not exactly the
+   * provider's current photo set — a missing id, an extra one, or one that
+   * belongs to somebody else. 422 rather than 404: the request is
+   * syntactically fine and names real-looking ids, it just does not describe
+   * a reorder of this gallery. Nothing is applied.
+   */
+  PHOTO_ORDER_MISMATCH: { status: HttpStatus.UNPROCESSABLE_ENTITY },
   INVALID_FILE_TYPE: { status: HttpStatus.UNPROCESSABLE_ENTITY },
   FILE_TOO_LARGE: { status: HttpStatus.PAYLOAD_TOO_LARGE },
   EXCEPTION_IN_PAST: { status: HttpStatus.UNPROCESSABLE_ENTITY },

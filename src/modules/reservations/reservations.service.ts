@@ -14,6 +14,7 @@ import { decideCancellation } from '../pricing/cancellation.calculator';
 import { applyBasisPoints } from '../../common/utils/basis-points.util';
 import { CancellationPreviewResponse } from './dto/cancellation-preview.response';
 import { LedgerService } from '../ledger/ledger.service';
+import { WalletService } from '../wallet/wallet.service';
 import { SettlementService } from './settlement.service';
 import { SettlementRequestRepository } from './repositories/settlement-request.repository';
 import { CredibilityService } from '../credibility/credibility.service';
@@ -33,6 +34,8 @@ import { ReservationNotifier } from './reservation-notifier.service';
 import { Reservation } from './entities/reservation.entity';
 import { ProviderRepository } from '../providers/repositories/provider.repository';
 import { ServiceRepository } from '../providers/repositories/service.repository';
+import { ClientRepository } from '../clients/repositories/client.repository';
+import { normalizeIranPhone } from '../../common/utils/phone.util';
 import { AvailabilityService } from '../availability/availability.service';
 import { PaymentsService } from '../payments/payments.service';
 import { PaymentRepository } from '../payments/repositories/payment.repository';
@@ -40,6 +43,7 @@ import { HoldExpiryProducer } from '../queue/producers/hold-expiry.producer';
 import { RemindersProducer } from '../queue/producers/reminders.producer';
 import { OutcomeDefaultProducer } from '../queue/producers/outcome-default.producer';
 import { CreateReservationDto } from './dto/create-reservation.dto';
+import { CreateWalkInDto } from './dto/create-walk-in.dto';
 import { CreateReservationResponse } from './dto/create-reservation.response';
 import { ConfirmReservationResponse } from './dto/confirm-reservation.response';
 import { RescheduleReservationDto } from './dto/reschedule-reservation.dto';
@@ -81,6 +85,7 @@ export class ReservationsService {
     private readonly slotLock: SlotLockService,
     private readonly providerRepository: ProviderRepository,
     private readonly serviceRepository: ServiceRepository,
+    private readonly clientRepository: ClientRepository,
     private readonly availabilityService: AvailabilityService,
     @Inject(forwardRef(() => PaymentsService))
     private readonly paymentsService: PaymentsService,
@@ -93,6 +98,7 @@ export class ReservationsService {
     @Inject(forwardRef(() => AttributionService))
     private readonly attribution: AttributionService,
     private readonly ledger: LedgerService,
+    private readonly wallet: WalletService,
     private readonly settlement: SettlementService,
     private readonly escrowReleaseProducer: EscrowReleaseProducer,
     private readonly settlementRequests: SettlementRequestRepository,
@@ -209,6 +215,43 @@ export class ReservationsService {
 
     const remainderRial = computeRemainder(totalPriceRial, depositRial);
 
+    /**
+     * Can the client's credit cover this booking outright?
+     *
+     * ── WHY FULL COVERAGE ONLY, AND NOT A PARTIAL TOP-UP ──────────────────
+     * Partial credit needs the wallet debited while a gateway payment is
+     * still in flight, which creates a window the current design has no
+     * answer for: the debit must be posted at hold time to reserve the money,
+     * and then unwound if the hold expires or the card is declined — a new
+     * reversal path through the expiry sweeper, the release endpoint and the
+     * payment-failure leg, each of which has to be idempotent.
+     *
+     * Full coverage has none of that. There is no gateway leg, so the booking
+     * confirms in the same transaction that posts the debit: either both
+     * happen or neither does, and an expired hold was never charged because
+     * nothing was written until it was paid.
+     *
+     * final-product §17's promise — "apply it to a new reservation" — is met
+     * by this case, which is also the common one: a client holding credit
+     * from a cancelled booking is usually rebooking something comparable.
+     * Partial credit is a real enhancement and is deliberately deferred
+     * rather than half-built into money code.
+     *
+     * When the balance is short the flag is IGNORED rather than rejected. A
+     * client who asked to use credit and has too little wants the booking,
+     * not an error; `money.walletAppliedRial` reports what actually happened.
+     */
+    const payableNowRial = depositRial + guaranteeFeeRial;
+    let walletAppliedRial = 0;
+    if (dto.useWalletCredit && !isFree && payableNowRial > 0) {
+      const balanceRial = await this.wallet.getClientBalance(clientId);
+      if (balanceRial >= payableNowRial) {
+        walletAppliedRial = payableNowRial;
+      }
+    }
+    // Settled on creation: nothing left for a gateway to collect.
+    const settledOnCreation = isFree || walletAppliedRial === payableNowRial;
+
     // Who brought this client decides whether commission applies at all.
     // Decided once, here, and frozen — re-deriving it after the client has
     // booked again would charge a different number than they were quoted.
@@ -241,6 +284,7 @@ export class ReservationsService {
             depositRial,
             guaranteeFeeRial,
             remainderRial,
+            walletAppliedRial,
             remainderStatus:
               remainderRial > 0
                 ? RemainderStatus.PENDING
@@ -283,11 +327,20 @@ export class ReservationsService {
       throw error;
     }
 
-    if (isFree) {
-      // Nothing to pay, so there is nothing to wait for: go straight to
+    if (settledOnCreation) {
+      // Nothing left to pay, so there is nothing to wait for: go straight to
       // confirmed rather than parking the client in a hold that no payment
       // will ever resolve. Routed through the state machine (held ->
       // confirmed is a legal edge) rather than assigning `status` directly.
+      //
+      // Two ways to get here — a free booking, and one paid entirely from
+      // credit — and they differ in exactly one respect: the second moves
+      // money, so it posts a ledger entry inside this same transaction. If
+      // the posting fails (an overdraft, because the balance was spent
+      // between the read above and this lock), the whole transaction rolls
+      // back and the reservation is never confirmed. That check-then-act race
+      // is why the debit is posted here rather than trusted from the earlier
+      // balance read.
       const confirmed = await this.dataSource.transaction(async (em) => {
         const locked = await this.reservationRepository.lockById(
           reservation.id,
@@ -295,6 +348,9 @@ export class ReservationsService {
         );
         if (!locked) {
           throw new DomainException('NOT_FOUND');
+        }
+        if (walletAppliedRial > 0) {
+          await this.postWalletCaptureEntry(locked, walletAppliedRial, em);
         }
         this.stateMachine.transition(locked, ReservationStatus.CONFIRMED);
         // Clear the hold deadline: a confirmed booking has no expiry, and
@@ -311,6 +367,195 @@ export class ReservationsService {
     await this.holdExpiryProducer.schedule(
       reservation.id,
       holdTtlSeconds * 1000,
+    );
+
+    return CreateReservationResponse.fromEntity(reservation);
+  }
+
+  /**
+   * B9 — the walk-in. A provider records an appointment for someone who
+   * turned up at the door.
+   *
+   * ── WHY THIS BOOKING IS WORTH NOTHING TO VAGHTY, AND WHY THAT IS RIGHT ──
+   *
+   * Under the deposit model, commission is owed on bookings VAGHTY SOURCED.
+   * A person standing in the shop was sourced by the shop. So:
+   *
+   *   commissionApplies = false   — nobody found this client for the provider
+   *   depositRial       = 0       — there is no checkout to take a deposit at
+   *   guaranteeFeeRial  = 0       — the fee secures a deposit; there is none
+   *
+   * That makes a walk-in a zero-revenue booking occupying a slot, which is
+   * the correct outcome and not a leak to be plugged. The alternative —
+   * charging for a client the barber found themselves — is the thing that
+   * makes providers stop recording walk-ins at all, and a calendar that only
+   * contains the bookings the platform earns from is a calendar nobody can
+   * run a business on.
+   *
+   * `master-10-day-plan.md` D4-T08 flags this for founder confirmation
+   * before launch. The derivation above is what it is being confirmed
+   * against. (The stale blocker in `providers/docs/backlog.md` assumed the
+   * Generation-2 flat 50,000 T booking fee, which no longer exists.)
+   *
+   * ── WHY IT IS CONFIRMED IMMEDIATELY AND NEVER HELD ─────────────────────
+   *
+   * A hold exists to reserve a slot while a client checks out. There is no
+   * checkout here — the appointment is already happening, or already
+   * happened. Creating a `held` row would schedule a hold-expiry job to
+   * cancel an appointment that is physically taking place.
+   *
+   * ── WHAT IS STILL ENFORCED ─────────────────────────────────────────────
+   *
+   * The overlap guarantee. The `no_overlapping_reservations` EXCLUDE
+   * constraint applies to this row exactly as it does to any other, so a
+   * walk-in cannot be recorded over a confirmed booking — it surfaces as
+   * SLOT_UNAVAILABLE like any other collision.
+   *
+   * What is deliberately NOT enforced is the working-hours check. A provider
+   * squeezing someone in before opening is the single most common walk-in
+   * there is, and refusing to record it would not stop it happening — it
+   * would only keep it out of the calendar, out of the stats, and out of the
+   * client's history. The provider is the authority on their own availability;
+   * `validateSlot` exists to stop STRANGERS booking outside it.
+   *
+   * ── THE REMAINDER ──────────────────────────────────────────────────────
+   *
+   * The whole price is owed at the chair, so `remainderRial` is the full
+   * price at `PENDING`. It is not written as SETTLED_OFFLINE here even
+   * though cash is about to change hands: that status is an assertion that
+   * the provider has been paid, and it belongs to the moment they say so
+   * (`/mark-settled-offline`), not to the moment they create the row.
+   */
+  async createWalkIn(
+    providerId: string,
+    dto: CreateWalkInDto,
+  ): Promise<CreateReservationResponse> {
+    const services = await this.serviceRepository.findActiveOwnedByIds(
+      dto.serviceIds,
+      providerId,
+    );
+    if (services.length !== dto.serviceIds.length) {
+      throw new DomainException('SERVICE_NOT_AVAILABLE');
+    }
+
+    const totalDurationMin = services.reduce(
+      (sum, service) => sum + service.durationMin,
+      0,
+    );
+    const totalPriceRial = services.reduce(
+      (sum, service) => sum + service.priceRial,
+      0,
+    );
+
+    const startUtc = new Date(dto.startTime);
+    const endUtc = new Date(startUtc.getTime() + totalDurationMin * 60_000);
+
+    // Canonicalized through the same function the OTP path uses, so the
+    // client this creates is findable by the account they later log into.
+    // A provider typing `0912…` and the client logging in as `+98912…` must
+    // resolve to one row, or the walk-in disappears from their history.
+    const phone = normalizeIranPhone(dto.phone);
+
+    // No PAYMENTS_ENABLED check: this booking never reaches a gateway, so
+    // the switch that governs gateway capture has nothing to say about it.
+    // A provider must be able to record their day with payments dark.
+    const settings = await this.platformSettings.getSnapshot();
+
+    const reservation = await this.dataSource.transaction(async (em) => {
+      // Find-or-create INSIDE the transaction: two walk-ins recorded for the
+      // same new number at once would otherwise both miss the lookup and both
+      // insert, and `clients.phone` is uniquely indexed — the second would
+      // fail on a constraint rather than reusing the first's row.
+      const client =
+        (await this.clientRepository.findByPhone(phone)) ??
+        (await this.clientRepository.createUnverified(
+          phone,
+          dto.clientName?.trim() || null,
+          Language.FA,
+          em,
+        ));
+
+      const created = await this.reservationRepository.insertHold(
+        {
+          providerId,
+          clientId: client.id,
+          startTime: startUtc,
+          endTime: endUtc,
+          totalPriceRial,
+          bookingFeeRial: 0,
+          totalDurationMin,
+          // No hold, so no expiry. The row is transitioned to CONFIRMED
+          // below before anything can observe it as held.
+          holdExpiresAt: null,
+          // The floor is snapshotted as zero rather than the platform's,
+          // because zero is the floor that was actually applied. Writing the
+          // platform floor onto a booking that took no deposit would make
+          // every later reader think a deposit was skipped in error.
+          depositFloorBp: 0,
+          depositRial: 0,
+          guaranteeFeeRial: 0,
+          remainderRial: totalPriceRial,
+          walletAppliedRial: 0,
+          remainderStatus:
+            totalPriceRial > 0
+              ? RemainderStatus.PENDING
+              : RemainderStatus.NOT_DUE,
+          // The rate is still snapshotted even though it does not apply, so
+          // the row records what the rate WAS — `commissionApplies: false` is
+          // the fact that matters, and a zero rate beside it would be
+          // indistinguishable from a booking made when commission was off.
+          commissionRateBp: settings[PlatformSettingKey.COMMISSION_RATE_BP],
+          commissionApplies: false,
+          cancelFarHours: settings[PlatformSettingKey.CANCEL_FAR_HOURS],
+          cancelNearHours: settings[PlatformSettingKey.CANCEL_NEAR_HOURS],
+          cancelMidPenaltyBp:
+            settings[PlatformSettingKey.CANCEL_MID_PENALTY_BP],
+          disputeWindowHours: settings[PlatformSettingKey.DISPUTE_WINDOW_HOURS],
+          providerCompensationRateBp:
+            settings[PlatformSettingKey.PROVIDER_COMPENSATION_RATE_BP],
+        },
+        em,
+      );
+
+      await this.lineItemRepository.insertMany(
+        services.map((service) => ({
+          reservationId: created.id,
+          serviceId: service.id,
+          serviceNameSnapshot: service.name,
+          durationMinSnapshot: service.durationMin,
+          priceRialSnapshot: service.priceRial,
+        })),
+        em,
+      );
+
+      // Through the state machine, not by assignment — held → confirmed is a
+      // legal edge and this is the same route the free-booking path takes.
+      this.stateMachine.transition(created, ReservationStatus.CONFIRMED);
+      return this.reservationRepository.save(created, em);
+    });
+
+    // ── Which confirmed-booking side effects apply, and which do not ──────
+    //
+    // NOT applyConfirmedSideEffects(), deliberately — three of the four
+    // things it does are wrong for a walk-in:
+    //
+    //   · no hold-expiry job was scheduled, so there is none to cancel;
+    //   · no Redis slot lock was taken, so there is none to release;
+    //   · the confirmation SMS and the 24h/2h reminders would text someone
+    //     about an appointment that is happening right now, at a number
+    //     WE HAVE NOT VERIFIED and which they never gave us — a provider
+    //     typed it. Sending to it is both useless and the one genuinely
+    //     user-hostile thing this endpoint could do.
+    //
+    // The fourth one does apply, and omitting it would be a real bug: the
+    // outcome-default job is what moves a confirmed booking to `completed`
+    // when nobody records an outcome. Without it every walk-in would sit at
+    // `confirmed` forever — invisible to completion rate, to revenue, and to
+    // settlement — which is exactly the class of silent-zero defect the
+    // earnings query was already fixed for once.
+    await this.outcomeDefaultProducer.schedule(
+      reservation.id,
+      reservation.endTime,
     );
 
     return CreateReservationResponse.fromEntity(reservation);
@@ -606,6 +851,73 @@ export class ReservationsService {
                 },
               ]
             : []),
+          ...(depositRial > 0
+            ? [
+                {
+                  kind: LedgerAccountKind.ESCROW,
+                  ownerType: LedgerOwnerType.RESERVATION,
+                  ownerId: reservation.id,
+                  amountRial: -depositRial,
+                },
+              ]
+            : []),
+          ...(feeRial > 0
+            ? [
+                {
+                  kind: LedgerAccountKind.REVENUE_GUARANTEE_FEE,
+                  ownerType: LedgerOwnerType.PLATFORM,
+                  ownerId: null,
+                  amountRial: -feeRial,
+                },
+              ]
+            : []),
+        ],
+      },
+      em,
+    );
+  }
+
+  /**
+   * The wallet-paid twin of `postCaptureEntry`.
+   *
+   * Identical in every leg except the one that funds it: instead of cash
+   * arriving from the gateway (`CASH_VANDAR`), the client's own credit is
+   * drawn down. Legs are accounting-signed — positive debits, negative
+   * credits — so a DEBIT on `CLIENT_WALLET` (a liability) is what reduces the
+   * balance we owe them, and the deposit and fee are credited exactly as they
+   * are on the cash path.
+   *
+   * No gateway wage leg: no gateway was involved, which is the whole point
+   * and is worth roughly 1–2% of the booking to the platform.
+   *
+   * Overdraft is not checked here. `CLIENT_WALLET` is absent from
+   * `NEGATIVE_ALLOWED_KINDS`, so LedgerService enforces it with a conditional
+   * UPDATE — a real guard against a concurrent spend, which a read-then-write
+   * check in this method would not be.
+   */
+  private async postWalletCaptureEntry(
+    reservation: Reservation,
+    walletAppliedRial: number,
+    em: EntityManager,
+  ): Promise<void> {
+    const depositRial = reservation.depositRial;
+    const feeRial = reservation.guaranteeFeeRial;
+
+    await this.ledger.post(
+      {
+        kind: LedgerTransactionKind.BOOKING_CAPTURE,
+        // Keyed on the reservation, not a payment: there is no payment row,
+        // and one booking can only ever be captured from credit once.
+        idempotencyKey: `wallet-capture:${reservation.id}`,
+        reservationId: reservation.id,
+        description: `deposit + guarantee fee paid from client credit for reservation ${reservation.id}`,
+        legs: [
+          {
+            kind: LedgerAccountKind.CLIENT_WALLET,
+            ownerType: LedgerOwnerType.CLIENT,
+            ownerId: reservation.clientId,
+            amountRial: walletAppliedRial,
+          },
           ...(depositRial > 0
             ? [
                 {
@@ -990,6 +1302,11 @@ export class ReservationsService {
           depositRial: locked.depositRial,
           guaranteeFeeRial: locked.guaranteeFeeRial,
           remainderRial: locked.remainderRial,
+          // Carried, not re-derived, and NOT re-posted: the wallet was debited
+          // once when the original booking was paid, and moving that booking
+          // in time moves no money. Re-running the debit here would charge the
+          // client's credit a second time for one appointment.
+          walletAppliedRial: locked.walletAppliedRial,
           remainderStatus: locked.remainderStatus,
           commissionRateBp: locked.commissionRateBp,
           commissionApplies: locked.commissionApplies,

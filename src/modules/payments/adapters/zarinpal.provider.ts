@@ -7,6 +7,7 @@ import {
   GatewayVerifyResult,
   PaymentGatewayPort,
 } from '../../../common/interfaces/payment-gateway.port';
+import { PaymentGateway } from '../../../common/enums';
 import { toGatewayAmount } from '../currency.util';
 
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -54,6 +55,8 @@ interface ZarinpalVerifyResponse {
  */
 @Injectable()
 export class ZarinpalPaymentProvider implements PaymentGatewayPort {
+  readonly gateway = PaymentGateway.ZARINPAL;
+
   private readonly logger = new Logger(ZarinpalPaymentProvider.name);
 
   constructor(private readonly config: ConfigService) {}

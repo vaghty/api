@@ -16,6 +16,7 @@ import { SlotLockService } from './slot-lock.service';
 import { ReservationNotifier } from './reservation-notifier.service';
 import { ReservationsService } from './reservations.service';
 import { ReservationsController } from './reservations.controller';
+import { WalkInController } from './walk-in.controller';
 import { ProvidersModule } from '../providers/providers.module';
 import { AvailabilityModule } from '../availability/availability.module';
 import { QueueModule } from '../queue/queue.module';
@@ -23,6 +24,7 @@ import { PaymentsModule } from '../payments/payments.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
 import { LedgerModule } from '../ledger/ledger.module';
+import { WalletModule } from '../wallet/wallet.module';
 import { AttributionModule } from '../attribution/attribution.module';
 import { ClientsModule } from '../clients/clients.module';
 import { CredibilityModule } from '../credibility/credibility.module';
@@ -75,11 +77,17 @@ import { CredibilityModule } from '../credibility/credibility.module';
     // The money layer a booking now touches at hold and confirm time.
     PlatformSettingsModule,
     LedgerModule,
+    // Reading the client's credit balance, and spending it (full-coverage only).
+    WalletModule,
     forwardRef(() => AttributionModule),
     forwardRef(() => ClientsModule),
     forwardRef(() => CredibilityModule),
   ],
-  controllers: [ReservationsController, SettlementRequestController],
+  controllers: [
+    ReservationsController,
+    SettlementRequestController,
+    WalkInController,
+  ],
   providers: [
     ReservationRepository,
     SettlementService,

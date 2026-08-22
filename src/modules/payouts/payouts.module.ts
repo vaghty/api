@@ -11,6 +11,7 @@ import { ProviderPayoutAccountRepository } from './repositories/provider-payout-
 import { VandarSettlementRepository } from './repositories/vandar-settlement.repository';
 import { VandarWebhookEventRepository } from './repositories/vandar-webhook-event.repository';
 import { PayoutsService } from './payouts.service';
+import { EarningsService } from './earnings.service';
 import { PayoutAccountService } from './payout-account.service';
 import { PayoutExecutionService } from './payout-execution.service';
 import { SettlementReconcilerService } from './settlement-reconciler.service';
@@ -65,6 +66,7 @@ import { PaymentCallbackThrottlerGuard } from '../../common/guards/payment-callb
     VandarSettlementRepository,
     VandarWebhookEventRepository,
     PayoutsService,
+    EarningsService,
     PayoutAccountService,
     PayoutExecutionService,
     SettlementReconcilerService,
@@ -74,6 +76,7 @@ import { PaymentCallbackThrottlerGuard } from '../../common/guards/payment-callb
     PayoutRepository,
     PayoutLineItemRepository,
     PayoutsService,
+    EarningsService,
     PayoutExecutionService,
     SettlementReconcilerService,
   ],

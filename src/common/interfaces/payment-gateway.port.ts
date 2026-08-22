@@ -1,3 +1,5 @@
+import { PaymentGateway } from '../enums';
+
 /**
  * Taking money in. One of three narrow ports that replaced the old
  * catch-all `PaymentProvider` (docs/api-gap.md §3.2).
@@ -79,6 +81,23 @@ export type GatewayInquiryResult =
     };
 
 export interface PaymentGatewayPort {
+  /**
+   * Which processor this adapter actually talks to, recorded on every payment
+   * row it creates.
+   *
+   * Exists because the column used to be hardcoded to `zarinpal` for every
+   * payment regardless of the bound gateway — a v1 leftover that survived the
+   * move to Vandar. Nothing dispatches on the column, so no money moved
+   * wrongly, but every payment record and every admin screen named the wrong
+   * processor, and a reconciliation that trusted it would have been comparing
+   * Vandar's statements against rows labelled Zarinpal.
+   *
+   * The mock reports the gateway it stands in for rather than inventing a
+   * `mock` member: a dev payment row should be shaped exactly like a real one,
+   * and the enum is a record of processors we have accounts with.
+   */
+  readonly gateway: PaymentGateway;
+
   capture(input: GatewayCaptureInput): Promise<GatewayCaptureResult>;
   verify(input: {
     reference: string;

@@ -75,9 +75,22 @@ export class VisibilityService {
     }
 
     const ranked = applyDensityCap(input.organic, eligible.map(input.toItem));
+    // Charged for what was actually SEATED, never for what was merely
+    // eligible: the density cap and the de-duplication both drop candidates,
+    // and billing a salon for a slot their ad never occupied is the fastest
+    // way to lose a small business's custom.
+    //
+    // Matched on `placementId` when the caller supplies one, falling back to
+    // `id` for callers whose items are keyed by placement. The fallback is
+    // what keeps this correct for both conventions — see RankedItem's own
+    // comment on why the two identities cannot be one field.
     await this.placements.recordImpressions(
       eligible
-        .filter((placement) => ranked.some((item) => item.id === placement.id))
+        .filter((placement) =>
+          ranked.some(
+            (item) => (item.placementId ?? item.id) === placement.id,
+          ),
+        )
         .map((placement) => placement.id),
     );
     return ranked;

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { ProvidersModule } from '../providers/providers.module';
 import { PlatformSettingsModule } from '../platform-settings/platform-settings.module';
 import { AvailabilityModule } from '../availability/availability.module';
@@ -6,6 +6,12 @@ import { PublicController } from './public.controller';
 import { PublicConfigController } from './public-config.controller';
 import { PublicService } from './public.service';
 import { PublicCacheService } from './public-cache.service';
+import { ProviderPreviewService } from './provider-preview.service';
+import { ReviewsModule } from '../reviews/reviews.module';
+import { PublicSearchController } from './public-search.controller';
+import { SearchService } from './search.service';
+import { VerticalsModule } from '../verticals/verticals.module';
+import { VisibilityModule } from '../visibility/visibility.module';
 import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard';
 
 /**
@@ -19,9 +25,30 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
  * DI container, the same reason AuthModule lists OtpThrottlerGuard.
  */
 @Module({
-  imports: [ProvidersModule, AvailabilityModule, PlatformSettingsModule],
-  controllers: [PublicController, PublicConfigController],
-  providers: [PublicService, PublicCacheService, PublicThrottlerGuard],
+  imports: [
+    ProvidersModule,
+    AvailabilityModule,
+    PlatformSettingsModule,
+    // The rating aggregate on a profile, and the public review list.
+    forwardRef(() => ReviewsModule),
+    // Discovery (D4-T09/T10). VerticalsModule supplies the taxonomy;
+    // VisibilityModule supplies the ranker that interleaves paid placements
+    // under the one-in-five density cap — never reimplemented here.
+    VerticalsModule,
+    VisibilityModule,
+  ],
+  controllers: [
+    PublicController,
+    PublicConfigController,
+    PublicSearchController,
+  ],
+  providers: [
+    PublicService,
+    SearchService,
+    PublicCacheService,
+    ProviderPreviewService,
+    PublicThrottlerGuard,
+  ],
   exports: [PublicCacheService],
 })
 export class PublicModule {}

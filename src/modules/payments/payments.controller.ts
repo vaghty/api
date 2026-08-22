@@ -1,6 +1,9 @@
 import {
+  Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Query,
@@ -9,13 +12,20 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiOkResponse,
   ApiOperation,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PaymentsService } from './payments.service';
-import { PaymentCallbackQueryDto } from './dto/payment-callback.query';
+import {
+  PaymentCallbackQueryDto,
+  callbackReference,
+  callbackStatus,
+} from './dto/payment-callback.query';
+import { VerifyPaymentDto } from './dto/verify-payment.dto';
+import { VerifyPaymentResponse } from './dto/verify-payment.response';
 import { PaymentResponse } from './dto/payment.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -65,8 +75,8 @@ export class PaymentsController {
   ): Promise<{ url: string }> {
     const url = await this.paymentsService.handleCallback(
       gateway,
-      query.Authority,
-      query.Status,
+      callbackReference(query),
+      callbackStatus(query),
     );
     return { url };
   }
@@ -89,6 +99,61 @@ export class PaymentsController {
     @Query() query: PaymentCallbackQueryDto,
   ): Promise<{ url: string }> {
     return this.callbackGet(gateway, query);
+  }
+
+  /**
+   * Server-to-server verification, asked for by the frontend's callback page.
+   *
+   * ── THE FLOW THIS COMPLETES ───────────────────────────────────────────
+   *
+   * Vandar returns the payer to `callback_url`, which must be on the domain
+   * registered with them — `https://vaghty.com/payment/callback`. That page
+   * shows the payer something immediately, then calls this endpoint with the
+   * token it was handed. Money moves here, on the server, against the
+   * gateway's own API; the redirect itself moves nothing
+   * (docs/vandar.md §4.2).
+   *
+   * ── WHY THIS IS PUBLIC ────────────────────────────────────────────────
+   *
+   * The payer may not have a live session when they come back — Vandar's
+   * return can land in a different browser context than the one that started
+   * checkout, which is exactly the case iOS produces for an installed PWA.
+   * Requiring a bearer token here would strand the very payers whose money has
+   * already moved.
+   *
+   * It is safe because the token is not a capability: it names a payment we
+   * created, and the only reachable side effect is asking the gateway what
+   * happened to that payment and recording the true answer. Someone replaying
+   * a token achieves what a page refresh achieves — an idempotent no-op. The
+   * response deliberately carries no client identity, only the booking id the
+   * page needs to render itself.
+   *
+   * Rate-limited on the payment-callback tier for the same reason the redirect
+   * target is: it is an unauthenticated endpoint that makes an outbound call.
+   */
+  // Mirrors the callback route's shape so the two transports are visibly
+  // the same flow. The segment is informational — the bound gateway is a
+  // singleton — but it keeps the log line and the URL agreeing.
+  @Post('verify/:gateway')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(PaymentCallbackThrottlerGuard)
+  @SkipThrottle({ default: true, public: true, api: true })
+  @ApiOperation({
+    summary:
+      "Verify a returning payer's gateway token, server-to-server. Public: " +
+      'the payer may have no session when the gateway returns them.',
+  })
+  @ApiOkResponse({ type: VerifyPaymentResponse })
+  async verify(
+    @Param('gateway') gateway: string,
+    @Body() body: VerifyPaymentDto,
+  ): Promise<VerifyPaymentResponse> {
+    const outcome = await this.paymentsService.settleCallback(
+      gateway,
+      body.token,
+      body.paymentStatus ?? 'OK',
+    );
+    return VerifyPaymentResponse.from(outcome);
   }
 
   @Get(':id')

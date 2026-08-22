@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { SettlementService } from '../reservations/settlement.service';
@@ -7,6 +7,11 @@ import { ProviderRepository } from '../providers/repositories/provider.repositor
 import { ReservationRepository } from '../reservations/repositories/reservation.repository';
 import { DisputeRepository } from '../reservations/repositories/dispute.repository';
 import { PaymentRepository } from '../payments/repositories/payment.repository';
+import { ClientRepository } from '../clients/repositories/client.repository';
+import { ClientCredibilityRepository } from '../credibility/repositories/client-credibility.repository';
+import { SettlementRequestRepository } from '../reservations/repositories/settlement-request.repository';
+import { LedgerAccountRepository } from '../ledger/repositories/ledger-account.repository';
+import { LedgerTransactionRepository } from '../ledger/repositories/ledger-transaction.repository';
 import { PublicCacheService } from '../public/public-cache.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AdminProviderResponse } from './dto/admin-provider.response';
@@ -15,6 +20,22 @@ import { AdminDisputeResponse } from './dto/admin-dispute.response';
 import { ListAdminProvidersQueryDto } from './dto/list-admin-providers.query';
 import { ListAdminReservationsQueryDto } from './dto/list-admin-reservations.query';
 import { ListAdminPaymentsQueryDto } from './dto/list-admin-payments.query';
+import { ListAdminClientsQueryDto } from './dto/list-admin-clients.query';
+import { ListAdminSettlementRequestsQueryDto } from './dto/list-admin-settlement-requests.query';
+import {
+  ListLedgerAccountsQueryDto,
+  ListLedgerTransactionsQueryDto,
+} from './dto/list-admin-ledger.query';
+import { OverrideCredibilityDto } from './dto/override-credibility.dto';
+import {
+  AdminClientResponse,
+  AdminCredibilityResponse,
+} from './dto/admin-client.response';
+import {
+  LedgerAccountResponse,
+  LedgerTransactionResponse,
+} from './dto/ledger.response';
+import { SettlementRequestResponse } from '../reservations/dto/settlement-request.response';
 import { ResolveDisputeDto } from './dto/resolve-dispute.dto';
 import { PaymentResponse } from '../payments/dto/payment.response';
 import { PaginationQueryDto } from '../../common/dto/pagination.query';
@@ -47,7 +68,165 @@ export class AdminService {
     private readonly dataSource: DataSource,
     private readonly settlement: SettlementService,
     private readonly escrowReleaseProducer: EscrowReleaseProducer,
+    private readonly clientRepository: ClientRepository,
+    private readonly credibilityRepository: ClientCredibilityRepository,
+    private readonly settlementRequestRepository: SettlementRequestRepository,
+    private readonly ledgerAccounts: LedgerAccountRepository,
+    private readonly ledgerTransactions: LedgerTransactionRepository,
   ) {}
+
+  private readonly logger = new Logger(AdminService.name);
+
+  // ── D4-T11: the fills ────────────────────────────────────────────────
+  //
+  // Five gaps in the operator surface, each of which had a working backend
+  // and no way to look at it. They are grouped here rather than scattered
+  // because they share one property worth stating once: every one of them is
+  // READ-ONLY except the credibility override, and that one exception is the
+  // only place in the admin API where an operator changes a number the system
+  // computed for itself. See OverrideCredibilityDto for why it exists and why
+  // it is deliberately not permanent.
+
+  /**
+   * GET /admin/providers/:id — one provider, in full.
+   *
+   * The list endpoint answers "who needs a decision"; this answers "what am I
+   * about to decide about". Photos are loaded because a provider's portfolio
+   * is most of what an approval decision is actually made on.
+   */
+  async getProvider(id: string): Promise<AdminProviderResponse> {
+    const provider = await this.providerRepository.findByIdWithProfile(id);
+    if (!provider) {
+      throw new DomainException('PROVIDER_NOT_FOUND');
+    }
+    return AdminProviderResponse.fromEntity(provider);
+  }
+
+  /** GET /admin/clients — the client directory. */
+  async listClients(
+    query: ListAdminClientsQueryDto,
+  ): Promise<Paginated<AdminClientResponse>> {
+    const [rows, total] = await this.clientRepository.listPaged({
+      q: query.q,
+      page: query.page,
+      limit: query.limit,
+    });
+    return Paginated.of(rows.map(AdminClientResponse.fromEntity), total, query);
+  }
+
+  /**
+   * GET /admin/clients/:id/credibility.
+   *
+   * 404s for a client id that does not exist, but NOT for a client with no
+   * credibility row — that is a client with no history, and it renders as a
+   * clean NEW record. Distinguishing the two matters: "this person does not
+   * exist" and "this person has done nothing wrong" are opposite answers to
+   * the operator's actual question.
+   */
+  async getCredibility(clientId: string): Promise<AdminCredibilityResponse> {
+    const client = await this.clientRepository.findById(clientId);
+    if (!client) {
+      throw new DomainException('NOT_FOUND');
+    }
+    const record = await this.credibilityRepository.findByClient(clientId);
+    return AdminCredibilityResponse.fromEntity(clientId, record);
+  }
+
+  /**
+   * PATCH /admin/clients/:id/credibility — the manual override.
+   *
+   * Logged with the operator's id and their stated reason BEFORE the write,
+   * so an override that then fails still leaves evidence that someone
+   * attempted it. The record is the point: this is the one endpoint that
+   * overrules the anti-no-show system, and an unattributable one would be
+   * indistinguishable from a bug the next time somebody audits why a
+   * repeat no-show is booking at a zero floor.
+   */
+  async overrideCredibility(
+    clientId: string,
+    adminId: string,
+    dto: OverrideCredibilityDto,
+  ): Promise<AdminCredibilityResponse> {
+    const client = await this.clientRepository.findById(clientId);
+    if (!client) {
+      throw new DomainException('NOT_FOUND');
+    }
+
+    const current = await this.credibilityRepository.findByClient(clientId);
+    this.logger.warn(
+      `Credibility override by admin ${adminId} on client ${clientId}: ` +
+        `${current?.tier ?? 'none'} -> ${dto.tier}, ` +
+        `floor ${current?.effectiveMinDepositBp ?? 0} -> ` +
+        `${dto.effectiveMinDepositBp ?? current?.effectiveMinDepositBp ?? 0}. ` +
+        `Reason: ${dto.reason}`,
+    );
+
+    await this.credibilityRepository.upsert(clientId, {
+      tier: dto.tier,
+      // The counts are NOT touched. They are the evidence; the tier is the
+      // judgement. Editing the counts to force a tier would corrupt the
+      // history that every future recalculation reads, and would make the
+      // override permanent by accident — which is exactly what it must not be.
+      noShowCount: current?.noShowCount ?? 0,
+      lateCancelCount: current?.lateCancelCount ?? 0,
+      completedCount: current?.completedCount ?? 0,
+      effectiveMinDepositBp:
+        dto.effectiveMinDepositBp ?? current?.effectiveMinDepositBp ?? 0,
+    });
+
+    return this.getCredibility(clientId);
+  }
+
+  /** GET /admin/settlement-requests — oversight of provider-raised pay links. */
+  async listSettlementRequests(
+    query: ListAdminSettlementRequestsQueryDto,
+  ): Promise<Paginated<SettlementRequestResponse>> {
+    const [rows, total] = await this.settlementRequestRepository.listPaged({
+      status: query.status,
+      page: query.page,
+      limit: query.limit,
+    });
+    return Paginated.of(
+      rows.map(SettlementRequestResponse.fromEntity),
+      total,
+      query,
+    );
+  }
+
+  /** GET /admin/ledger/accounts. */
+  async listLedgerAccounts(
+    query: ListLedgerAccountsQueryDto,
+  ): Promise<Paginated<LedgerAccountResponse>> {
+    const [rows, total] = await this.ledgerAccounts.listPagedForAdmin({
+      kind: query.kind,
+      ownerType: query.ownerType,
+      ownerId: query.ownerId,
+      page: query.page,
+      limit: query.limit,
+    });
+    return Paginated.of(
+      rows.map(LedgerAccountResponse.fromEntity),
+      total,
+      query,
+    );
+  }
+
+  /** GET /admin/ledger/transactions. */
+  async listLedgerTransactions(
+    query: ListLedgerTransactionsQueryDto,
+  ): Promise<Paginated<LedgerTransactionResponse>> {
+    const [rows, total] = await this.ledgerTransactions.listPagedForAdmin({
+      kind: query.kind,
+      reservationId: query.reservationId,
+      page: query.page,
+      limit: query.limit,
+    });
+    return Paginated.of(
+      rows.map(LedgerTransactionResponse.fromEntity),
+      total,
+      query,
+    );
+  }
 
   /**
    * GET /admin/providers — the review queue. Absence of `status` means

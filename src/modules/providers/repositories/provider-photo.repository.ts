@@ -3,7 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { ProviderPhoto } from '../entities/provider-photo.entity';
 
-type InsertPhotoData = Pick<ProviderPhoto, 'providerId' | 'url' | 'sortOrder'>;
+type InsertPhotoData = Pick<
+  ProviderPhoto,
+  'providerId' | 'url' | 'sortOrder' | 'variants'
+>;
 
 /**
  * The ONLY class allowed to touch TypeORM for the provider_photos table.
@@ -48,6 +51,29 @@ export class ProviderPhotoRepository {
       .where('photo.provider_id = :providerId', { providerId })
       .getRawOne<{ next: string }>();
     return Number(row?.next ?? 0);
+  }
+
+  /**
+   * Rewrites sort_order for a whole gallery — index 0 is the cover (B11).
+   *
+   * `em` is NON-optional, exactly as WorkingHoursRepository.replaceAllForProvider
+   * is, and for the same reason: this is a multi-statement rewrite that is only
+   * correct as a unit, and taking the EntityManager as a required argument makes
+   * "somebody called it outside a transaction" a compile error rather than a
+   * race nobody notices until two devices reorder at once.
+   *
+   * provider_id is in every WHERE alongside the id, so even a caller that
+   * skipped the ownership check cannot renumber somebody else's photo.
+   */
+  async applyOrder(
+    providerId: string,
+    photoIds: string[],
+    em: EntityManager,
+  ): Promise<void> {
+    const repo = this.scoped(em);
+    for (const [sortOrder, id] of photoIds.entries()) {
+      await repo.update({ id, providerId }, { sortOrder });
+    }
   }
 
   insert(data: InsertPhotoData, em?: EntityManager): Promise<ProviderPhoto> {

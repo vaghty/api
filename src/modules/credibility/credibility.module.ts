@@ -20,6 +20,10 @@ import { PlatformSettingsModule } from '../platform-settings/platform-settings.m
     PlatformSettingsModule,
   ],
   providers: [ClientCredibilityRepository, CredibilityService],
-  exports: [CredibilityService],
+  // ClientCredibilityRepository is exported alongside the service because the
+  // provider CRM (B5) needs to READ a client's tier, not recalculate it — and
+  // routing a pure lookup through CredibilityService would mean adding a
+  // passthrough method whose only purpose is to satisfy the module boundary.
+  exports: [CredibilityService, ClientCredibilityRepository],
 })
 export class CredibilityModule {}

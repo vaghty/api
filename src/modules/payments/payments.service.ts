@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PaymentRepository } from './repositories/payment.repository';
 import { SettlementRequestRepository } from '../reservations/repositories/settlement-request.repository';
 import { PaymentResponse } from './dto/payment.response';
+import { PaymentOutcome } from './dto/payment-outcome';
 import { Reservation } from '../reservations/entities/reservation.entity';
 import { ReservationsService } from '../reservations/reservations.service';
 import { PaymentVerificationProducer } from '../queue/producers/payment-verification.producer';
@@ -13,7 +14,6 @@ import {
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import {
-  PaymentGateway,
   PaymentPurpose,
   PaymentStatus,
 } from '../../common/enums';
@@ -61,8 +61,13 @@ export class PaymentsService {
       throw new DomainException('INVALID_STATE_TRANSITION');
     }
 
-    const publicBaseUrl = this.config.getOrThrow<string>(
-      'uploads.publicBaseUrl',
+    // Where Vandar returns the payer: the frontend's own callback page on the
+    // registered domain, NOT this API. The page shows them something the
+    // instant they land, then asks the API to verify server-to-server
+    // (docs/vandar.md §4.2). It used to be built from `uploads.publicBaseUrl`,
+    // which was an API path and also the wrong key — see `app.publicBaseUrl`.
+    const callbackUrl = this.config.getOrThrow<string>(
+      'frontend.paymentCallbackUrl',
     );
     // What the client actually pays NOW: their chosen deposit plus the
     // guarantee fee. Not totalPriceRial — under the deposit model the service
@@ -76,7 +81,7 @@ export class PaymentsService {
       // adapter's edge, not here (docs/roadmap.md §12.1, docs/vandar.md §2).
       amountRial: amountDueRial,
       reservationId: reservation.id,
-      callbackUrl: `${publicBaseUrl}/api/v1/payments/callback/gateway`,
+      callbackUrl,
       description: `Vaghty reservation ${reservation.id}`,
       factorNumber: reservation.id,
     });
@@ -89,10 +94,12 @@ export class PaymentsService {
     } else {
       await this.paymentRepository.insertForReservation({
         reservationId: reservation.id,
-        // PaymentGateway has no 'mock' member — Zarinpal is v1's only real
-        // gateway target regardless of which concrete PAYMENT_PROVIDER is
-        // bound today (mock in dev; Phase 12 makes the binding config-driven).
-        gateway: PaymentGateway.ZARINPAL,
+        // The gateway that actually opened this session. Hardcoded to
+        // ZARINPAL until now, which meant a Vandar payment recorded itself as
+        // a Zarinpal one — harmless to the money (nothing dispatches on this
+        // column) but wrong on every payment record and admin screen, and
+        // actively misleading to a reconciliation that trusted it.
+        gateway: this.gateway.gateway,
         amountRial: amountDueRial,
         gatewayReference: session.reference,
       });
@@ -127,13 +134,18 @@ export class PaymentsService {
       throw new DomainException('REMAINDER_ALREADY_SETTLED');
     }
 
-    const publicBaseUrl = this.config.getOrThrow<string>(
-      'uploads.publicBaseUrl',
+    // Where Vandar returns the payer: the frontend's own callback page on the
+    // registered domain, NOT this API. The page shows them something the
+    // instant they land, then asks the API to verify server-to-server
+    // (docs/vandar.md §4.2). It used to be built from `uploads.publicBaseUrl`,
+    // which was an API path and also the wrong key — see `app.publicBaseUrl`.
+    const callbackUrl = this.config.getOrThrow<string>(
+      'frontend.paymentCallbackUrl',
     );
     const session = await this.gateway.capture({
       amountRial: input.amountRial,
       reservationId: input.reservationId,
-      callbackUrl: `${publicBaseUrl}/api/v1/payments/callback/gateway`,
+      callbackUrl,
       description: `Vaghty balance for reservation ${input.reservationId}`,
       factorNumber: input.settlementRequestId,
     });
@@ -146,7 +158,7 @@ export class PaymentsService {
       : await this.paymentRepository.insertForReservation({
           reservationId: input.reservationId,
           purpose: PaymentPurpose.REMAINDER,
-          gateway: PaymentGateway.ZARINPAL,
+          gateway: this.gateway.gateway,
           amountRial: input.amountRial,
           gatewayReference: session.reference,
         });
@@ -177,52 +189,74 @@ export class PaymentsService {
   }
 
   /**
-   * GET|POST /payments/callback/:gateway (docs/roadmap.md §12.4) — the
-   * single most security-sensitive flow: the gateway's redirect params are
-   * NEVER trusted directly, only used to look up the payment row and decide
-   * whether to call the gateway's own server-to-server verify(). Always
-   * resolves to a redirect URL, even for "expected failure" cases (unknown
-   * authority, user-aborted, decline) — never throws for those, since this
-   * handler's whole job is deciding where to send the user's browser next,
-   * not returning a JSON error to a browser redirect target.
+   * Settle a gateway callback, server-to-server.
+   *
+   * ── WHY THIS RETURNS AN OUTCOME AND NOT A URL ─────────────────────────
+   *
+   * There are two ways a payer comes back from the gateway, and both must move
+   * money identically:
+   *
+   *  1. the gateway redirects the browser to the API, which 302s onward to the
+   *     frontend (`handleCallback`), and
+   *  2. the gateway redirects the browser to the frontend's own callback page,
+   *     which asks the API to verify (`POST /payments/verify`).
+   *
+   * (2) is what production uses — Vandar's `callback_url` must be on the
+   * registered domain, and `https://vaghty.com/payment/callback` is a page the
+   * payer can actually be shown while the verification happens behind it.
+   *
+   * This method is the single implementation of the money-moving half. The two
+   * transports differ only in how they render the result, and neither is
+   * allowed its own copy of "when is a payment good".
+   *
+   * ── WHAT IS AND IS NOT TRUSTED ────────────────────────────────────────
+   *
+   * `browserStatus` came back through the payer's browser and is trivially
+   * forgeable. It is used for exactly one thing: recognising a payer who
+   * abandoned checkout, so their payment row can be closed without a pointless
+   * verify call. It can never cause a payment to SUCCEED — that requires the
+   * gateway's own server-to-server answer (docs/vandar.md §4.2).
    */
-  async handleCallback(
+  async settleCallback(
     gateway: string,
-    authority: string,
-    status: string,
-  ): Promise<string> {
-    const successUrl = this.config.getOrThrow<string>(
-      'frontend.paymentSuccessUrl',
-    );
-    const failureUrl = this.config.getOrThrow<string>(
-      'frontend.paymentFailureUrl',
-    );
-
+    reference: string,
+    browserStatus: string,
+  ): Promise<PaymentOutcome> {
     const payment =
-      await this.paymentRepository.findByGatewayReference(authority);
+      await this.paymentRepository.findByGatewayReference(reference);
     if (!payment) {
       this.logger.warn(
-        `Payment callback for unknown authority=${authority} gateway=${gateway}`,
+        `Payment callback for unknown reference=${reference} gateway=${gateway}`,
       );
-      return failureUrl;
+      return { state: 'unknown' };
     }
+
+    const base = {
+      paymentId: payment.id,
+      reservationId: payment.reservationId,
+      amountRial: payment.amountRial,
+    };
 
     // Gateways re-call callbacks and users hit back/refresh — a callback for
     // an already-succeeded payment is a pure idempotent no-op.
     if (payment.status === PaymentStatus.SUCCEEDED) {
-      return successUrl;
+      return { state: 'succeeded', ...base };
     }
 
-    if (status !== 'OK') {
-      // The user aborted on the gateway's own page. The hold (if still
-      // held) keeps ticking — nothing stops them confirming again before it
-      // expires (PaymentsService.createSession's retried-session path).
+    // The payer aborted on the gateway's own page. The hold (if still held)
+    // keeps ticking — nothing stops them confirming again before it expires
+    // (see createSession's retried-session path).
+    //
+    // Vandar sends `payment_status=FAILED`, Zarinpal `Status=NOK`; anything
+    // that is not the affirmative token is treated as an abort, so a gateway
+    // wording we have not seen fails closed rather than proceeding to verify.
+    if (browserStatus !== 'OK') {
       await this.paymentRepository.markFailed(payment.id);
-      return failureUrl;
+      return { state: 'failed', ...base };
     }
 
     const result = await this.gateway.verify({
-      reference: authority,
+      reference,
       // Raw Rial — unit conversion happens only inside the concrete adapter's
       // own verify(), never here.
       amountRial: payment.amountRial,
@@ -239,25 +273,64 @@ export class PaymentsService {
           amountRial: payment.amountRial,
           gatewayWageRial: result.gatewayWageRial,
         });
-        return successUrl;
+      } else {
+        await this.reservationsService.confirmPayment({
+          reservationId: payment.reservationId,
+          paymentId: payment.id,
+          refId: result.receiptRef,
+          gatewayWageRial: result.gatewayWageRial,
+        });
       }
-      await this.reservationsService.confirmPayment({
-        reservationId: payment.reservationId,
-        paymentId: payment.id,
-        refId: result.receiptRef,
-        gatewayWageRial: result.gatewayWageRial,
-      });
-      return successUrl;
+      return { state: 'succeeded', ...base };
     }
 
     if (result.transient) {
       await this.paymentVerificationProducer.scheduleRetry(payment.id);
-      // A distinct marker so the frontend can show "we'll confirm shortly"
-      // rather than implying the booking is already locked in.
-      return `${successUrl}${successUrl.includes('?') ? '&' : '?'}status=pending`;
+      // Deliberately NOT 'failed'. The money may well have been taken; we
+      // simply have not been able to confirm it yet, and telling the payer it
+      // failed would invite a second payment for the same booking.
+      return { state: 'pending', ...base };
     }
 
     await this.paymentRepository.markFailed(payment.id);
-    return failureUrl;
+    return { state: 'failed', ...base };
+  }
+
+  /**
+   * The redirect transport: gateway → API → frontend.
+   *
+   * Always resolves to a URL, even for "expected failure" cases (unknown
+   * reference, payer-aborted, decline) — this handler's whole job is deciding
+   * where to send a browser next, not returning a JSON error to a redirect
+   * target.
+   *
+   * Retained alongside the frontend callback page because the mock gateway
+   * uses it, and because it is the path that still works if the frontend
+   * bundle fails to load.
+   */
+  async handleCallback(
+    gateway: string,
+    reference: string,
+    browserStatus: string,
+  ): Promise<string> {
+    const successUrl = this.config.getOrThrow<string>(
+      'frontend.paymentSuccessUrl',
+    );
+    const failureUrl = this.config.getOrThrow<string>(
+      'frontend.paymentFailureUrl',
+    );
+
+    const outcome = await this.settleCallback(gateway, reference, browserStatus);
+
+    switch (outcome.state) {
+      case 'succeeded':
+        return successUrl;
+      case 'pending':
+        // A distinct marker so the frontend can show "we'll confirm shortly"
+        // rather than implying the booking is already locked in.
+        return `${successUrl}${successUrl.includes('?') ? '&' : '?'}status=pending`;
+      default:
+        return failureUrl;
+    }
   }
 }

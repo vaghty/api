@@ -12,8 +12,44 @@ export interface StoragePort {
     ext: 'jpg' | 'png' | 'webp';
   }): Promise<{ url: string }>;
 
+  /**
+   * Persists a resized derivative of an already-saved object, under a key
+   * derived from that object's own key (`{stem}-{width}.webp`).
+   *
+   * Takes the ORIGINAL'S URL rather than a caller-supplied key, deliberately.
+   * `save()` generates the UUID itself precisely so that no caller can ever
+   * influence a storage key; letting the derivative path accept a key would
+   * hand back exactly the traversal surface that design closed. Deriving from
+   * a URL the adapter itself produced — and which it re-validates as its own,
+   * the same way `remove` does — keeps that property intact while still
+   * grouping an original and its variants under one stem, so one prefix names
+   * the whole set.
+   *
+   * Derivatives are always WebP; the width is the key's only variable part.
+   */
+  saveVariant(input: {
+    originalUrl: string;
+    buffer: Buffer;
+    width: number;
+  }): Promise<{ url: string }>;
+
   /** Deletes a previously-saved file by its URL. Idempotent: a missing file is not an error. */
   remove(url: string): Promise<void>;
+
+  /**
+   * Asserts the backend is reachable and the credentials are valid.
+   *
+   * OPTIONAL because it is not a universally meaningful question. Local disk
+   * either has a writable directory or the process could not have started;
+   * an object store can be up, down, or up-but-refusing-our-key, and those
+   * are three different operational situations. An adapter that implements
+   * this is saying "there is a remote thing here that can independently
+   * fail"; one that omits it is saying there is not.
+   *
+   * Rejects on failure. Callers (the boot probe and the readiness endpoint)
+   * decide what a failure means — they are not the same decision.
+   */
+  checkHealth?(): Promise<void>;
 }
 
 export const STORAGE_PORT = Symbol('STORAGE_PORT');

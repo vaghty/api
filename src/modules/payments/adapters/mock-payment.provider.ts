@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import {
   GatewayCaptureInput,
@@ -8,15 +7,17 @@ import {
   GatewayVerifyResult,
   PaymentGatewayPort,
 } from '../../../common/interfaces/payment-gateway.port';
+import { PaymentGateway } from '../../../common/enums';
 
 /**
  * Development/test PaymentProvider that simulates a gateway entirely
  * in-process, so the full hold → confirm → callback → verify checkout loop is
- * drivable without a Zarinpal account. createSession hands back a redirectUrl
- * pointing straight at our own mock callback with Status=OK, so a test can
- * just "follow the redirect" to complete a payment. verify succeeds only for
- * authorities this instance issued (an unknown authority is a failure, not a
- * silent success).
+ * drivable without a live gateway account. capture hands back a redirectUrl
+ * pointing straight at the frontend's own callback page carrying
+ * `token`/`payment_status=OK`, so following it exercises exactly the path a
+ * real Vandar return takes — the page, then the server-to-server verify.
+ * verify succeeds only for references this instance issued; an unknown token
+ * is a failure, not a silent success.
  *
  * This is NOT throwaway scaffolding. Vandar rejects any callback_url outside
  * a registered domain, so the live gateway is unreachable from a developer
@@ -25,7 +26,16 @@ import {
  */
 @Injectable()
 export class MockPaymentProvider implements PaymentGatewayPort {
-  private readonly baseUrl: string;
+  /**
+   * The gateway this stand-in impersonates.
+   *
+   * Vandar, because Vandar is the gateway this product uses — Zarinpal is a
+   * v1 leftover that never had an account. Not a `mock` enum member either: a
+   * development payment row should be shaped exactly like a production one, so
+   * that a reconciliation, an admin screen or a report written against dev
+   * data is written against the truth.
+   */
+  readonly gateway = PaymentGateway.VANDAR;
 
   /** References this instance minted, with the amount each was opened for. */
   private readonly issued = new Map<string, number>();
@@ -33,19 +43,23 @@ export class MockPaymentProvider implements PaymentGatewayPort {
   private readonly forcedTransient = new Set<string>();
   private readonly forcedHardFailure = new Set<string>();
 
-  constructor(config: ConfigService) {
-    this.baseUrl = config.get<string>(
-      'uploads.publicBaseUrl',
-      'http://localhost:3000',
-    );
-  }
-
+  /**
+   * Returns the caller straight to `input.callbackUrl` — the same page a real
+   * Vandar checkout returns to — with Vandar's own query shape
+   * (`token` + `payment_status`, docs/vandar.md §4.2).
+   *
+   * It used to redirect to the API's `/payments/callback/mock` with Zarinpal's
+   * `Authority`/`Status`. That meant the one path everyone could actually run
+   * locally was the one path production would never take, so the Vandar wire
+   * format was never exercised until it was exercised by a real payer.
+   */
   async capture(input: GatewayCaptureInput): Promise<GatewayCaptureResult> {
     const reference = `MOCK-${randomUUID()}`;
     this.issued.set(reference, input.amountRial);
+    const separator = input.callbackUrl.includes('?') ? '&' : '?';
     const redirectUrl =
-      `${this.baseUrl}/api/v1/payments/callback/mock` +
-      `?Authority=${encodeURIComponent(reference)}&Status=OK`;
+      `${input.callbackUrl}${separator}` +
+      `token=${encodeURIComponent(reference)}&payment_status=OK`;
     return Promise.resolve({ reference, redirectUrl });
   }
 

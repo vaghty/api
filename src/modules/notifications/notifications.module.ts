@@ -9,6 +9,7 @@ import { MockSmsProvider } from './adapters/mock-sms.provider';
 import { KavenegarSmsProvider } from './adapters/kavenegar.provider';
 import { KavenegarTemplateCheck } from './adapters/kavenegar-template.check';
 import { QueueModule } from '../queue/queue.module';
+import { NotificationsController } from './notifications.controller';
 
 /**
  * Owns the notifications table (the outbound-SMS audit log) and the bound
@@ -36,6 +37,7 @@ import { QueueModule } from '../queue/queue.module';
     TypeOrmModule.forFeature([Notification]),
     forwardRef(() => QueueModule),
   ],
+  controllers: [NotificationsController],
   providers: [
     NotificationRepository,
     NotificationsService,
