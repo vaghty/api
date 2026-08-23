@@ -24,7 +24,7 @@ export class RefundResponse {
   @ApiProperty({
     enum: RefundRequestStatus,
     description:
-      'Where the request got to. `completed` means the gateway accepted it; `pending` means it is committed and in flight; `failed` means the ledger movement was reversed and nothing left the platform.',
+      'Where the request got to. `succeeded` means the gateway accepted it; `pending` means it is committed to the ledger and in flight; `failed` means the ledger movement was reversed and nothing left the platform.',
   })
   status: RefundRequestStatus;
 
