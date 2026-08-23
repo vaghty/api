@@ -9,13 +9,19 @@ function makeDeps() {
   const reservationRepository = {
     listForClient: jest.fn(),
   };
-  return { clientRepository, reservationRepository };
+  // getMyCredibility is a straight delegation to CredibilityService, which
+  // owns its own suite; the double here only satisfies the constructor.
+  const credibility = {
+    getOwnRecord: jest.fn(),
+  };
+  return { clientRepository, reservationRepository, credibility };
 }
 
 function makeService(deps: ReturnType<typeof makeDeps>): ClientsService {
   return new ClientsService(
     deps.clientRepository as never,
     deps.reservationRepository as never,
+    deps.credibility as never,
   );
 }
 

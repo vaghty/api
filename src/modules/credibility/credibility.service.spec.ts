@@ -12,6 +12,7 @@ function makeDeps() {
       countOutcomesForClient: jest
         .fn()
         .mockResolvedValue({ noShow: 0, lateCancel: 0, completed: 0 }),
+      findOldestStrikeAt: jest.fn().mockResolvedValue(null),
     },
     settings: {
       getSnapshot: jest.fn().mockResolvedValue({
@@ -147,6 +148,124 @@ describe('CredibilityService', () => {
       ]);
       await expect(makeService(deps).recalculateStale(50)).resolves.toBe(2);
       expect(deps.reservations.countOutcomesForClient).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getOwnRecord', () => {
+    const DAY = 24 * 3_600_000;
+
+    it('answers a clean record for a client who has none', async () => {
+      const deps = makeDeps();
+      // Not a 404. Everyone has a standing, and "you have no strikes" is the
+      // answer most clients need to hear.
+      await expect(makeService(deps).getOwnRecord('c1')).resolves.toEqual({
+        tier: CredibilityTier.NEW,
+        minDepositBp: 0,
+        noShowCount: 0,
+        lateCancelCount: 0,
+        completedCount: 0,
+        windowDays: 90,
+        strikesToMaxFloor: 2,
+        restoresAt: null,
+      });
+    });
+
+    it('reports the STORED floor, not a freshly recomputed one', async () => {
+      const deps = makeDeps();
+      deps.credibility.findByClient.mockResolvedValue({
+        tier: CredibilityTier.RESTRICTED,
+        noShowCount: 2,
+        lateCancelCount: 0,
+        completedCount: 5,
+        effectiveMinDepositBp: 10_000,
+      });
+      // History that would recompute to a CLEAN record. The client must be
+      // shown what they are CHARGED against — the stored row — or the screen
+      // explaining the price contradicts the price.
+      deps.reservations.countOutcomesForClient.mockResolvedValue({
+        noShow: 0,
+        lateCancel: 0,
+        completed: 5,
+      });
+
+      const result = await makeService(deps).getOwnRecord('c1');
+
+      expect(result.minDepositBp).toBe(10_000);
+      expect(result.noShowCount).toBe(2);
+      expect(deps.reservations.countOutcomesForClient).not.toHaveBeenCalled();
+    });
+
+    it('dates the oldest strike out one full window from when it happened', async () => {
+      const deps = makeDeps();
+      deps.credibility.findByClient.mockResolvedValue({
+        tier: CredibilityTier.WATCH,
+        noShowCount: 1,
+        lateCancelCount: 0,
+        completedCount: 0,
+        effectiveMinDepositBp: 0,
+      });
+      const struckAt = new Date('2026-06-01T10:00:00.000Z');
+      deps.reservations.findOldestStrikeAt.mockResolvedValue(struckAt);
+
+      const result = await makeService(deps).getOwnRecord('c1');
+
+      expect(result.restoresAt).toBe(
+        new Date(struckAt.getTime() + 90 * DAY).toISOString(),
+      );
+    });
+
+    it('does not look up an expiry for a client with nothing to age out', async () => {
+      const deps = makeDeps();
+      deps.credibility.findByClient.mockResolvedValue({
+        tier: CredibilityTier.GOOD,
+        noShowCount: 0,
+        lateCancelCount: 0,
+        completedCount: 9,
+        effectiveMinDepositBp: 0,
+      });
+
+      const result = await makeService(deps).getOwnRecord('c1');
+
+      expect(result.restoresAt).toBeNull();
+      expect(deps.reservations.findOldestStrikeAt).not.toHaveBeenCalled();
+    });
+
+    it('reports no expiry when the strike count and the history disagree', async () => {
+      // The stored count says there is a strike; the lookup finds none in the
+      // window. Rather than inventing a date, say nothing — a wrong date is a
+      // promise the platform will break on a day the client is watching for.
+      const deps = makeDeps();
+      deps.credibility.findByClient.mockResolvedValue({
+        tier: CredibilityTier.WATCH,
+        noShowCount: 1,
+        lateCancelCount: 0,
+        completedCount: 0,
+        effectiveMinDepositBp: 0,
+      });
+      deps.reservations.findOldestStrikeAt.mockResolvedValue(null);
+
+      await expect(
+        makeService(deps).getOwnRecord('c1'),
+      ).resolves.toMatchObject({ restoresAt: null });
+    });
+
+    it('counts a penalised late cancellation as something that ages out', async () => {
+      const deps = makeDeps();
+      deps.credibility.findByClient.mockResolvedValue({
+        tier: CredibilityTier.GOOD,
+        noShowCount: 0,
+        lateCancelCount: 1,
+        completedCount: 3,
+        effectiveMinDepositBp: 0,
+      });
+      deps.reservations.findOldestStrikeAt.mockResolvedValue(
+        new Date('2026-07-01T00:00:00.000Z'),
+      );
+
+      const result = await makeService(deps).getOwnRecord('c1');
+
+      expect(deps.reservations.findOldestStrikeAt).toHaveBeenCalled();
+      expect(result.restoresAt).not.toBeNull();
     });
   });
 });

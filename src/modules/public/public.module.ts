@@ -12,7 +12,9 @@ import { PublicSearchController } from './public-search.controller';
 import { SearchService } from './search.service';
 import { VerticalsModule } from '../verticals/verticals.module';
 import { VisibilityModule } from '../visibility/visibility.module';
+import { CredibilityModule } from '../credibility/credibility.module';
 import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 
 /**
  * The Phase 9 public module: three unauthenticated GET routes powering
@@ -36,6 +38,9 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
     // under the one-in-five density cap — never reimplemented here.
     VerticalsModule,
     VisibilityModule,
+    // D6-T00a: an authenticated quote prices against the CALLER's own
+    // credibility floor. Anonymous quotes never touch this.
+    forwardRef(() => CredibilityModule),
   ],
   controllers: [
     PublicController,
@@ -48,6 +53,10 @@ import { PublicThrottlerGuard } from '../../common/guards/public-throttler.guard
     PublicCacheService,
     ProviderPreviewService,
     PublicThrottlerGuard,
+    // Referenced by class in PublicController's @UseGuards on the quote route,
+    // so it resolves through this module's container — same reason
+    // PublicThrottlerGuard is listed rather than only imported.
+    OptionalJwtAuthGuard,
   ],
   exports: [PublicCacheService],
 })

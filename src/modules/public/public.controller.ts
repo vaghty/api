@@ -6,7 +6,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PublicService } from './public.service';
 import { ProviderPreviewService } from './provider-preview.service';
@@ -23,6 +23,9 @@ import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-resp
 import { Paginated } from '../../common/dto/paginated.response';
 import { PaginationQueryDto } from '../../common/dto/pagination.query';
 import { ReviewResponse } from '../reviews/dto/review.response';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 
 /**
  * The unauthenticated surface that powers vaghty.com/:username — the page a
@@ -128,6 +131,14 @@ export class PublicController {
   }
 
   @Get(':username/quote')
+  // The one route in this controller that authenticates — optionally. See
+  // OptionalJwtAuthGuard: it never gates access, it only lets a signed-in
+  // client be quoted against their OWN credibility floor, which is the
+  // difference between a personalised answer and an oracle. An anonymous
+  // request, an expired token and a malformed one all get the same public
+  // quote this route has always returned.
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary:
       'Server-computed price breakdown for a basket: deposit band, ضمانت نوبت, ' +
@@ -143,8 +154,14 @@ export class PublicController {
   getQuote(
     @Param('username') username: string,
     @Query() query: QuoteQueryDto,
+    @CurrentUser() user: JwtPayload | undefined,
   ): Promise<QuoteResponse> {
-    return this.publicService.getQuote(username, query);
+    // Only a client's own token personalises the quote. A provider or admin
+    // token is a valid session that has no credibility record of its own, and
+    // treating `sub` as a client id regardless would look one up for an id
+    // that belongs to a different table.
+    const clientId = user?.role === 'client' ? user.sub : undefined;
+    return this.publicService.getQuote(username, query, clientId);
   }
 
   @Get(':username/next-available')

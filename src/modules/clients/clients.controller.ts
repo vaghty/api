@@ -15,6 +15,7 @@ import { ApiErrorResponses } from '../../common/decorators/api-error-responses.d
 import { ApiPaginatedResponse } from '../../common/decorators/api-paginated-response.decorator';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { Paginated } from '../../common/dto/paginated.response';
+import { CredibilityResponse } from '../credibility/dto/credibility.response';
 
 /**
  * The client-facing profile + reservation-history surface. Every route is
@@ -43,6 +44,18 @@ export class ClientsController {
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
   getMe(@CurrentUser() user: JwtPayload): Promise<ClientResponse> {
     return this.clientsService.getMe(user.sub);
+  }
+
+  @Get('me/credibility')
+  @Roles('client')
+  @ApiOperation({
+    summary:
+      'Your own booking-reliability record: tier, the deposit floor it ' +
+      'carries, the counts behind it, and when the oldest strike ages out.',
+  })
+  @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
+  getMyCredibility(@CurrentUser() user: JwtPayload): Promise<CredibilityResponse> {
+    return this.clientsService.getMyCredibility(user.sub);
   }
 
   @Patch('me')

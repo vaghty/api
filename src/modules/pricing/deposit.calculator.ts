@@ -28,11 +28,47 @@ export interface DepositFloorInput {
   readonly clientMinDepositFloorBp: number;
 }
 
+/**
+ * Which of the layers actually set the number.
+ *
+ * This lives here, next to the `max` that produces it, rather than being
+ * re-derived by the caller from the output. A caller comparing the result
+ * against one of the inputs cannot distinguish "the services demanded this"
+ * from "the client's history demanded this" — both are simply "more than the
+ * platform minimum" — and `public.service.ts` did exactly that and reported
+ * `'service'` for a credibility floor, telling a client the salon had asked
+ * for money the salon never asked for.
+ */
+export type DepositFloorReason = 'service' | 'platform' | 'credibility';
+
 export interface DepositFloor {
   readonly effectiveFloorBp: number;
   readonly floorRial: number;
   /** Nobody may prepay more than the service costs. */
   readonly maxRial: number;
+  /** Which layer bound the floor, so a UI can explain the number. */
+  readonly reason: DepositFloorReason;
+}
+
+/**
+ * Attribute a floor to the layer that bound it.
+ *
+ * Ties go to the *less* accusatory explanation, in the order
+ * platform → service → credibility. If the salon's own policy already
+ * demanded 100%, a restricted client's 100% floor changed nothing and saying
+ * "because of your history" would be false. Only a strict increase is
+ * attributable to the layer above.
+ */
+function attribute(
+  serviceRial: number,
+  platformRial: number,
+  credibilityRial: number,
+): DepositFloorReason {
+  if (credibilityRial > serviceRial && credibilityRial > platformRial) {
+    return 'credibility';
+  }
+  if (serviceRial > platformRial) return 'service';
+  return 'platform';
 }
 
 export function computeDepositFloor(input: DepositFloorInput): DepositFloor {
@@ -45,6 +81,14 @@ export function computeDepositFloor(input: DepositFloorInput): DepositFloor {
     effectiveFloorBp,
     floorRial: applyBasisPoints(input.servicePriceRial, effectiveFloorBp),
     maxRial: input.servicePriceRial,
+    // Compared as rates rather than as amounts: with a single service they
+    // are applied to the same price, so the ordering is identical and the
+    // rates avoid three rounding calls that could tie amounts that differ.
+    reason: attribute(
+      input.serviceDepositFloorBp,
+      input.platformMinDepositFloorBp,
+      input.clientMinDepositFloorBp,
+    ),
   };
 }
 
@@ -119,7 +163,21 @@ export function computeBlendedDepositFloor(
     applyBasisPoints(servicePriceRial, booking),
   );
 
+  // The three layers as comparable amounts on the same basket. The blended
+  // per-service figure is already an amount; the other two are rates applied
+  // to the total, which is what `booking` above collapses them into and what
+  // makes them commensurable with it.
+  const platformRial = applyBasisPoints(
+    servicePriceRial,
+    platformMinDepositFloorBp,
+  );
+  const credibilityRial = applyBasisPoints(
+    servicePriceRial,
+    clientMinDepositFloorBp,
+  );
+
   return {
+    reason: attribute(perServiceFloorRial, platformRial, credibilityRial),
     // Reported back as the rate this floor represents, so the reservation
     // snapshot records one comparable number rather than a list.
     effectiveFloorBp:

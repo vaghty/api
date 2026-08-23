@@ -73,6 +73,35 @@ export class SearchResultResponse {
   })
   sponsored: boolean;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "The provider's cover photo — portfolio index 0, the image they chose " +
+      'to represent themselves. Null when they have uploaded none, which a ' +
+      'card must handle rather than assume away; a placeholder is correct ' +
+      'and a broken image is not. Already public on the profile, so this ' +
+      'discloses nothing new — it saves a request per card, not a permission.',
+  })
+  coverPhotoUrl: string | null;
+
+  @ApiProperty({
+    example: 4,
+    description: 'How many bookable services this provider currently offers.',
+  })
+  serviceCount: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 1_800_000,
+    description:
+      'The cheapest active service, in Rial — the "from X" on a card. Null ' +
+      'when the provider has no active services, which is distinct from a ' +
+      'price of zero and must not be rendered as «۰ تومان».',
+  })
+  startingPriceRial: number | null;
+
   static fromProvider(
     provider: Provider,
     extras: {
@@ -80,6 +109,9 @@ export class SearchResultResponse {
       ratingAverage: number | null;
       ratingCount: number;
       sponsored: boolean;
+      coverPhotoUrl: string | null;
+      serviceCount: number;
+      startingPriceRial: number | null;
     },
   ): SearchResultResponse {
     return {

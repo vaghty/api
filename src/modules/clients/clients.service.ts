@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { Client } from './entities/client.entity';
 import { ClientRepository } from './repositories/client.repository';
 import { UpdateClientDto } from './dto/update-client.dto';
@@ -7,6 +7,8 @@ import { ClientReservationResponse } from './dto/client-reservation.response';
 import { ListClientReservationsQueryDto } from './dto/list-client-reservations.query';
 import { ReservationRepository } from '../reservations/repositories/reservation.repository';
 import { Paginated } from '../../common/dto/paginated.response';
+import { CredibilityService } from '../credibility/credibility.service';
+import { CredibilityResponse } from '../credibility/dto/credibility.response';
 
 /**
  * The client-facing profile + reservation-history surface. Deliberately
@@ -20,7 +22,21 @@ export class ClientsService {
   constructor(
     private readonly clientRepository: ClientRepository,
     private readonly reservationRepository: ReservationRepository,
+    @Inject(forwardRef(() => CredibilityService))
+    private readonly credibility: CredibilityService,
   ) {}
+
+  /**
+   * The caller's own reliability record — see CredibilityResponse for why
+   * this is the client's to read and not only an admin's.
+   *
+   * A straight delegation. The record is owned and computed by
+   * CredibilityService; re-deriving any of it here would be a second
+   * implementation of a rule that already has one.
+   */
+  getMyCredibility(clientId: string): Promise<CredibilityResponse> {
+    return this.credibility.getOwnRecord(clientId);
+  }
 
   async getMe(clientId: string): Promise<ClientResponse> {
     // clientId comes from a verified JWT `sub`, which only ever exists

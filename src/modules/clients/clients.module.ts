@@ -5,6 +5,7 @@ import { ClientRepository } from './repositories/client.repository';
 import { ClientsController } from './clients.controller';
 import { ClientsService } from './clients.service';
 import { ReservationsModule } from '../reservations/reservations.module';
+import { CredibilityModule } from '../credibility/credibility.module';
 
 /**
  * Owns the clients table. Exports ClientRepository so other modules (e.g.
@@ -26,6 +27,10 @@ import { ReservationsModule } from '../reservations/reservations.module';
   imports: [
     TypeOrmModule.forFeature([Client]),
     forwardRef(() => ReservationsModule),
+    // D6-T00b: a client reading their own credibility record. The module is
+    // already in a cycle with ReservationsModule (it reads history), so this
+    // edge is forwardRef'd like the one above.
+    forwardRef(() => CredibilityModule),
   ],
   controllers: [ClientsController],
   providers: [ClientRepository, ClientsService],

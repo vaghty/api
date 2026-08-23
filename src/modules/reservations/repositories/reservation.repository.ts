@@ -290,6 +290,42 @@ export class ReservationRepository {
     return { noShow, lateCancel, completed };
   }
 
+  /**
+   * When the OLDEST strike still inside the window happened.
+   *
+   * The counts above answer "how many"; this answers "until when". A rolling
+   * window means a strike disappears on its own, and the date it does is the
+   * single most useful thing a penalised client can be told — it turns an
+   * unexplained higher price into a rule with an end. Returns null when there
+   * is nothing to age out.
+   *
+   * Deliberately the same predicate as countOutcomesForClient — `end_time`,
+   * the same `since` bound, and the same definition of a penalised
+   * cancellation. If the two ever disagreed, the app would show a date on
+   * which nothing changes, which is worse than showing no date.
+   */
+  async findOldestStrikeAt(
+    clientId: string,
+    since: Date,
+    em?: EntityManager,
+  ): Promise<Date | null> {
+    const row = await this.scoped(em)
+      .createQueryBuilder('r')
+      .select('MIN(r.end_time)', 'oldest')
+      .where('r.client_id = :clientId', { clientId })
+      .andWhere('r.end_time >= :since', { since })
+      .andWhere(
+        `(r.status = :noShow
+          OR (r.status = :cancelled AND r.settlement_provider_payable_rial > 0))`,
+        {
+          noShow: ReservationStatus.NO_SHOW_CLIENT,
+          cancelled: ReservationStatus.CANCELLED_CLIENT,
+        },
+      )
+      .getRawOne<{ oldest: Date | null }>();
+    return row?.oldest ?? null;
+  }
+
   /** The remainder's lifecycle is owned by SettlementRequestService alone. */
   async setRemainderStatus(
     id: string,
@@ -882,7 +918,15 @@ export class ReservationRepository {
       // real and common row (the identity of a client is a phone number), and
       // Postgres sorts NULLs first ascending, which would put every anonymous
       // client at the top of an alphabetical list.
-      name: ['c.name', 'ASC'],
+      //
+      // The SELECTED ALIAS, not `c.name`. The query groups by `r.client_id`,
+      // so the raw column is neither grouped nor aggregated and Postgres
+      // rejects the whole statement — this sort returned 500 for its entire
+      // life, which no type and no build could have caught, because the
+      // string is only ever a string until the database reads it. The alias
+      // resolves to `MAX(c.name)`, which is that client's name: the group is
+      // one client, so max over it is the only value in it.
+      name: ['"name"', 'ASC'],
     };
     const [column, direction] = orderBy[opts.sort];
 

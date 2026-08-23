@@ -3,6 +3,8 @@ import {
   ProviderRepository,
   ProviderSearchRow,
 } from '../providers/repositories/provider.repository';
+import { ProviderPhotoRepository } from '../providers/repositories/provider-photo.repository';
+import { ServiceRepository } from '../providers/repositories/service.repository';
 import { ReviewRepository } from '../reviews/repositories/review.repository';
 import { VerticalRepository } from '../verticals/repositories/vertical.repository';
 import { VisibilityService } from '../visibility/visibility.service';
@@ -61,6 +63,8 @@ type RankedSearchItem = Omit<SearchResultResponse, 'username'> & {
 export class SearchService {
   constructor(
     private readonly providers: ProviderRepository,
+    private readonly photos: ProviderPhotoRepository,
+    private readonly services: ServiceRepository,
     private readonly reviews: ReviewRepository,
     private readonly verticals: VerticalRepository,
     private readonly visibility: VisibilityService,
@@ -114,9 +118,16 @@ export class SearchService {
       box,
     );
 
-    const ratings = await this.reviews.aggregateForProviders(
-      rows.map((row) => row.provider.id),
-    );
+    const providerIds = rows.map((row) => row.provider.id);
+    // Three independent aggregates over the same page of ids. In parallel
+    // rather than sequentially: none depends on another, and this is the
+    // most-hit unauthenticated route in the product, so serialising them
+    // would add two round-trips to every search for nothing.
+    const [ratings, covers, serviceSummaries] = await Promise.all([
+      this.reviews.aggregateForProviders(providerIds),
+      this.photos.findCoversFor(providerIds),
+      this.services.summariseActiveFor(providerIds),
+    ]);
 
     const toResult = (
       row: ProviderSearchRow,
@@ -124,12 +135,18 @@ export class SearchService {
       placementId?: string,
     ): RankedSearchItem => {
       const rating = ratings.get(row.provider.id);
+      const services = serviceSummaries.get(row.provider.id);
       return {
         ...SearchResultResponse.fromProvider(row.provider, {
           distanceKm: row.distanceKm,
           ratingAverage: rating?.average ?? null,
           ratingCount: rating?.count ?? 0,
           sponsored,
+          coverPhotoUrl: covers.get(row.provider.id) ?? null,
+          serviceCount: services?.serviceCount ?? 0,
+          // Absent, not zero. A provider with no active services has no
+          // price to show, and «از ۰ تومان» is a lie that reads as a bug.
+          startingPriceRial: services?.startingPriceRial ?? null,
         }),
         ...(placementId ? { placementId } : {}),
       };
@@ -187,6 +204,9 @@ export class SearchService {
           distanceKm: null,
           ratingAverage: null,
           ratingCount: 0,
+          coverPhotoUrl: null,
+          serviceCount: 0,
+          startingPriceRial: null,
         };
       },
     });

@@ -31,6 +31,11 @@ function makeDeps() {
       .mockResolvedValue({ average: null, count: 0 }),
     listVisibleByProvider: jest.fn().mockResolvedValue([[], 0]),
   };
+  // Nobody signed in, or a client with a clean record — the same zero, and
+  // the default every pre-existing test in this file was written against.
+  const credibility = {
+    getMinDepositBp: jest.fn().mockResolvedValue(0),
+  };
   return {
     providerRepository,
     providerPhotoRepository,
@@ -39,6 +44,7 @@ function makeDeps() {
     cache,
     platformSettings,
     reviews,
+    credibility,
   };
 }
 
@@ -51,6 +57,7 @@ function makeService(deps: ReturnType<typeof makeDeps>): PublicService {
     deps.cache as never,
     deps.platformSettings as never,
     deps.reviews as never,
+    deps.credibility as never,
   );
 }
 
@@ -273,6 +280,46 @@ describe('PublicService', () => {
       expect(result.minDepositRial).toBe(300_000);
     });
 
+    it("floorReason is 'credibility' when the caller's own history binds", async () => {
+      const deps = arrange([svc({ depositFloorBp: 5000 })]);
+      deps.credibility.getMinDepositBp.mockResolvedValue(10_000);
+      const result = await makeService(deps).getQuote(
+        'sara',
+        { serviceIds: ['svc-1'] },
+        'client-1',
+      );
+      expect(result.floorReason).toBe('credibility');
+      expect(result.credibilityFloorBp).toBe(10_000);
+      expect(result.minDepositRial).toBe(1_000_000);
+      expect(deps.credibility.getMinDepositBp).toHaveBeenCalledWith('client-1');
+    });
+
+    it('an anonymous quote never consults credibility at all', async () => {
+      const deps = arrange([svc()]);
+      const result = await makeService(deps).getQuote('sara', {
+        serviceIds: ['svc-1'],
+      });
+      // Not merely "returns zero": the lookup must not happen. A public
+      // endpoint that reaches into anyone's credibility record on an
+      // anonymous request is one refactor away from being an oracle again.
+      expect(deps.credibility.getMinDepositBp).not.toHaveBeenCalled();
+      expect(result.credibilityFloorBp).toBe(0);
+    });
+
+    it("a credibility floor the salon already exceeded is not blamed on the client", async () => {
+      // The salon asks 100%; a restricted client's 100% floor changed
+      // nothing, so telling them it is their fault would be false.
+      const deps = arrange([svc({ depositFloorBp: 10_000 })]);
+      deps.credibility.getMinDepositBp.mockResolvedValue(10_000);
+      const result = await makeService(deps).getQuote(
+        'sara',
+        { serviceIds: ['svc-1'] },
+        'client-1',
+      );
+      expect(result.floorReason).toBe('service');
+      expect(result.credibilityFloorBp).toBe(10_000);
+    });
+
     it('a free basket takes no deposit and no guarantee fee', async () => {
       const deps = arrange([svc({ priceRial: 0 })]);
       const result = await makeService(deps).getQuote('sara', {
@@ -303,17 +350,28 @@ describe('PublicService', () => {
       ).rejects.toMatchObject({ code: 'SERVICE_NOT_AVAILABLE' });
     });
 
-    it('never applies a credibility floor — this endpoint is unauthenticated', async () => {
-      // Guards the deliberate divergence from the plan documented on
-      // QuoteResponse: a public quote that varied by a stranger's no-show
-      // history would be an oracle for it.
+    it('never prices against an identity the CALLER supplied', async () => {
+      // The oracle this guards against is documented on QuoteResponse: a
+      // public quote that varies by a stranger's no-show history discloses
+      // that history to anyone who can name them.
+      //
+      // It used to be guarded by asserting CredibilityService was not even a
+      // dependency. That stopped being the property once an authenticated
+      // quote started applying the CALLER's own floor — which is not a
+      // disclosure, because a bearer token identifies only its holder. The
+      // property that survives is this one: the only way to influence which
+      // record is read is to hold a token for it. Nothing in the query does.
       const deps = arrange([svc()]);
-      const service = makeService(deps);
-      expect(Object.keys(deps as Record<string, unknown>)).not.toContain(
-        'credibility',
-      );
-      const result = await service.getQuote('sara', { serviceIds: ['svc-1'] });
+      const result = await makeService(deps).getQuote('sara', {
+        serviceIds: ['svc-1'],
+        // Every shape the plan's rejected `clientPhone` could have taken.
+        clientPhone: '09120000000',
+        clientId: 'someone-else',
+      } as never);
+
+      expect(deps.credibility.getMinDepositBp).not.toHaveBeenCalled();
       expect(result.minDepositRial).toBe(300_000);
+      expect(result.floorReason).toBe('platform');
     });
   });
 });

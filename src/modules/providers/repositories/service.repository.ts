@@ -38,6 +38,54 @@ export class ServiceRepository {
     });
   }
 
+  /**
+   * Active-service count and cheapest price for each of many providers, in
+   * one query. Batched for the same reason findCoversFor is — see there.
+   *
+   * "From X" on a discovery card is the number that decides whether someone
+   * opens a profile at all, and it must be the MINIMUM active price. A
+   * different aggregate would be a price the client cannot actually get, on
+   * the one surface where they are comparing salons against each other.
+   *
+   * `active: true` is not a convenience filter. A deactivated service is
+   * soft-deleted and kept forever, so counting it would advertise a service
+   * that cannot be booked, and pricing from it would quote a price that was
+   * withdrawn.
+   */
+  async summariseActiveFor(
+    providerIds: string[],
+  ): Promise<Map<string, { serviceCount: number; startingPriceRial: number }>> {
+    if (providerIds.length === 0) return new Map();
+
+    const rows = await this.repo
+      .createQueryBuilder('s')
+      .select('s.provider_id', 'providerId')
+      .addSelect('COUNT(*)', 'serviceCount')
+      .addSelect('MIN(s.price_rial)', 'startingPriceRial')
+      .where('s.provider_id IN (:...providerIds)', { providerIds })
+      .andWhere('s.active = true')
+      .groupBy('s.provider_id')
+      .getRawMany<{
+        providerId: string;
+        serviceCount: string;
+        startingPriceRial: string;
+      }>();
+
+    // COUNT and MIN over a bigint column both come back as strings from pg —
+    // the entity's bigintNumberTransformer does not apply to raw aggregates,
+    // so the conversion has to happen here or a price arrives as "1800000"
+    // and every arithmetic downstream silently concatenates.
+    return new Map(
+      rows.map((row) => [
+        row.providerId,
+        {
+          serviceCount: Number(row.serviceCount),
+          startingPriceRial: Number(row.startingPriceRial),
+        },
+      ]),
+    );
+  }
+
   /** id + providerId both in the WHERE — ownership enforced by the query, not a later comparison. */
   findOwned(id: string, providerId: string): Promise<Service | null> {
     return this.repo.findOne({ where: { id, providerId } });

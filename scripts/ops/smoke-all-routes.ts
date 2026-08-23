@@ -183,6 +183,10 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     R('GET', '/clients/me', 'client', [200]),
     R('PATCH', '/clients/me', 'client', [200], { body: {} }),
     R('GET', '/clients/me/reservations', 'client', [200]),
+    // 200 unconditionally, never 404: every client has a standing, and the
+    // clean record is an answer rather than an absence (D6-T00b).
+    R('GET', '/clients/me/credibility', 'client', [200]),
+    R('GET', '/clients/me/credibility', 'anon', [401]),
     R('GET', '/clients/me/wallet', 'client', [200, 404]),
     R('GET', '/clients/me/wallet/ledger', 'client', [200, 404]),
     R('GET', '/clients/me', 'anon', [401]),
@@ -221,6 +225,16 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     R('GET', '/providers/me/stats/timeseries?bucket=week', 'provider', [200], { note: 'B2 / D4-T02' }),
     R('GET', '/providers/me/stats/breakdown', 'provider', [200], { note: 'B3 / D4-T03' }),
     R('GET', '/providers/me/clients?limit=5', 'provider', [200], { note: 'B4 / D4-T04' }),
+    // Every sort, not just the default. `sort=name` orders by a column the
+    // query groups away, so it 500'd for its whole life while the default
+    // sort passed — a failure no type, no build and no unit test can see,
+    // because the ordering is a string until Postgres parses it. The CRM
+    // screen offers all four, so all four are asserted.
+    ...(['recent', 'visits', 'value', 'name'] as const).map((sort) =>
+      R('GET', `/providers/me/clients?limit=1&sort=${sort}`, 'provider', [200], {
+        note: `B4 sort=${sort}`,
+      }),
+    ),
     ...(f.clientId
       ? [
           // 404 is a PASS here and not a fudge: this client may never have

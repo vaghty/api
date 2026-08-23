@@ -9537,6 +9537,93 @@
         ]
       }
     },
+    "/api/clients/me/credibility": {
+      "get": {
+        "operationId": "ClientsController_getMyCredibility",
+        "summary": "Your own booking-reliability record: tier, the deposit floor it carries, the counts behind it, and when the oldest strike ages out.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredibilityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Possible codes: UNAUTHORIZED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHORIZED"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Possible codes: FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "FORBIDDEN"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "clients"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/clients/me/reservations": {
       "get": {
         "operationId": "ClientsController_listReservations",
@@ -13044,6 +13131,11 @@
         },
         "tags": [
           "public"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
         ]
       }
     },
@@ -18023,6 +18115,68 @@
           "createdAt"
         ]
       },
+      "CredibilityResponse": {
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "new",
+              "good",
+              "watch",
+              "restricted",
+              "suspended"
+            ],
+            "description": "The tier this client is in platform-wide. `new` and `good` carry no penalty; `watch` is a warning with no financial effect; `restricted` means a 100% deposit floor everywhere; `suspended` means the account cannot book until a human reviews it."
+          },
+          "minDepositBp": {
+            "type": "number",
+            "example": 0,
+            "description": "The personal deposit floor this tier earns, in basis points. Zero for most clients, and zero is the normal state — the service and platform floors still apply on top of it either way."
+          },
+          "noShowCount": {
+            "type": "number",
+            "example": 0,
+            "description": "No-shows inside the rolling window."
+          },
+          "lateCancelCount": {
+            "type": "number",
+            "example": 0,
+            "description": "Cancellations late enough to have cost the provider money. Tracked separately from no-shows because it is a weaker signal and does not by itself raise the floor."
+          },
+          "completedCount": {
+            "type": "number",
+            "example": 3,
+            "description": "Visits completed inside the window."
+          },
+          "windowDays": {
+            "type": "number",
+            "example": 90,
+            "description": "How long a strike counts against this client, in days. Returned rather than hard-coded in the app because it is an admin-editable platform setting, and a UI that states the wrong number is worse than one that states none."
+          },
+          "strikesToMaxFloor": {
+            "type": "number",
+            "example": 2,
+            "description": "How many no-shows inside the window it takes to reach the 100% floor. Also admin-editable, and what lets the app say \"one more\" precisely instead of vaguely."
+          },
+          "restoresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the OLDEST strike still counting leaves the window — the moment this record improves on its own, with no further action. Null when there is nothing to age out, which is the ordinary case."
+          }
+        },
+        "required": [
+          "tier",
+          "minDepositBp",
+          "noShowCount",
+          "lateCancelCount",
+          "completedCount",
+          "windowDays",
+          "strikesToMaxFloor",
+          "restoresAt"
+        ]
+      },
       "UpdateClientDto": {
         "type": "object",
         "properties": {
@@ -19052,10 +19206,16 @@
             "type": "string",
             "enum": [
               "service",
-              "platform"
+              "platform",
+              "credibility"
             ],
             "example": "platform",
-            "description": "Which rule set the floor, so a UI can say \"this salon asks for 50%\" rather than only showing a number."
+            "description": "Which rule set the floor, so a UI can say \"this salon asks for 50%\" rather than only showing a number. `credibility` means the caller's own history raised it, and is returned only on an authenticated quote and only about the caller. Ties resolve downward — a credibility floor that merely matches what the salon already asked for is not reported as credibility, because it changed nothing."
+          },
+          "credibilityFloorBp": {
+            "type": "number",
+            "example": 0,
+            "description": "The caller's own credibility-derived deposit floor, in basis points. Zero for an anonymous quote and for any client with no strikes — which is nearly all of them. Present so a UI can name the amount rather than only the reason, and so it can tell \"your floor is 100%\" apart from \"your floor is 0% and the salon asks 100%\", which `floorReason` alone collapses."
           },
           "isFree": {
             "type": "boolean",
@@ -19075,6 +19235,7 @@
           "payableNowRial",
           "remainderRial",
           "floorReason",
+          "credibilityFloorBp",
           "isFree"
         ]
       },
@@ -19198,6 +19359,22 @@
           "sponsored": {
             "type": "boolean",
             "description": "True when this result occupies a PAID placement. Must be shown as such — see the class comment."
+          },
+          "coverPhotoUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The provider's cover photo — portfolio index 0, the image they chose to represent themselves. Null when they have uploaded none, which a card must handle rather than assume away; a placeholder is correct and a broken image is not. Already public on the profile, so this discloses nothing new — it saves a request per card, not a permission."
+          },
+          "serviceCount": {
+            "type": "number",
+            "example": 4,
+            "description": "How many bookable services this provider currently offers."
+          },
+          "startingPriceRial": {
+            "type": "number",
+            "nullable": true,
+            "example": 1800000,
+            "description": "The cheapest active service, in Rial — the \"from X\" on a card. Null when the provider has no active services, which is distinct from a price of zero and must not be rendered as «۰ تومان»."
           }
         },
         "required": [
@@ -19210,7 +19387,10 @@
           "distanceKm",
           "ratingAverage",
           "ratingCount",
-          "sponsored"
+          "sponsored",
+          "coverPhotoUrl",
+          "serviceCount",
+          "startingPriceRial"
         ]
       },
       "VerticalResponse": {

@@ -211,6 +211,118 @@ describe('computeBlendedDepositFloor', () => {
       effectiveFloorBp: 3_000,
       floorRial: 0,
       maxRial: 0,
+      reason: 'platform',
+    });
+  });
+});
+
+/**
+ * Attribution — which layer the caller is told set the floor.
+ *
+ * This is not cosmetic and it is not a display concern. `public.service.ts`
+ * used to re-derive it by comparing the blended result against the platform
+ * amount, which cannot tell "the services demanded this" apart from "this
+ * client's history demanded this" — so a client paying a 100% floor because
+ * of their own no-shows was told the salon had asked for it. The rule the
+ * tests below pin is that a layer is named only when it STRICTLY raised the
+ * number, and ties resolve toward the least accusatory explanation.
+ */
+describe('deposit floor attribution', () => {
+  const line = (priceRial: number, depositFloorBp: number) => ({
+    priceRial,
+    depositFloorBp,
+  });
+
+  describe('computeBlendedDepositFloor', () => {
+    it("names 'platform' when nothing rises above the platform minimum", () => {
+      const floor = computeBlendedDepositFloor([line(1_000_000, 1_000)], 3_000, 0);
+      expect(floor.reason).toBe('platform');
+    });
+
+    it("names 'service' when the provider's own floor binds", () => {
+      const floor = computeBlendedDepositFloor([line(1_000_000, 5_000)], 3_000, 0);
+      expect(floor.reason).toBe('service');
+    });
+
+    it("names 'credibility' when the client's floor beats both", () => {
+      const floor = computeBlendedDepositFloor(
+        [line(1_000_000, 5_000)],
+        3_000,
+        10_000,
+      );
+      expect(floor.reason).toBe('credibility');
+      expect(floor.floorRial).toBe(1_000_000);
+    });
+
+    it('does not name credibility when it merely ties the service floor', () => {
+      const floor = computeBlendedDepositFloor(
+        [line(1_000_000, 10_000)],
+        3_000,
+        10_000,
+      );
+      expect(floor.reason).toBe('service');
+    });
+
+    it('does not name credibility when it merely ties the platform floor', () => {
+      const floor = computeBlendedDepositFloor(
+        [line(1_000_000, 1_000)],
+        3_000,
+        3_000,
+      );
+      expect(floor.reason).toBe('platform');
+    });
+
+    it('does not name service when it merely ties the platform floor', () => {
+      const floor = computeBlendedDepositFloor([line(1_000_000, 3_000)], 3_000, 0);
+      expect(floor.reason).toBe('platform');
+    });
+
+    it('attributes against the BLENDED service amount, not the strictest line', () => {
+      // A 70% bridal package next to a 30% trim blends to well under 70%.
+      // A client floor of 60% therefore does bind, even though one service
+      // asks for more than 60% on its own — and taking the max of the line
+      // floors instead of the blend would report 'service' here.
+      const floor = computeBlendedDepositFloor(
+        [line(1_000_000, 7_000), line(9_000_000, 3_000)],
+        3_000,
+        6_000,
+      );
+      expect(floor.reason).toBe('credibility');
+    });
+  });
+
+  describe('computeDepositFloor', () => {
+    it("names 'platform' when the platform minimum binds", () => {
+      expect(
+        computeDepositFloor({
+          servicePriceRial: 1_000_000,
+          serviceDepositFloorBp: 1_000,
+          platformMinDepositFloorBp: 3_000,
+          clientMinDepositFloorBp: 0,
+        }).reason,
+      ).toBe('platform');
+    });
+
+    it("names 'service' when the provider's floor binds", () => {
+      expect(
+        computeDepositFloor({
+          servicePriceRial: 1_000_000,
+          serviceDepositFloorBp: 5_000,
+          platformMinDepositFloorBp: 3_000,
+          clientMinDepositFloorBp: 0,
+        }).reason,
+      ).toBe('service');
+    });
+
+    it("names 'credibility' when the client's floor binds", () => {
+      expect(
+        computeDepositFloor({
+          servicePriceRial: 1_000_000,
+          serviceDepositFloorBp: 5_000,
+          platformMinDepositFloorBp: 3_000,
+          clientMinDepositFloorBp: 10_000,
+        }).reason,
+      ).toBe('credibility');
     });
   });
 });

@@ -32,6 +32,46 @@ export class ProviderPhotoRepository {
     });
   }
 
+  /**
+   * The cover photo (sortOrder 0) for each of many providers, in one query.
+   *
+   * Discovery renders a page of provider cards and each needs one image.
+   * Calling listByProvider per row is the N+1 this exists to prevent, and on
+   * the most-hit unauthenticated endpoint in the product that is not a
+   * micro-optimisation — it is the difference between one query and
+   * `limit` of them, on a route anyone can page through.
+   *
+   * DISTINCT ON rather than a MIN subquery: it is the Postgres-native way to
+   * say "one row per group, the first by this ordering", and it returns the
+   * url alongside the grouping key without a self-join. The ORDER BY is not
+   * optional — DISTINCT ON takes whichever row comes first, so the sort is
+   * what makes "first" mean "the cover" rather than "whichever the planner
+   * happened to emit".
+   *
+   * Via `.distinctOn()` and not by writing it into `.select()`: the builder
+   * emits the select list in its own order, so a hand-written
+   * `DISTINCT ON (...)` inside one column expression lands in the MIDDLE of
+   * the list and Postgres rejects the statement outright. It fails loudly,
+   * which is the good case — but only at runtime, never at compile time.
+   */
+  async findCoversFor(providerIds: string[]): Promise<Map<string, string>> {
+    // An empty IN () list is a SQL syntax error, and this is reached with an
+    // empty page whenever a search matches nothing.
+    if (providerIds.length === 0) return new Map();
+
+    const rows = await this.repo
+      .createQueryBuilder('p')
+      .select('p.provider_id', 'providerId')
+      .addSelect('p.url', 'url')
+      .distinctOn(['p.provider_id'])
+      .where('p.provider_id IN (:...providerIds)', { providerIds })
+      .orderBy('p.provider_id')
+      .addOrderBy('p.sort_order', 'ASC')
+      .getRawMany<{ providerId: string; url: string }>();
+
+    return new Map(rows.map((row) => [row.providerId, row.url]));
+  }
+
   /** Backs the UPLOAD_MAX_PHOTOS cap check in the photos service. */
   countByProvider(providerId: string): Promise<number> {
     return this.repo.countBy({ providerId });

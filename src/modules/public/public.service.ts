@@ -7,7 +7,7 @@ import { AvailabilityService } from '../availability/availability.service';
 import { PublicCacheService } from './public-cache.service';
 import { PublicProviderResponse } from './dto/public-provider.response';
 import { QuoteQueryDto } from './dto/quote.query';
-import { DepositFloorReason, QuoteResponse } from './dto/quote.response';
+import { QuoteResponse } from './dto/quote.response';
 import { DayAvailabilityResponse } from './dto/day-availability.response';
 import { NextAvailableResponse } from './dto/next-available.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
@@ -18,11 +18,11 @@ import {
   computeRemainder,
 } from '../pricing/deposit.calculator';
 import { computeGuaranteeFee } from '../pricing/guarantee-fee.calculator';
-import { applyBasisPoints } from '../../common/utils/basis-points.util';
 import { ReviewRepository } from '../reviews/repositories/review.repository';
 import { ReviewResponse } from '../reviews/dto/review.response';
 import { Paginated } from '../../common/dto/paginated.response';
 import { PaginationQueryDto } from '../../common/dto/pagination.query';
+import { CredibilityService } from '../credibility/credibility.service';
 
 /**
  * The read-only surface behind vaghty.com/:username — zero auth, zero
@@ -43,6 +43,7 @@ export class PublicService {
     private readonly cache: PublicCacheService,
     private readonly platformSettings: PlatformSettingsService,
     private readonly reviews: ReviewRepository,
+    private readonly credibility: CredibilityService,
   ) {}
 
   /** The only method that reads/writes PublicCacheService — availability below is deliberately never cached. */
@@ -129,13 +130,23 @@ export class PublicService {
    *
    * Mirrors the hold path's pricing sequence exactly — same three calculators,
    * same order, same `platform_settings` snapshot — so a client is never shown
-   * a number the hold would then disagree with. The one intentional difference
-   * is the credibility floor, which this endpoint does not apply; see
-   * QuoteResponse's class comment for why.
+   * a number the hold would then disagree with.
+   *
+   * That now includes the credibility floor, which this endpoint used to skip
+   * unconditionally. Skipping it did not merely make the quote approximate: a
+   * client whose floor is raised was quoted a band the hold then REJECTED, so
+   * they could not book at all. It is applied when — and only when — the
+   * caller presented their own bearer token. See QuoteResponse's class
+   * comment for why a token is safe here and a phone number was not.
    */
   async getQuote(
     username: string,
     query: QuoteQueryDto,
+    /**
+     * The authenticated caller, when there is one. Their own credibility
+     * floor is applied; there is no way to ask about anybody else.
+     */
+    clientId?: string,
   ): Promise<QuoteResponse> {
     const provider = await this.loadApprovedProvider(username);
 
@@ -159,16 +170,26 @@ export class PublicService {
     const settings = await this.platformSettings.getSnapshot();
     const platformMinBp = settings[PlatformSettingKey.MIN_DEPOSIT_FLOOR_BP];
 
-    // clientMinDepositFloorBp is 0 here, not the caller's real credibility
-    // floor — this endpoint is unauthenticated and must not become an oracle
-    // for a stranger's no-show history.
+    // The caller's OWN credibility floor, or zero when nobody is signed in.
+    // Never a floor looked up from a supplied identifier: this route accepts
+    // no phone and no client id, so the only history it can price against is
+    // the bearer's, which is not a disclosure.
+    //
+    // Forgiving on failure, matching CredibilityService.getMinDepositBp's own
+    // posture: a broken lookup should quote at the ordinary floor rather than
+    // fail the page. The hold still applies the real floor, so the failure
+    // mode is the old behaviour, not a cheaper booking.
+    const clientMinBp = clientId
+      ? await this.credibility.getMinDepositBp(clientId)
+      : 0;
+
     const floor = computeBlendedDepositFloor(
       services.map((service) => ({
         priceRial: service.priceRial,
         depositFloorBp: service.depositFloorBp,
       })),
       platformMinBp,
-      0,
+      clientMinBp,
     );
 
     // Clamp rather than reject: a slider should be draggable without every
@@ -188,13 +209,6 @@ export class PublicService {
           settings[PlatformSettingKey.GUARANTEE_FEE_CAP_RIAL],
         );
 
-    // Which rule actually bound the floor. Compare the platform-wide amount
-    // against the blended per-service amount: if the services alone already
-    // demanded at least as much, the provider's own policy is the binding one.
-    const platformFloorRial = applyBasisPoints(totalPriceRial, platformMinBp);
-    const floorReason: DepositFloorReason =
-      floor.floorRial > platformFloorRial ? 'service' : 'platform';
-
     return {
       totalPriceRial,
       totalDurationMin,
@@ -206,7 +220,11 @@ export class PublicService {
       guaranteeFeeRial,
       payableNowRial: depositRial + guaranteeFeeRial,
       remainderRial: computeRemainder(totalPriceRial, depositRial),
-      floorReason,
+      // Straight from the calculator that decided the floor, never re-derived
+      // from its output — the re-derivation is what reported a credibility
+      // floor as the salon's own policy.
+      floorReason: floor.reason,
+      credibilityFloorBp: clientMinBp,
       isFree,
     };
   }
