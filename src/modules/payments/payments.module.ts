@@ -111,6 +111,10 @@ import { QueueModule } from '../queue/queue.module';
   ],
   exports: [
     PaymentRepository,
+    // Exported for AdminService's payments list, which needs the already-
+    // refunded total per row. It is read-only there; RefundService remains
+    // the only thing that writes this table.
+    RefundRequestRepository,
     PAYMENT_GATEWAY,
     PAYOUT_GATEWAY,
     REFUND_GATEWAY,

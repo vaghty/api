@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -18,8 +19,11 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { AdminService } from './admin.service';
 import { RefundService } from '../payments/refund.service';
 import { RefundPaymentDto } from './dto/refund-payment.dto';
+import { RefundResponse } from './dto/refund.response';
+import { AdminPaymentResponse } from './dto/admin-payment.response';
 import { MetricsService } from './metrics.service';
 import { ListAdminProvidersQueryDto } from './dto/list-admin-providers.query';
+import { ListAdminDisputesQueryDto } from './dto/list-admin-disputes.query';
 import { ListAdminReservationsQueryDto } from './dto/list-admin-reservations.query';
 import { ListAdminPaymentsQueryDto } from './dto/list-admin-payments.query';
 import { ResolveDisputeDto } from './dto/resolve-dispute.dto';
@@ -28,7 +32,6 @@ import { AdminProviderResponse } from './dto/admin-provider.response';
 import { AdminReservationResponse } from './dto/admin-reservation.response';
 import { AdminDisputeResponse } from './dto/admin-dispute.response';
 import { AdminMetricsResponse } from './dto/admin-metrics.response';
-import { PaymentResponse } from '../payments/dto/payment.response';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { ApiThrottlerGuard } from '../../common/guards/api-throttler.guard';
@@ -53,7 +56,6 @@ import {
   LedgerTransactionResponse,
 } from './dto/ledger.response';
 import { SettlementRequestResponse } from '../reservations/dto/settlement-request.response';
-import { PaginationQueryDto } from '../../common/dto/pagination.query';
 import { Paginated } from '../../common/dto/paginated.response';
 
 /**
@@ -258,12 +260,17 @@ export class AdminController {
   @Get('admin/disputes')
   @Roles('admin')
   @ApiOperation({
-    summary: 'Open disputes queue with full reservation/party/payment context.',
+    summary: 'Disputes queue with full reservation/party/payment context.',
+    description:
+      'Defaults to the OPEN queue — the decisions still waiting on a human, ' +
+      'oldest first. Pass `status=resolved` for the record of what was ' +
+      'already decided, newest first: a resolution nobody can read back is a ' +
+      'money decision with no audit trail.',
   })
   @ApiPaginatedResponse(AdminDisputeResponse)
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   listDisputes(
-    @Query() query: PaginationQueryDto,
+    @Query() query: ListAdminDisputesQueryDto,
   ): Promise<Paginated<AdminDisputeResponse>> {
     return this.adminService.listDisputes(query);
   }
@@ -303,11 +310,11 @@ export class AdminController {
   @Get('admin/payments')
   @Roles('admin')
   @ApiOperation({ summary: 'Read-only payment oversight list.' })
-  @ApiPaginatedResponse(PaymentResponse)
+  @ApiPaginatedResponse(AdminPaymentResponse)
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   listPayments(
     @Query() query: ListAdminPaymentsQueryDto,
-  ): Promise<Paginated<PaymentResponse>> {
+  ): Promise<Paginated<AdminPaymentResponse>> {
     return this.adminService.listPayments(query);
   }
 
@@ -332,6 +339,7 @@ export class AdminController {
       'refunds to wallet credit. Funded from the client’s wallet balance, so ' +
       'refunding more than they are owed is structurally impossible.',
   })
+  @ApiCreatedResponse({ type: RefundResponse })
   @ApiErrorResponses(
     'UNAUTHORIZED',
     'FORBIDDEN',
@@ -343,17 +351,13 @@ export class AdminController {
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
     @Body() dto: RefundPaymentDto,
-  ): Promise<{ id: string; status: string; amountRial: number }> {
+  ): Promise<RefundResponse> {
     const refund = await this.refundService.refund({
       paymentId: id,
       adminId: user.sub,
       amountRial: dto.amountRial,
       reason: dto.reason,
     });
-    return {
-      id: refund.id,
-      status: refund.status,
-      amountRial: refund.amountRial,
-    };
+    return RefundResponse.fromEntity(refund);
   }
 }

@@ -75,7 +75,10 @@ function sign(sub: string, role: Role, phone: string): string {
   // and it is the exact signer AuthService uses, so a change to the signing
   // algorithm cannot leave this harness silently minting tokens the strategy
   // would reject.
-  const jwtService = new JwtService({ secret, signOptions: { expiresIn: '10m' } });
+  const jwtService = new JwtService({
+    secret,
+    signOptions: { expiresIn: '10m' },
+  });
   return jwtService.sign({ sub, role, phone });
 }
 
@@ -83,7 +86,9 @@ async function loadFixtures(): Promise<Fixtures> {
   const ds = new DataSource({ ...dataSourceOptions, logging: false });
   await ds.initialize();
   try {
-    const [provider] = await ds.query<{ id: string; username: string; phone: string }[]>(
+    const [provider] = await ds.query<
+      { id: string; username: string; phone: string }[]
+    >(
       `SELECT id, username, phone FROM providers WHERE status = 'approved' AND username IS NOT NULL LIMIT 1`,
     );
     // Deliberately a client who has BOOKED WITH THIS PROVIDER, not just any
@@ -121,7 +126,9 @@ async function loadFixtures(): Promise<Fixtures> {
 
     // Tehran "today" — the availability endpoint rejects anything outside the
     // booking window with DATE_OUT_OF_RANGE, which would be a false failure.
-    const today = new Date(Date.now() + 3.5 * 3600_000).toISOString().slice(0, 10);
+    const today = new Date(Date.now() + 3.5 * 3600_000)
+      .toISOString()
+      .slice(0, 10);
 
     return {
       providerUsername: provider.username,
@@ -163,20 +170,43 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     // ── public ───────────────────────────────────────────────────────────
     R('GET', '/public/config', 'anon', [200]),
     R('GET', `/public/providers/${f.providerUsername}`, 'anon', [200]),
-    R('GET', `/public/providers/${f.providerUsername}/availability?date=${f.today}`, 'anon', [200, 400]),
-    R('GET', `/public/providers/${f.providerUsername}/next-available?durationMin=30`, 'anon', [200]),
+    R(
+      'GET',
+      `/public/providers/${f.providerUsername}/availability?date=${f.today}`,
+      'anon',
+      [200, 400],
+    ),
+    R(
+      'GET',
+      `/public/providers/${f.providerUsername}/next-available?durationMin=30`,
+      'anon',
+      [200],
+    ),
     R('GET', `/public/providers/__nope__`, 'anon', [404]),
     // Built D2-T04. A non-UUID serviceIds is a validation error, not a 404 —
     // asserting 400 proves the route exists AND that its DTO is wired.
-    R('GET', `/public/providers/${f.providerUsername}/quote?serviceIds=x`, 'anon', [400]),
+    R(
+      'GET',
+      `/public/providers/${f.providerUsername}/quote?serviceIds=x`,
+      'anon',
+      [400],
+    ),
     R('GET', '/public/search?q=test', 'anon', [200], { note: 'D4-T09' }),
-    R('GET', '/public/search?lat=35.7&lng=51.4&radiusKm=5&sort=distance', 'anon', [200], { note: 'D4-T09 geo' }),
+    R(
+      'GET',
+      '/public/search?lat=35.7&lng=51.4&radiusKm=5&sort=distance',
+      'anon',
+      [200],
+      { note: 'D4-T09 geo' },
+    ),
     // Half a coordinate is a cross-field rule, enforced in the service.
     R('GET', '/public/search?lat=35.7', 'anon', [400, 422], { note: 'D4-T09' }),
     R('GET', '/public/verticals', 'anon', [200], { note: 'D4-T10' }),
 
     // ── auth (no OTP request: it would burn the SMS budget) ──────────────
-    R('POST', '/auth/refresh', 'anon', [400, 401], { body: { refreshToken: 'not-a-real-token' } }),
+    R('POST', '/auth/refresh', 'anon', [400, 401], {
+      body: { refreshToken: 'not-a-real-token' },
+    }),
     R('POST', '/auth/logout', 'client', [200, 204, 400]),
 
     // ── clients ──────────────────────────────────────────────────────────
@@ -219,21 +249,47 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     // are asserted as hard 200s now, which is what makes this harness a
     // REGRESSION check rather than a progress report. A route that starts
     // 404ing again must fail here, and NOT_YET would hide exactly that.
-    R('GET', `/providers/me/agenda?from=${f.today}&to=${f.today}`, 'provider', [200], { note: 'B6 / D3-T01' }),
-    R('GET', '/providers/me/username/available?u=smoketest', 'provider', [200], { note: 'B10 / D3-T02' }),
-    R('GET', '/providers/me/stats/summary', 'provider', [200], { note: 'B1 / D4-T01' }),
-    R('GET', '/providers/me/stats/timeseries?bucket=week', 'provider', [200], { note: 'B2 / D4-T02' }),
-    R('GET', '/providers/me/stats/breakdown', 'provider', [200], { note: 'B3 / D4-T03' }),
-    R('GET', '/providers/me/clients?limit=5', 'provider', [200], { note: 'B4 / D4-T04' }),
+    R(
+      'GET',
+      `/providers/me/agenda?from=${f.today}&to=${f.today}`,
+      'provider',
+      [200],
+      { note: 'B6 / D3-T01' },
+    ),
+    R(
+      'GET',
+      '/providers/me/username/available?u=smoketest',
+      'provider',
+      [200],
+      { note: 'B10 / D3-T02' },
+    ),
+    R('GET', '/providers/me/stats/summary', 'provider', [200], {
+      note: 'B1 / D4-T01',
+    }),
+    R('GET', '/providers/me/stats/timeseries?bucket=week', 'provider', [200], {
+      note: 'B2 / D4-T02',
+    }),
+    R('GET', '/providers/me/stats/breakdown', 'provider', [200], {
+      note: 'B3 / D4-T03',
+    }),
+    R('GET', '/providers/me/clients?limit=5', 'provider', [200], {
+      note: 'B4 / D4-T04',
+    }),
     // Every sort, not just the default. `sort=name` orders by a column the
     // query groups away, so it 500'd for its whole life while the default
     // sort passed — a failure no type, no build and no unit test can see,
     // because the ordering is a string until Postgres parses it. The CRM
     // screen offers all four, so all four are asserted.
     ...(['recent', 'visits', 'value', 'name'] as const).map((sort) =>
-      R('GET', `/providers/me/clients?limit=1&sort=${sort}`, 'provider', [200], {
-        note: `B4 sort=${sort}`,
-      }),
+      R(
+        'GET',
+        `/providers/me/clients?limit=1&sort=${sort}`,
+        'provider',
+        [200],
+        {
+          note: `B4 sort=${sort}`,
+        },
+      ),
     ),
     ...(f.clientId
       ? [
@@ -241,19 +297,41 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
           // booked with this particular provider, and NOT_FOUND is the
           // documented, deliberate answer for that — it is what stops the
           // route being walked to enumerate the platform's clients.
-          R('GET', `/providers/me/clients/${f.clientId}`, 'provider', [200, 404], { note: 'B5 / D4-T05' }),
+          R(
+            'GET',
+            `/providers/me/clients/${f.clientId}`,
+            'provider',
+            [200, 404],
+            { note: 'B5 / D4-T05' },
+          ),
         ]
       : []),
-    R('GET', '/providers/me/earnings', 'provider', [200], { note: 'B7 / D4-T06' }),
-    R('GET', '/providers/me/notifications', 'provider', [200], { note: 'B8 / D4-T07' }),
-    R('GET', '/providers/me/notifications/unread-count', 'provider', [200], { note: 'B8 / D4-T07' }),
-    R('PATCH', '/providers/me/notifications', 'provider', [200], { body: { ids: [] }, note: 'B8 / D4-T07' }),
+    R('GET', '/providers/me/earnings', 'provider', [200], {
+      note: 'B7 / D4-T06',
+    }),
+    R('GET', '/providers/me/notifications', 'provider', [200], {
+      note: 'B8 / D4-T07',
+    }),
+    R('GET', '/providers/me/notifications/unread-count', 'provider', [200], {
+      note: 'B8 / D4-T07',
+    }),
+    R('PATCH', '/providers/me/notifications', 'provider', [200], {
+      body: { ids: [] },
+      note: 'B8 / D4-T07',
+    }),
     // Walk-in (B9 / D4-T08) with a deliberately empty service list: the
     // point of the assertion is that the route EXISTS and validates, not
     // that the harness creates a real appointment on every run. A smoke
     // harness that books slots leaves seeded data behind and eventually
     // collides with itself.
-    R('POST', '/providers/me/reservations', 'provider', [400, 422], { body: { serviceIds: [], startTime: `${f.today}T09:00:00.000Z`, phone: '09120000099' }, note: 'B9 / D4-T08' }),
+    R('POST', '/providers/me/reservations', 'provider', [400, 422], {
+      body: {
+        serviceIds: [],
+        startTime: `${f.today}T09:00:00.000Z`,
+        phone: '09120000099',
+      },
+      note: 'B9 / D4-T08',
+    }),
 
     // Role separation on the new provider surface.
     R('GET', '/providers/me/stats/summary', 'anon', [401]),
@@ -262,32 +340,103 @@ function buildRoutes(f: Fixtures): RouteCheck[] {
     // ── reservations ─────────────────────────────────────────────────────
     ...(f.reservationId
       ? [
-          R('GET', `/reservations/${f.reservationId}`, 'client', [200, 403, 404]),
+          R(
+            'GET',
+            `/reservations/${f.reservationId}`,
+            'client',
+            [200, 403, 404],
+          ),
           // Built D2-T05.
-          R('GET', `/reservations/${f.reservationId}/cancellation-preview`, 'client', [200, 403]),
+          R(
+            'GET',
+            `/reservations/${f.reservationId}/cancellation-preview`,
+            'client',
+            [200, 403],
+          ),
         ]
       : []),
-    R('GET', '/reservations/00000000-0000-4000-8000-000000000000', 'client', [403, 404]),
+    R(
+      'GET',
+      '/reservations/00000000-0000-4000-8000-000000000000',
+      'client',
+      [403, 404],
+    ),
 
     // ── settlement requests ──────────────────────────────────────────────
-    R('GET', '/settlement-requests/00000000-0000-4000-8000-000000000000', 'client', [403, 404]),
+    R(
+      'GET',
+      '/settlement-requests/00000000-0000-4000-8000-000000000000',
+      'client',
+      [403, 404],
+    ),
 
     // ── payments ─────────────────────────────────────────────────────────
-    R('GET', '/payments/00000000-0000-4000-8000-000000000000', 'client', [403, 404]),
+    R(
+      'GET',
+      '/payments/00000000-0000-4000-8000-000000000000',
+      'client',
+      [403, 404],
+    ),
 
     // ── admin ────────────────────────────────────────────────────────────
     R('GET', '/admin/providers', 'admin', [200]),
     R('GET', '/admin/disputes', 'admin', [200]),
+    // Both halves of the queue. The resolved half existed only as four
+    // unreachable DTO fields until Day 7, and the failure mode of a filter
+    // that does not work is a 500 from the database, which no type or unit
+    // test can see — this harness is the only thing that can.
+    R('GET', '/admin/disputes?status=open', 'admin', [200], {
+      note: 'D7-T00a',
+    }),
+    R('GET', '/admin/disputes?status=resolved', 'admin', [200], {
+      note: 'D7-T00a',
+    }),
+    R('GET', '/admin/disputes?status=nonsense', 'admin', [400]),
     R('GET', '/admin/reservations', 'admin', [200]),
     R('GET', '/admin/payments', 'admin', [200]),
+    // The joined+searched list. `orderBy('p.created_at')` — a COLUMN name
+    // where the QueryBuilder wants a PROPERTY name — passed the compiler and
+    // 500'd against the real database. Every filter combination is asserted
+    // here for that reason.
+    R('GET', '/admin/payments?q=0912', 'admin', [200], { note: 'D7-T00c' }),
+    R('GET', '/admin/payments?q=09121110001', 'admin', [200], {
+      note: 'D7-T00c',
+    }),
+    R('GET', '/admin/payments?status=succeeded&q=0912', 'admin', [200], {
+      note: 'D7-T00c',
+    }),
+    R(
+      'GET',
+      '/admin/payments?from=2026-01-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z',
+      'admin',
+      [200],
+    ),
+    // `%` is a LIKE metacharacter; the DTO rejects it rather than letting it
+    // match every payment on the platform.
+    R('GET', '/admin/payments?q=%25', 'admin', [400], { note: 'D7-T00c' }),
     // from/to are REQUIRED query params; a bare call is correctly a 400.
     R('GET', '/admin/metrics?from=2026-01-01&to=2026-12-31', 'admin', [200]),
-    R('GET', '/admin/payouts?periodStart=2026-01-01&periodEnd=2026-12-31', 'admin', [200]),
+    R(
+      'GET',
+      '/admin/payouts?periodStart=2026-01-01&periodEnd=2026-12-31',
+      'admin',
+      [200],
+    ),
     R('GET', '/admin/settings', 'admin', [200]),
     R('GET', '/admin/settings/history', 'admin', [200]),
     R('GET', '/admin/finance/position', 'admin', [200]),
-    R('GET', '/admin/finance/revenue?from=2026-01-01&to=2026-12-31', 'admin', [200]),
-    R('GET', '/admin/finance/gmv?from=2026-01-01&to=2026-12-31', 'admin', [200]),
+    R(
+      'GET',
+      '/admin/finance/revenue?from=2026-01-01&to=2026-12-31',
+      'admin',
+      [200],
+    ),
+    R(
+      'GET',
+      '/admin/finance/gmv?from=2026-01-01&to=2026-12-31',
+      'admin',
+      [200],
+    ),
     R('GET', '/admin/finance/reconciliations', 'admin', [200]),
     R('GET', '/admin/providers', 'anon', [401]),
     R('GET', '/admin/providers', 'client', [403]),
@@ -330,7 +479,8 @@ async function run(): Promise<void> {
         body: route.body !== undefined ? JSON.stringify(route.body) : undefined,
       });
       status = res.status;
-      if (!route.ok.includes(status)) snippet = (await res.text()).slice(0, 200);
+      if (!route.ok.includes(status))
+        snippet = (await res.text()).slice(0, 200);
     } catch (err) {
       // status stays 0 — the API is unreachable, which is itself a failure.
       snippet = err instanceof Error ? err.message : String(err);
@@ -355,7 +505,9 @@ async function run(): Promise<void> {
   const serverErrors = results.filter(
     (r) => r.status === 0 || (r.status >= 500 && !r.ok.includes(r.status)),
   );
-  const notYetBuilt = results.filter((r) => r.pass && r.status === 404 && r.note);
+  const notYetBuilt = results.filter(
+    (r) => r.pass && r.status === 404 && r.note,
+  );
 
   if (VERBOSE) {
     for (const r of results) {
@@ -375,7 +527,9 @@ async function run(): Promise<void> {
   }
 
   if (notYetBuilt.length > 0) {
-    console.log(`\nℹ️  ${notYetBuilt.length} route(s) 404 as expected — not built yet:`);
+    console.log(
+      `\nℹ️  ${notYetBuilt.length} route(s) 404 as expected — not built yet:`,
+    );
     for (const r of notYetBuilt) console.log(`   ${r.path}  (${r.note})`);
   }
 
@@ -392,7 +546,9 @@ async function run(): Promise<void> {
     process.exit(1);
   }
   if (failures.length > 0) {
-    console.warn('\n⚠️  unexpected statuses, but no 5xx — check the list above');
+    console.warn(
+      '\n⚠️  unexpected statuses, but no 5xx — check the list above',
+    );
     process.exit(0);
   }
   console.log('✅ no server errors');

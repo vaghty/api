@@ -18,6 +18,7 @@ import { AdminProviderResponse } from './dto/admin-provider.response';
 import { AdminReservationResponse } from './dto/admin-reservation.response';
 import { AdminDisputeResponse } from './dto/admin-dispute.response';
 import { ListAdminProvidersQueryDto } from './dto/list-admin-providers.query';
+import { ListAdminDisputesQueryDto } from './dto/list-admin-disputes.query';
 import { ListAdminReservationsQueryDto } from './dto/list-admin-reservations.query';
 import { ListAdminPaymentsQueryDto } from './dto/list-admin-payments.query';
 import { ListAdminClientsQueryDto } from './dto/list-admin-clients.query';
@@ -37,8 +38,9 @@ import {
 } from './dto/ledger.response';
 import { SettlementRequestResponse } from '../reservations/dto/settlement-request.response';
 import { ResolveDisputeDto } from './dto/resolve-dispute.dto';
-import { PaymentResponse } from '../payments/dto/payment.response';
-import { PaginationQueryDto } from '../../common/dto/pagination.query';
+import { AdminPaymentResponse } from './dto/admin-payment.response';
+import { toIranPhoneSearchPrefix } from '../../common/utils/phone.util';
+import { RefundRequestRepository } from '../payments/repositories/refund-request.repository';
 import { Paginated } from '../../common/dto/paginated.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import {
@@ -62,6 +64,7 @@ export class AdminService {
     private readonly reservationRepository: ReservationRepository,
     private readonly disputeRepository: DisputeRepository,
     private readonly paymentRepository: PaymentRepository,
+    private readonly refundRequestRepository: RefundRequestRepository,
     private readonly publicCacheService: PublicCacheService,
     private readonly notificationsService: NotificationsService,
     private readonly config: ConfigService,
@@ -321,13 +324,14 @@ export class AdminService {
     return AdminProviderResponse.fromEntity(provider);
   }
 
-  /** GET /admin/disputes. */
+  /** GET /admin/disputes. An absent `status` means the open queue. */
   async listDisputes(
-    query: PaginationQueryDto,
+    query: ListAdminDisputesQueryDto,
   ): Promise<Paginated<AdminDisputeResponse>> {
-    const [rows, total] = await this.disputeRepository.listOpenPaged(
+    const [rows, total] = await this.disputeRepository.listPaged(
       query.page,
       query.limit,
+      query.status,
     );
     return Paginated.of(
       rows.map((d) => AdminDisputeResponse.fromEntity(d)),
@@ -422,16 +426,33 @@ export class AdminService {
   /** GET /admin/payments — read-only oversight list. */
   async listPayments(
     query: ListAdminPaymentsQueryDto,
-  ): Promise<Paginated<PaymentResponse>> {
+  ): Promise<Paginated<AdminPaymentResponse>> {
     const [rows, total] = await this.paymentRepository.listForAdminPaged({
       status: query.status,
       from: query.from ? new Date(query.from) : undefined,
       to: query.to ? new Date(query.to) : undefined,
+      q: query.q,
+      // Normalised HERE rather than in the repository: the repository's job
+      // is the SQL, and "what an Iranian operator means by 0998" is a domain
+      // fact that belongs beside the other domain facts.
+      phonePrefix: query.q
+        ? (toIranPhoneSearchPrefix(query.q) ?? undefined)
+        : undefined,
       page: query.page,
       limit: query.limit,
     });
+    // One GROUP BY over the page's payment ids, not a sum per row. The page
+    // is up to 100 and this is the query that would otherwise be the N+1.
+    const refunded = await this.refundRequestRepository.sumRefundedForPayments(
+      rows.map((p) => p.id),
+    );
     return Paginated.of(
-      rows.map((p) => PaymentResponse.fromEntity(p)),
+      // `?? 0` here rather than inside the repository: a payment with no
+      // refunds produces no GROUP BY row, and defaulting at the call site
+      // keeps "absent" and "zero" distinguishable in the layer below.
+      rows.map((p) =>
+        AdminPaymentResponse.fromEntity(p, refunded.get(p.id) ?? 0),
+      ),
       total,
       query,
     );

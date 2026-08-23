@@ -34,6 +34,34 @@ export class RefundRequestRepository {
     return Number(rows.total);
   }
 
+  /**
+   * The same sum as above, for many payments at once.
+   *
+   * The admin payments list needs a refunded total on every row. Calling
+   * `sumRefundedForPayment` per row is a query per row — the N+1 the
+   * repository layer exists to prevent — and the page is up to 100 rows.
+   *
+   * Returns a Map rather than an array so a caller can look a payment up
+   * without scanning, and payments with no refunds are simply ABSENT: a
+   * GROUP BY produces no row for them, and inventing a zero here would hide
+   * the difference between "nothing refunded" and "id not in this query".
+   * Callers default to zero at the call site, where that choice is visible.
+   */
+  async sumRefundedForPayments(
+    paymentIds: string[],
+  ): Promise<Map<string, number>> {
+    if (paymentIds.length === 0) return new Map();
+    const rows = await this.repo
+      .createQueryBuilder('r')
+      .select('r.paymentId', 'paymentId')
+      .addSelect('COALESCE(SUM(r.amountRial), 0)', 'total')
+      .where('r.paymentId IN (:...paymentIds)', { paymentIds })
+      .andWhere('r.status != :failed', { failed: RefundRequestStatus.FAILED })
+      .groupBy('r.paymentId')
+      .getRawMany<{ paymentId: string; total: string }>();
+    return new Map(rows.map((row) => [row.paymentId, Number(row.total)]));
+  }
+
   insert(
     data: {
       paymentId: string;

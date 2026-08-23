@@ -1,13 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import {
-  Between,
-  EntityManager,
-  FindOptionsWhere,
-  LessThanOrEqual,
-  MoreThanOrEqual,
-  Repository,
-} from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Payment } from '../entities/payment.entity';
 import {
   EscrowStatus,
@@ -205,31 +198,60 @@ export class PaymentRepository {
    * and the same date dimension getSuccessRate already uses. Newest-first:
    * an admin scanning payments cares about "what just happened" more than
    * booking order.
+   *
+   * A QueryBuilder rather than `findAndCount` with a `where` object, because
+   * this list has to answer the question an operator actually arrives with —
+   * a client is on the phone about a charge — and that means matching on the
+   * client's phone across a join, which `FindOptionsWhere` cannot express
+   * alongside an OR.
+   *
+   * The three joins are not decoration. Rendering a row needs the client and
+   * the provider, and loading them lazily is a query per row on a page of up
+   * to 100.
    */
   listForAdminPaged(opts: {
     status?: PaymentStatus;
     from?: Date;
     to?: Date;
+    q?: string;
+    /** `q` rewritten to the E.164 form phones are stored in, when it is phone-shaped. */
+    phonePrefix?: string;
     page: number;
     limit: number;
   }): Promise<[Payment[], number]> {
-    const where: FindOptionsWhere<Payment> = {};
-    if (opts.from && opts.to) {
-      where.createdAt = Between(opts.from, opts.to);
-    } else if (opts.from) {
-      where.createdAt = MoreThanOrEqual(opts.from);
-    } else if (opts.to) {
-      where.createdAt = LessThanOrEqual(opts.to);
-    }
-    if (opts.status) {
-      where.status = opts.status;
+    const qb = this.repo
+      .createQueryBuilder('p')
+      .innerJoinAndSelect('p.reservation', 'r')
+      .innerJoinAndSelect('r.client', 'c')
+      .innerJoinAndSelect('r.provider', 'pr')
+      .orderBy('p.createdAt', 'DESC')
+      .skip((opts.page - 1) * opts.limit)
+      .take(opts.limit);
+
+    if (opts.from) qb.andWhere('p.createdAt >= :from', { from: opts.from });
+    if (opts.to) qb.andWhere('p.createdAt <= :to', { to: opts.to });
+    if (opts.status) qb.andWhere('p.status = :status', { status: opts.status });
+
+    if (opts.q) {
+      // Trailing-wildcard only, on a digit string. A leading `%` cannot use
+      // the phone index and turns the operator's search into a sequential
+      // scan of every payment on the platform; a phone number is something
+      // you know the start of.
+      //
+      // The gateway reference is matched EXACTLY. It is an opaque token the
+      // operator pastes from a receipt, and a prefix match on it would
+      // return other people's payments for a shared prefix.
+      qb.andWhere(
+        '(c.phone LIKE :prefix OR p.gatewayReference = :exact OR r.id::text = :exact)',
+        {
+          // Falls back to `q` itself when it is not phone-shaped, which
+          // simply matches nothing on this branch — the other two carry it.
+          prefix: `${opts.phonePrefix ?? opts.q}%`,
+          exact: opts.q,
+        },
+      );
     }
 
-    return this.repo.findAndCount({
-      where,
-      order: { createdAt: 'DESC' },
-      skip: (opts.page - 1) * opts.limit,
-      take: opts.limit,
-    });
+    return qb.getManyAndCount();
   }
 }

@@ -2,6 +2,7 @@ import { AdminService } from './admin.service';
 import {
   DisputeResolution,
   DisputeStatus,
+  PaymentStatus,
   ProviderStatus,
 } from '../../common/enums';
 
@@ -26,10 +27,13 @@ function makeDeps() {
     findById: jest.fn(),
     resolve: jest.fn(),
     findByIdWithContext: jest.fn(),
-    listOpenPaged: jest.fn().mockResolvedValue([[], 0]),
+    listPaged: jest.fn().mockResolvedValue([[], 0]),
   };
   const paymentRepository = {
     listForAdminPaged: jest.fn().mockResolvedValue([[], 0]),
+  };
+  const refundRequestRepository = {
+    sumRefundedForPayments: jest.fn().mockResolvedValue(new Map()),
   };
   const publicCacheService = { invalidate: jest.fn() };
   // D4-T11's five fills. All read-only except the credibility override, which
@@ -63,6 +67,7 @@ function makeDeps() {
     reservationRepository,
     disputeRepository,
     paymentRepository,
+    refundRequestRepository,
     publicCacheService,
     notificationsService,
     config,
@@ -80,6 +85,7 @@ function makeService(deps: ReturnType<typeof makeDeps>): AdminService {
     deps.reservationRepository as never,
     deps.disputeRepository as never,
     deps.paymentRepository as never,
+    deps.refundRequestRepository as never,
     deps.publicCacheService as never,
     deps.notificationsService as never,
     deps.config as never,
@@ -92,6 +98,27 @@ function makeService(deps: ReturnType<typeof makeDeps>): AdminService {
     deps.ledgerAccounts as never,
     deps.ledgerTransactions as never,
   );
+}
+
+function makeAdminPayment(id: string) {
+  return {
+    id,
+    reservationId: 'res-1',
+    purpose: 'deposit',
+    gateway: 'vandar',
+    amountRial: 1_000_000,
+    status: PaymentStatus.SUCCEEDED,
+    gatewayReference: `ref-${id}`,
+    gatewayVerificationRef: null,
+    verifiedAt: new Date(),
+    createdAt: new Date(),
+    reservation: {
+      clientId: 'client-1',
+      startTime: new Date(),
+      client: { name: 'Ali', phone: '+989120000001' },
+      provider: { displayName: 'Sara', username: 'sara' },
+    },
+  };
 }
 
 function makeProvider(overrides: Record<string, unknown> = {}) {
@@ -194,6 +221,81 @@ describe('AdminService', () => {
       expect(deps.publicCacheService.invalidate).toHaveBeenCalledWith('sara');
       expect(deps.notificationsService.notify).not.toHaveBeenCalled();
       expect(result.status).toBe(ProviderStatus.SUSPENDED);
+    });
+  });
+
+  describe('listDisputes', () => {
+    it('defaults to the OPEN queue when no status is given', async () => {
+      const deps = makeDeps();
+      const service = makeService(deps);
+      await service.listDisputes({ page: 1, limit: 20 });
+      // `undefined` reaches the repository, whose own default is OPEN. The
+      // service does not restate the default: two places holding the same
+      // default is how they end up disagreeing.
+      expect(deps.disputeRepository.listPaged).toHaveBeenCalledWith(
+        1,
+        20,
+        undefined,
+      );
+    });
+
+    it('passes `resolved` through — the audit half of the queue', async () => {
+      // The regression this pins: the repository hard-coded status = OPEN,
+      // so resolving a dispute made its row vanish with no view anywhere in
+      // the product able to say what had been decided or why.
+      const deps = makeDeps();
+      const service = makeService(deps);
+      await service.listDisputes({
+        page: 2,
+        limit: 50,
+        status: DisputeStatus.RESOLVED,
+      });
+      expect(deps.disputeRepository.listPaged).toHaveBeenCalledWith(
+        2,
+        50,
+        DisputeStatus.RESOLVED,
+      );
+    });
+  });
+
+  describe('listPayments', () => {
+    it('sums refunds in ONE batched query, not one per row', async () => {
+      const deps = makeDeps();
+      const rows = [
+        makeAdminPayment('payment-1'),
+        makeAdminPayment('payment-2'),
+        makeAdminPayment('payment-3'),
+      ];
+      deps.paymentRepository.listForAdminPaged.mockResolvedValue([rows, 3]);
+      deps.refundRequestRepository.sumRefundedForPayments.mockResolvedValue(
+        new Map([['payment-2', 400_000]]),
+      );
+      const service = makeService(deps);
+      const page = await service.listPayments({ page: 1, limit: 20 });
+
+      expect(
+        deps.refundRequestRepository.sumRefundedForPayments,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        deps.refundRequestRepository.sumRefundedForPayments,
+      ).toHaveBeenCalledWith(['payment-1', 'payment-2', 'payment-3']);
+
+      // A payment with no refunds produces no GROUP BY row. It must read as
+      // zero refunded and fully refundable — not as undefined, and not as
+      // missing from the page.
+      expect(page.items.map((i) => i.refundedRial)).toEqual([0, 400_000, 0]);
+      expect(page.items.map((i) => i.refundableRial)).toEqual([
+        1_000_000, 600_000, 1_000_000,
+      ]);
+    });
+
+    it("forwards the operator's search term to the repository", async () => {
+      const deps = makeDeps();
+      const service = makeService(deps);
+      await service.listPayments({ page: 1, limit: 20, q: '0912' });
+      expect(deps.paymentRepository.listForAdminPaged).toHaveBeenCalledWith(
+        expect.objectContaining({ q: '0912' }),
+      );
     });
   });
 

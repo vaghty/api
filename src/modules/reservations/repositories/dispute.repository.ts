@@ -41,12 +41,27 @@ export class DisputeRepository {
   /**
    * relations: reservation -> provider/client/payment/lineItems, plus
    * raisedByClient — the admin dispute queue needs full context in one
-   * query, not N+1. Ordered oldest-open-first (FIFO), matching how a human
-   * admin should actually work the queue.
+   * query, not N+1.
+   *
+   * `status` is a parameter rather than a constant because a resolution is a
+   * money decision and a decision nobody can read back is write-only. An
+   * absent status still means OPEN, so the queue's own default and every
+   * existing caller are unchanged.
+   *
+   * The ORDER flips with it, and deliberately: the open queue is work waiting
+   * and is worked oldest-first, while the resolved list is a record and is
+   * read newest-first — "what did we just decide" is the question it is
+   * opened with. Sorting an audit list FIFO would bury today's decision behind
+   * every dispute the platform has ever settled.
    */
-  listOpenPaged(page: number, limit: number): Promise<[Dispute[], number]> {
+  listPaged(
+    page: number,
+    limit: number,
+    status: DisputeStatus = DisputeStatus.OPEN,
+  ): Promise<[Dispute[], number]> {
+    const resolved = status === DisputeStatus.RESOLVED;
     return this.repo.findAndCount({
-      where: { status: DisputeStatus.OPEN },
+      where: { status },
       relations: {
         reservation: {
           provider: true,
@@ -56,16 +71,16 @@ export class DisputeRepository {
         },
         raisedByClient: true,
       },
-      order: { createdAt: 'ASC' },
+      order: resolved ? { resolvedAt: 'DESC' } : { createdAt: 'ASC' },
       skip: (page - 1) * limit,
       take: limit,
     });
   }
 
   /**
-   * Same relation shape as listOpenPaged, without the OPEN filter — used to
+   * Same relation shape as listPaged, without any status filter — used to
    * build the full-context response after resolve() runs, since a just-
-   * resolved dispute no longer matches listOpenPaged's WHERE.
+   * resolved dispute no longer matches the queue's default WHERE.
    */
   findByIdWithContext(id: string): Promise<Dispute | null> {
     return this.repo.findOne({

@@ -71,6 +71,52 @@ export function normalizeIranPhone(input: string): string {
 }
 
 /**
+ * A PARTIAL Iranian mobile → the E.164 prefix it would be stored under, or
+ * null when the input is not phone-shaped.
+ *
+ * `normalizeIranPhone` above is for a whole number and rightly throws on
+ * anything shorter. Search is the case it cannot serve: every phone in the
+ * database is E.164 (`+989981078085`), and an Iranian operator types what an
+ * Iranian writes — `09981078085`, or the first few digits of it. A raw prefix
+ * match on the stored form therefore returns nothing for the input a human
+ * actually gives, and an empty result reads as «no such payment» rather than
+ * «wrong format». Silence is the worst possible answer here: the operator is
+ * on the phone with someone whose money is in question.
+ *
+ * Returns null rather than throwing. A caller searching a mixed-format box
+ * (phone, or a gateway reference, or a reservation id) needs "this is not a
+ * phone" as an answer, not as an exception.
+ *
+ * The one genuine ambiguity — `989…`, which could be a country code plus a
+ * national number, or a national number that itself begins `989` — is
+ * resolved the same way normalizeIranPhone resolves it, country code first.
+ * Differing from the canonical normalizer would be worse than the ambiguity:
+ * two functions disagreeing about what a number means is how a search stops
+ * finding the row somebody else just wrote.
+ */
+export function toIranPhoneSearchPrefix(input: string): string | null {
+  const digitsOnly = toAsciiDigits(input)
+    .replace(/[\s\-().]/g, '')
+    .replace(/^\+/, '00');
+
+  if (!/^\d+$/.test(digitsOnly)) return null;
+
+  let national: string;
+  if (digitsOnly.startsWith('0098')) national = digitsOnly.slice(4);
+  else if (digitsOnly.startsWith('989')) national = digitsOnly.slice(2);
+  else if (digitsOnly.startsWith('09')) national = digitsOnly.slice(1);
+  else national = digitsOnly;
+
+  // A national mobile number is ten digits starting with 9. A prefix of one
+  // is a leading slice of that, so anything longer, or not starting with 9,
+  // is not a phone at all — including the empty string left behind by an
+  // input that was nothing but a country code.
+  if (!/^9\d{0,9}$/.test(national)) return null;
+
+  return `+98${national}`;
+}
+
+/**
  * E.164 (+989XXXXXXXXX) → local 09XXXXXXXXX. Used ONLY inside SMS adapters
  * (e.g. Kavenegar expects the local 0-prefixed form); the system of record
  * everywhere else stays E.164.

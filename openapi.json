@@ -11427,7 +11427,8 @@
     "/api/admin/disputes": {
       "get": {
         "operationId": "AdminController_listDisputes",
-        "summary": "Open disputes queue with full reservation/party/payment context.",
+        "summary": "Disputes queue with full reservation/party/payment context.",
+        "description": "Defaults to the OPEN queue — the decisions still waiting on a human, oldest first. Pass `status=resolved` for the record of what was already decided, newest first: a resolution nobody can read back is a money decision with no audit trail.",
         "parameters": [
           {
             "name": "page",
@@ -11450,6 +11451,19 @@
               "maximum": 100,
               "default": 20,
               "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Which half of the queue. Omit for `open` — the work waiting, which is what this screen is for.",
+            "schema": {
+              "enum": [
+                "open",
+                "resolved"
+              ],
+              "type": "string"
             }
           }
         ],
@@ -12033,6 +12047,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Find one payment: a client mobile by PREFIX, or a gateway reference or reservation id EXACTLY. An operator arrives at this screen holding a phone number, not a UUID.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -12050,7 +12073,7 @@
                         "items": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/PaymentResponse"
+                            "$ref": "#/components/schemas/AdminPaymentResponse"
                           }
                         }
                       }
@@ -12324,7 +12347,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Possible codes: UNAUTHORIZED",
@@ -18880,6 +18910,112 @@
           "createdAt"
         ]
       },
+      "AdminPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reservationId": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "deposit",
+              "remainder"
+            ],
+            "description": "Deposit or remainder. A booking legitimately has one of each, so this is what tells two rows for the same reservation apart."
+          },
+          "gateway": {
+            "type": "string",
+            "enum": [
+              "zarinpal",
+              "idpay",
+              "zibal",
+              "vandar"
+            ]
+          },
+          "amountRial": {
+            "type": "number",
+            "description": "Captured amount, in Rial."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed",
+              "refunded"
+            ]
+          },
+          "gatewayReference": {
+            "type": "string"
+          },
+          "gatewayVerificationRef": {
+            "type": "string",
+            "nullable": true
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refundedRial": {
+            "type": "number",
+            "description": "Everything already sent back to the card against this payment, in Rial, excluding failed attempts. Zero for nearly every row."
+          },
+          "refundableRial": {
+            "type": "number",
+            "description": "The most a further refund may take, in Rial — the server’s own ceiling, not a subtraction for the UI to repeat. Zero on a payment that never succeeded, which is a refusal rather than a rounding: there is nothing to send back from money that never landed."
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "clientPhone": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "providerDisplayName": {
+            "type": "string"
+          },
+          "providerUsername": {
+            "type": "string"
+          },
+          "startTime": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The appointment this paid for. A payment’s own createdAt is when the card was charged; this is the thing the client will name on the phone."
+          }
+        },
+        "required": [
+          "id",
+          "reservationId",
+          "purpose",
+          "gateway",
+          "amountRial",
+          "status",
+          "gatewayReference",
+          "gatewayVerificationRef",
+          "verifiedAt",
+          "createdAt",
+          "refundedRial",
+          "refundableRial",
+          "clientName",
+          "clientPhone",
+          "clientId",
+          "providerDisplayName",
+          "providerUsername",
+          "startTime"
+        ]
+      },
       "AdminProviderCancellationCount": {
         "type": "object",
         "properties": {
@@ -18956,6 +19092,32 @@
             "description": "Why, for the audit trail."
           }
         }
+      },
+      "RefundResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "succeeded",
+              "failed"
+            ],
+            "description": "Where the request got to. `completed` means the gateway accepted it; `pending` means it is committed and in flight; `failed` means the ledger movement was reversed and nothing left the platform."
+          },
+          "amountRial": {
+            "type": "number",
+            "description": "What was sent back, in Rial."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amountRial"
+        ]
       },
       "PublicPhotoResponse": {
         "type": "object",
