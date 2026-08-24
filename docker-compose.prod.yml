@@ -1,0 +1,263 @@
+# Production compose for vaghty-prod. Use INSTEAD of docker-compose.yml:
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# ===========================================================================
+# WHY THIS FILE EXISTS
+# ===========================================================================
+#
+# docker-compose.yml is the DEVELOPER file and was deployed to production
+# verbatim. Read against the production .env, that combination does four
+# things nobody intended:
+#
+#   1. Postgres is created with POSTGRES_PASSWORD: vaghty — a hardcoded
+#      literal — while .env carries a 64-character generated password that is
+#      never used.
+#   2. The api service's `environment:` block overrides DATABASE_URL and
+#      REDIS_URL from .env. `environment:` beats `env_file:` in Compose, so the
+#      strong DATABASE_URL is discarded and REDIS_URL loses its password
+#      entirely.
+#   3. Redis runs with no `--requirepass` at all. REDIS_PASSWORD in .env is
+#      decorative.
+#   4. Every port is published on 0.0.0.0 — Postgres 5432, Redis 6379, MinIO
+#      9000 AND the 9001 console, Adminer 8081. The MinIO console line in that
+#      file is annotated "never exposed publicly in production".
+#
+# ⚠️ `ufw default deny incoming` does NOT save you here. Docker inserts its own
+# rules into the DOCKER iptables chain, which is evaluated BEFORE ufw's, so a
+# published port is reachable from the internet even with ufw enabled and
+# denying. Check what is actually listening from OFF the box, not with
+# `ufw status`:
+#
+#   ss -lntp | grep -E '5432|6379|9000|9001|8081'   # on the server
+#   nmap -Pn -p 5432,6379,9000,9001,8081 45.129.39.251   # from elsewhere
+#
+# Every port here is therefore bound explicitly to 127.0.0.1. Nginx and the
+# host can reach them; the internet cannot, regardless of what ufw believes.
+#
+# ===========================================================================
+# SECRETS
+# ===========================================================================
+#
+# `${VAR:?message}` makes Compose REFUSE TO START when a variable is missing,
+# rather than silently substituting an empty string. For a database password
+# an empty string is not a degraded state, it is an open door — and the
+# failure would appear as a service that came up fine.
+#
+# Nothing in this file has a default. That is deliberate: a default is how the
+# literal `vaghty` ended up being the production Postgres password.
+# ===========================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vaghty-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    ports:
+      # Loopback only. Nothing outside this box has any business speaking
+      # Postgres, and the API reaches it over the compose network by hostname,
+      # not through this mapping. Kept published at all only so `psql` and the
+      # backup cron can run on the host.
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: &logging
+      # A 40 GB disk and an unbounded json-file log is an outage with a date on
+      # it. Three 10 MB files per service is enough to debug an incident and
+      # cannot fill the volume.
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+    networks:
+      - vaghty
+
+  redis:
+    image: redis:7-alpine
+    container_name: vaghty-redis
+    restart: unless-stopped
+    # AOF on: BullMQ's delayed jobs (hold-expiry, reminders, outcome-default,
+    # escrow release) live only in Redis until they fire, so an unpersisted
+    # restart silently drops them — including jobs that release money.
+    #
+    # --requirepass is the half the dev file omits. Redis holds OTP state and
+    # every queued job; unauthenticated access to it is enough to read login
+    # codes in flight.
+    command: >-
+      redis-server
+      --appendonly yes
+      --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      # Must authenticate, or the check fails against its own server and the
+      # container is restarted forever in a loop that looks like a Redis bug.
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    logging: *logging
+    networks:
+      - vaghty
+
+  # Object storage for provider portfolio photos and private financial
+  # artefacts.
+  #
+  #   vaghty-public   anonymous s3:GetObject on /*, never s3:ListBucket. Keys
+  #                   are UUIDs, so without listing there is nothing to
+  #                   enumerate.
+  #   vaghty-private  no anonymous statement. Every read is a presigned GET
+  #                   issued by the API after an authorisation check.
+  #
+  # Buckets are created by scripts/ops/minio-bootstrap.ts.
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: vaghty-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      # MinIO's built-in KMS, which is what SSE-S3 needs. Without a key,
+      # PutBucketEncryption fails with "KMS is not configured" and objects are
+      # stored in the clear.
+      #
+      # ⚠️ THIS KEY IS NOT DISPOSABLE. Losing it means losing every object
+      # encrypted under it — a different kind of outage from losing a password,
+      # because there is no reset. It must be in your backups and it must NOT
+      # be the dev default that ships in docker-compose.yml.
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?set MINIO_KMS_SECRET_KEY in .env — and back it up}
+      # The image ships MINIO_KMS_SECRET_KEY_FILE pointing at a Docker-secret
+      # path that does not exist. MinIO prefers the _FILE variant when set, so
+      # the key above is ignored unless this is cleared — which presents as
+      # "KMS is not configured" with a valid key right there in the env.
+      MINIO_KMS_SECRET_KEY_FILE: ''
+      # MinIO does not implement the S3 PutBucketCors API — cross-origin policy
+      # is a server setting, not bucket state — so this is where the "exact
+      # origins, never *" rule lives. Must match MINIO_CORS_ORIGINS in .env;
+      # `yarn minio:check` probes the running server and fails if they disagree.
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_CORS_ORIGINS:?set MINIO_CORS_ORIGINS in .env}
+      # Public objects are served through nginx at storage.vaghty.com, so MinIO
+      # must know its own external address to sign and redirect correctly.
+      MINIO_SERVER_URL: ${MINIO_SERVER_URL:-https://storage.vaghty.com}
+    ports:
+      # S3 API on loopback: nginx proxies storage.vaghty.com here. See the
+      # vhost in docs/deploy-new-subdomain-app.md.
+      - '127.0.0.1:9000:9000'
+      # Console on loopback ONLY. It is a full admin UI for the object store.
+      # Reach it with an SSH tunnel when you need it:
+      #   ssh -L 9001:127.0.0.1:9001 admin@45.129.39.251
+      - '127.0.0.1:9001:9001'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+    networks:
+      - vaghty
+
+  api:
+    # NO `profiles:` key. In the dev file the API sits behind `profiles:
+    # ['full']`, so a plain `docker compose up -d` starts the datastores and
+    # not the application — which on a production box is a silent outage after
+    # any restart that forgets the flag.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vaghty-api
+    restart: unless-stopped
+    ports:
+      # Loopback only, matching docs/server.md §0.3 ("Bound to 127.0.0.1:3000
+      # only"). Nginx on the host proxies to it; the dev file's '3000:3000'
+      # publishes the API on the public interface, bypassing every rule in the
+      # nginx vhost — the rate limits, the security headers, and TLS.
+      - '127.0.0.1:3000:3000'
+    env_file:
+      - .env
+    # NO `environment:` block overriding DATABASE_URL or REDIS_URL. That is the
+    # single most consequential difference from the dev file: `environment:`
+    # takes precedence over `env_file:`, so those two lines were throwing away
+    # the generated Postgres password and the Redis password from .env and
+    # substituting `vaghty:vaghty` and an unauthenticated Redis.
+    #
+    # Both values now come from .env, where they belong. They must use the
+    # compose SERVICE NAMES as hosts:
+    #   DATABASE_URL=postgresql://vaghty:<password>@postgres:5432/vaghty
+    #   REDIS_URL=redis://:<password>@redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      # Readiness, not liveness (docs/roadmap.md §G) — an orchestrator should
+      # stop routing here before it restarts the container. Node's http module
+      # rather than curl/wget: the slim base image ships neither.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get('http://127.0.0.1:3000/api/v1/health/ready',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # BullMQ workers run in-process. SIGTERM starts a graceful shutdown, and
+    # the default 10s is not always enough for an in-flight payment
+    # verification or payout job to finish — a killed worker mid-settlement is
+    # the expensive kind of restart.
+    stop_grace_period: 45s
+    logging: *logging
+    networks:
+      - vaghty
+
+  # Database browser. Profile-gated and loopback-bound: it is a full,
+  # unauthenticated-by-default SQL client for a database holding real payment
+  # and identity data, and in the dev file it is published on 0.0.0.0:8081.
+  #
+  # Start it only when you need it, and reach it over an SSH tunnel:
+  #   docker compose -f docker-compose.prod.yml --profile debug up -d adminer
+  #   ssh -L 8081:127.0.0.1:8081 admin@45.129.39.251
+  #   docker compose -f docker-compose.prod.yml stop adminer
+  adminer:
+    profiles: ['debug']
+    image: adminer:latest
+    container_name: vaghty-adminer
+    restart: 'no'
+    ports:
+      - '127.0.0.1:8081:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+    networks:
+      - vaghty
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+
+networks:
+  vaghty:
+    driver: bridge
