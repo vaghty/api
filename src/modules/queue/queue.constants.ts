@@ -32,6 +32,17 @@ export const QUEUES = {
    * is exactly the case worth catching early.
    */
   RECONCILIATION: 'reconciliation',
+  /**
+   * Delivers an inbound lead to the platform operator by SMS.
+   *
+   * Its own queue rather than a job on SMS: that queue's processor sends a
+   * persisted `notifications` row, and a lead has no row there to send — the
+   * recipient is the operator's own phone, which is not an auth subject
+   * (notification.entity.ts requires a non-null recipientId). Leads keep their
+   * own table, and this keeps NotificationsService.notify() the only writer of
+   * `notifications`, exactly as sms-templates.ts requires.
+   */
+  LEADS: 'leads',
 } as const;
 
 /**
@@ -60,4 +71,6 @@ export const jobIds = {
   outcomeDefault: (reservationId: string) => `outcome-${reservationId}`,
   paymentVerify: (paymentId: string) => `payverify-${paymentId}`,
   escrowRelease: (reservationId: string) => `release-${reservationId}`,
+  /** Dedupes a double-submitted form: the same lead row never sends twice. */
+  leadNotification: (leadId: string) => `lead-${leadId}`,
 };

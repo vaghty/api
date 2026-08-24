@@ -115,6 +115,24 @@ export const configValidationSchema = Joi.object({
   FEATURE_SUBSCRIPTIONS: Joi.boolean().default(false),
   FEATURE_VISIBILITY: Joi.boolean().default(false),
   FEATURE_SMS_PACKAGES: Joi.boolean().default(false),
+  // ─── Inbound leads ────────────────────────────────────────────────────
+  LEADS_ENABLED: Joi.boolean().default(false),
+  // Required the moment the feature is on, and pattern-checked: a typo here
+  // does not fail, it quietly sends every lead for a week to a stranger.
+  LEADS_NOTIFY_PHONE: Joi.string()
+    .pattern(/^\+989\d{9}$/)
+    .when('LEADS_ENABLED', {
+      is: true,
+      then: Joi.required(),
+      otherwise: Joi.optional().allow(''),
+    })
+    .messages({
+      'string.pattern.base':
+        'LEADS_NOTIFY_PHONE must be an Iranian mobile in E.164 form, e.g. +989123456789',
+    }),
+  LEADS_MAX_PER_IP_PER_DAY: Joi.number().default(5),
+  LEADS_MAX_PER_PHONE_PER_DAY: Joi.number().default(2),
+
   THROTTLE_OTP_PER_PHONE_PER_HOUR: Joi.number().default(5),
   THROTTLE_OTP_PER_IP_PER_HOUR: Joi.number().default(20),
   THROTTLE_PUBLIC_PER_IP_PER_MINUTE: Joi.number().default(60),

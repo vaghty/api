@@ -1,0 +1,7 @@
+{
+  "lead_received": "New Vaghty lead\n{name} — {phone}\nTopic: {topic}\n{message}",
+  "topic_investment": "Investment",
+  "topic_partnership": "Strategic partnership",
+  "topic_other": "Other",
+  "no_message": "No details"
+}

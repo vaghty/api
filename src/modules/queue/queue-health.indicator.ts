@@ -45,6 +45,7 @@ export class QueueHealthIndicator {
     private readonly escrowReleaseQueue: Queue,
     @InjectQueue(QUEUES.RECONCILIATION)
     private readonly reconciliationQueue: Queue,
+    @InjectQueue(QUEUES.LEADS) private readonly leadsQueue: Queue,
     @InjectQueue(QUEUES.OUTCOME_DEFAULT)
     private readonly outcomeDefaultQueue: Queue,
   ) {}
@@ -60,6 +61,7 @@ export class QueueHealthIndicator {
       [QUEUES.VANDAR_TOKEN]: this.vandarTokenQueue,
       [QUEUES.ESCROW_RELEASE]: this.escrowReleaseQueue,
       [QUEUES.RECONCILIATION]: this.reconciliationQueue,
+      [QUEUES.LEADS]: this.leadsQueue,
     };
   }
 

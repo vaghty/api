@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.0",
   "paths": {
-    "/api/admin/settings": {
+    "/api/v1/admin/settings": {
       "get": {
         "operationId": "PlatformSettingsController_getAll",
         "summary": "Every money knob: current value plus the bounds the server enforces.",
@@ -243,7 +243,7 @@
         ]
       }
     },
-    "/api/admin/settings/history": {
+    "/api/v1/admin/settings/history": {
       "get": {
         "operationId": "PlatformSettingsController_listHistory",
         "summary": "Who changed which knob, when, and to what.",
@@ -390,7 +390,7 @@
         ]
       }
     },
-    "/api/providers/me/known-clients": {
+    "/api/v1/providers/me/known-clients": {
       "get": {
         "operationId": "AttributionController_list",
         "summary": "Clients you have registered as your own. Bookings from them carry no commission.",
@@ -641,7 +641,7 @@
         ]
       }
     },
-    "/api/providers/me/known-clients/{id}": {
+    "/api/v1/providers/me/known-clients/{id}": {
       "delete": {
         "operationId": "AttributionController_remove",
         "summary": "Stop treating a number as an existing client of yours.",
@@ -760,7 +760,7 @@
         ]
       }
     },
-    "/api/providers/me/deeplinks": {
+    "/api/v1/providers/me/deeplinks": {
       "get": {
         "operationId": "AttributionController_listLinks",
         "summary": "Your shareable 0%-commission booking links.",
@@ -975,7 +975,7 @@
         ]
       }
     },
-    "/api/providers/me/deeplinks/{id}": {
+    "/api/v1/providers/me/deeplinks/{id}": {
       "delete": {
         "operationId": "AttributionController_revokeLink",
         "summary": "Revoke a link. Already-taken bookings keep their attribution; new ones stop being exempt.",
@@ -1094,7 +1094,7 @@
         ]
       }
     },
-    "/api/reservations": {
+    "/api/v1/reservations": {
       "post": {
         "operationId": "ReservationsController_createHold",
         "summary": "Hold a slot for one or more services.",
@@ -1311,7 +1311,7 @@
         ]
       }
     },
-    "/api/reservations/{id}": {
+    "/api/v1/reservations/{id}": {
       "get": {
         "operationId": "ReservationsController_getById",
         "summary": "Reservation detail.",
@@ -1586,7 +1586,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/confirm": {
+    "/api/v1/reservations/{id}/confirm": {
       "post": {
         "operationId": "ReservationsController_confirm",
         "summary": "Start payment for a held reservation.",
@@ -1744,7 +1744,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/cancellation-preview": {
+    "/api/v1/reservations/{id}/cancellation-preview": {
       "get": {
         "operationId": "ReservationsController_previewCancellation",
         "summary": "What cancelling right now would cost. Moves no money and changes nothing — the priced confirmation a UI must show instead of a blocked button, since a client may always cancel and the tier decides the price.",
@@ -1871,7 +1871,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/cancel": {
+    "/api/v1/reservations/{id}/cancel": {
       "post": {
         "operationId": "ReservationsController_cancel",
         "summary": "Cancel a confirmed reservation.",
@@ -2022,7 +2022,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/reschedule": {
+    "/api/v1/reservations/{id}/reschedule": {
       "post": {
         "operationId": "ReservationsController_reschedule",
         "summary": "Reschedule a confirmed reservation to a new time.",
@@ -2222,7 +2222,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/outcome": {
+    "/api/v1/reservations/{id}/outcome": {
       "patch": {
         "operationId": "ReservationsController_recordOutcome",
         "summary": "Record the visit outcome after the appointment ends.",
@@ -2391,7 +2391,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/dispute": {
+    "/api/v1/reservations/{id}/dispute": {
       "post": {
         "operationId": "ReservationsController_fileDispute",
         "summary": "Dispute a no-show mark.",
@@ -2559,7 +2559,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/report-provider-no-show": {
+    "/api/v1/reservations/{id}/report-provider-no-show": {
       "post": {
         "operationId": "ReservationsController_reportProviderNoShow",
         "summary": "Client self-report: the provider did not show up.",
@@ -2710,7 +2710,7 @@
         ]
       }
     },
-    "/api/providers/me/reservations/{id}/request-settlement": {
+    "/api/v1/providers/me/reservations/{id}/request-settlement": {
       "post": {
         "operationId": "SettlementRequestController_request",
         "summary": "Ask the client to pay their remaining balance in the app.",
@@ -2869,7 +2869,7 @@
         ]
       }
     },
-    "/api/providers/me/reservations/{id}/mark-settled-offline": {
+    "/api/v1/providers/me/reservations/{id}/mark-settled-offline": {
       "post": {
         "operationId": "SettlementRequestController_markOffline",
         "summary": "Record that the balance was paid in cash at the chair.",
@@ -3020,7 +3020,7 @@
         ]
       }
     },
-    "/api/settlement-requests/{id}": {
+    "/api/v1/settlement-requests/{id}": {
       "get": {
         "operationId": "SettlementRequestController_show",
         "summary": "What you are being asked to pay, and by whom.",
@@ -3177,7 +3177,7 @@
         ]
       }
     },
-    "/api/settlement-requests/{id}/pay": {
+    "/api/v1/settlement-requests/{id}/pay": {
       "post": {
         "operationId": "SettlementRequestController_pay",
         "summary": "Open checkout for your remaining balance.",
@@ -3357,7 +3357,7 @@
         ]
       }
     },
-    "/api/providers/me/reservations": {
+    "/api/v1/providers/me/reservations": {
       "post": {
         "operationId": "WalkInController_create",
         "summary": "Record a walk-in: a booking you took at the door.",
@@ -3733,7 +3733,7 @@
         ]
       }
     },
-    "/api/providers/me": {
+    "/api/v1/providers/me": {
       "get": {
         "operationId": "ProvidersController_getMe",
         "summary": "Get the caller's provider profile.",
@@ -3945,7 +3945,7 @@
         ]
       }
     },
-    "/api/providers/me/username": {
+    "/api/v1/providers/me/username": {
       "post": {
         "operationId": "ProvidersController_setUsername",
         "summary": "Set the public URL username exactly once (cannot be changed after).",
@@ -4133,7 +4133,7 @@
         ]
       }
     },
-    "/api/providers/me/username/available": {
+    "/api/v1/providers/me/username/available": {
       "get": {
         "operationId": "ProvidersController_checkUsername",
         "summary": "Check whether a username is free, before trying to claim it.",
@@ -4293,7 +4293,7 @@
         ]
       }
     },
-    "/api/providers/me/agenda": {
+    "/api/v1/providers/me/agenda": {
       "get": {
         "operationId": "ProvidersController_getAgenda",
         "summary": "Reservations, working hours and exceptions for a date range.",
@@ -4464,7 +4464,7 @@
         ]
       }
     },
-    "/api/providers/me/clients": {
+    "/api/v1/providers/me/clients": {
       "get": {
         "operationId": "ProvidersController_listClients",
         "summary": "Your clients, with visit count, last visit, value and no-shows.",
@@ -4646,7 +4646,7 @@
         ]
       }
     },
-    "/api/providers/me/clients/{id}": {
+    "/api/v1/providers/me/clients/{id}": {
       "get": {
         "operationId": "ProvidersController_getClient",
         "summary": "One client: history, value, no-shows, credibility, roster.",
@@ -4773,7 +4773,7 @@
         ]
       }
     },
-    "/api/providers/me/stats/summary": {
+    "/api/v1/providers/me/stats/summary": {
       "get": {
         "operationId": "ProvidersController_statsSummary",
         "summary": "Headline numbers for a date range: revenue, outcomes, mix.",
@@ -4944,7 +4944,7 @@
         ]
       }
     },
-    "/api/providers/me/stats/timeseries": {
+    "/api/v1/providers/me/stats/timeseries": {
       "get": {
         "operationId": "ProvidersController_statsTimeseries",
         "summary": "Bookings and revenue per day or per week, zero-filled.",
@@ -5129,7 +5129,7 @@
         ]
       }
     },
-    "/api/providers/me/stats/breakdown": {
+    "/api/v1/providers/me/stats/breakdown": {
       "get": {
         "operationId": "ProvidersController_statsBreakdown",
         "summary": "Top services, busiest hours, no-show rate, repeat-client share.",
@@ -5300,7 +5300,7 @@
         ]
       }
     },
-    "/api/providers/me/photos": {
+    "/api/v1/providers/me/photos": {
       "post": {
         "operationId": "ProvidersController_uploadPhoto",
         "summary": "Upload one portfolio photo (jpeg/png/webp, max 5 MB).",
@@ -5478,7 +5478,7 @@
         ]
       }
     },
-    "/api/providers/me/photos/order": {
+    "/api/v1/providers/me/photos/order": {
       "patch": {
         "operationId": "ProvidersController_reorderPhotos",
         "summary": "Reorder the whole portfolio. Index 0 becomes the cover photo.",
@@ -5639,7 +5639,7 @@
         ]
       }
     },
-    "/api/providers/me/photos/{photoId}": {
+    "/api/v1/providers/me/photos/{photoId}": {
       "delete": {
         "operationId": "ProvidersController_removePhoto",
         "summary": "Remove a portfolio photo.",
@@ -5758,7 +5758,7 @@
         ]
       }
     },
-    "/api/providers/me/services": {
+    "/api/v1/providers/me/services": {
       "get": {
         "operationId": "ProvidersController_listServices",
         "summary": "List own services (active and inactive).",
@@ -5973,7 +5973,7 @@
         ]
       }
     },
-    "/api/providers/me/services/{id}": {
+    "/api/v1/providers/me/services/{id}": {
       "patch": {
         "operationId": "ProvidersController_updateService",
         "summary": "Update a service (never touches historical reservations).",
@@ -6256,7 +6256,7 @@
         ]
       }
     },
-    "/api/providers/me/working-hours": {
+    "/api/v1/providers/me/working-hours": {
       "get": {
         "operationId": "ProvidersController_getWorkingHours",
         "summary": "Get the weekly working-hours template, grouped by day.",
@@ -6501,7 +6501,7 @@
         ]
       }
     },
-    "/api/providers/me/exceptions": {
+    "/api/v1/providers/me/exceptions": {
       "get": {
         "operationId": "ProvidersController_listExceptions",
         "summary": "List upcoming one-off schedule overrides.",
@@ -6746,7 +6746,7 @@
         ]
       }
     },
-    "/api/providers/me/exceptions/{id}": {
+    "/api/v1/providers/me/exceptions/{id}": {
       "delete": {
         "operationId": "ProvidersController_removeException",
         "summary": "Remove a schedule override.",
@@ -6865,7 +6865,7 @@
         ]
       }
     },
-    "/api/payments/callback/{gateway}": {
+    "/api/v1/payments/callback/{gateway}": {
       "get": {
         "operationId": "PaymentsController_callbackGet",
         "summary": "Gateway redirect target after checkout. Never trusted directly — always re-verified server-to-server before a reservation is confirmed.",
@@ -7001,7 +7001,7 @@
         ]
       }
     },
-    "/api/payments/verify/{gateway}": {
+    "/api/v1/payments/verify/{gateway}": {
       "post": {
         "operationId": "PaymentsController_verify",
         "summary": "Verify a returning payer's gateway token, server-to-server. Public: the payer may have no session when the gateway returns them.",
@@ -7042,7 +7042,7 @@
         ]
       }
     },
-    "/api/payments/{id}": {
+    "/api/v1/payments/{id}": {
       "get": {
         "operationId": "PaymentsController_getById",
         "summary": "Payment status lookup — owner (via the reservation) or admin.",
@@ -7168,7 +7168,7 @@
         ]
       }
     },
-    "/api/providers/me/notifications": {
+    "/api/v1/providers/me/notifications": {
       "get": {
         "operationId": "NotificationsController_listForProvider",
         "summary": "Your notifications, newest first.",
@@ -7449,7 +7449,7 @@
         ]
       }
     },
-    "/api/providers/me/notifications/unread-count": {
+    "/api/v1/providers/me/notifications/unread-count": {
       "get": {
         "operationId": "NotificationsController_unreadForProvider",
         "summary": "How many notifications you have not read.",
@@ -7537,7 +7537,7 @@
         ]
       }
     },
-    "/api/clients/me/notifications": {
+    "/api/v1/clients/me/notifications": {
       "get": {
         "operationId": "NotificationsController_listForClient",
         "summary": "Your notifications, newest first.",
@@ -7817,7 +7817,7 @@
         ]
       }
     },
-    "/api/clients/me/notifications/unread-count": {
+    "/api/v1/clients/me/notifications/unread-count": {
       "get": {
         "operationId": "NotificationsController_unreadForClient",
         "summary": "How many notifications you have not read.",
@@ -7904,7 +7904,129 @@
         ]
       }
     },
-    "/api/providers/me/earnings": {
+    "/api/v1/public/leads": {
+      "post": {
+        "operationId": "LeadsController_create",
+        "summary": "Record an inbound lead from the marketing site and notify the platform operator by SMS. Returns 404 while LEADS_ENABLED is false.",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadAcceptedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Possible codes: VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Possible codes: NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "NOT_FOUND"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Possible codes: TOO_MANY_REQUESTS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "TOO_MANY_REQUESTS"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/api/v1/providers/me/earnings": {
       "get": {
         "operationId": "PayoutsController_earnings",
         "summary": "Own money position: pending, available, paid out, lifetime.",
@@ -7992,7 +8114,7 @@
         ]
       }
     },
-    "/api/providers/me/payouts": {
+    "/api/v1/providers/me/payouts": {
       "get": {
         "operationId": "PayoutsController_listOwn",
         "summary": "Own payout history with line items.",
@@ -8117,7 +8239,7 @@
         ]
       }
     },
-    "/api/admin/payouts": {
+    "/api/v1/admin/payouts": {
       "get": {
         "operationId": "PayoutsController_previewByPeriod",
         "summary": "Preview a period's payouts, optionally filtered by status.",
@@ -8163,7 +8285,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/PayoutResponse"
+                    "$ref": "#/components/schemas/AdminPayoutResponse"
                   }
                 }
               }
@@ -8270,7 +8392,7 @@
         ]
       }
     },
-    "/api/admin/payouts/run": {
+    "/api/v1/admin/payouts/run": {
       "post": {
         "operationId": "PayoutsController_runAdHoc",
         "summary": "Run the payout aggregation for an explicit period on demand.",
@@ -8293,7 +8415,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/PayoutResponse"
+                    "$ref": "#/components/schemas/AdminPayoutResponse"
                   }
                 }
               }
@@ -8400,7 +8522,7 @@
         ]
       }
     },
-    "/api/admin/payouts/{id}/mark-paid": {
+    "/api/v1/admin/payouts/{id}/mark-paid": {
       "post": {
         "operationId": "PayoutsController_markPaid",
         "summary": "Record a payout as paid after the manual bank transfer; notifies the provider.",
@@ -8420,7 +8542,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PayoutResponse"
+                  "$ref": "#/components/schemas/AdminPayoutResponse"
                 }
               }
             }
@@ -8526,7 +8648,7 @@
         ]
       }
     },
-    "/api/providers/me/payout-account": {
+    "/api/v1/providers/me/payout-account": {
       "get": {
         "operationId": "PayoutAccountController_show",
         "summary": "Your registered bank account and its status.",
@@ -8769,7 +8891,7 @@
         ]
       }
     },
-    "/api/providers/me/payout-account/verify": {
+    "/api/v1/providers/me/payout-account/verify": {
       "post": {
         "operationId": "PayoutAccountController_verify",
         "summary": "Re-run verification, after fixing whatever the bank objected to.",
@@ -8886,7 +9008,7 @@
         ]
       }
     },
-    "/api/payments/webhooks/vandar/settlement": {
+    "/api/v1/payments/webhooks/vandar/settlement": {
       "post": {
         "operationId": "VandarWebhookController_settlement",
         "summary": "Vandar settlement status hint. Logged and used only to trigger a poll.",
@@ -8901,7 +9023,7 @@
         ]
       }
     },
-    "/api/clients/me/wallet": {
+    "/api/v1/clients/me/wallet": {
       "get": {
         "operationId": "WalletController_clientBalance",
         "summary": "Your credit balance, spendable on future bookings.",
@@ -8988,7 +9110,7 @@
         ]
       }
     },
-    "/api/clients/me/wallet/ledger": {
+    "/api/v1/clients/me/wallet/ledger": {
       "get": {
         "operationId": "WalletController_clientStatement",
         "summary": "Every movement of your wallet balance.",
@@ -9113,7 +9235,7 @@
         ]
       }
     },
-    "/api/providers/me/wallet": {
+    "/api/v1/providers/me/wallet": {
       "get": {
         "operationId": "WalletController_providerBalance",
         "summary": "Your earnings balance, paid out to your registered IBAN.",
@@ -9200,7 +9322,7 @@
         ]
       }
     },
-    "/api/providers/me/wallet/ledger": {
+    "/api/v1/providers/me/wallet/ledger": {
       "get": {
         "operationId": "WalletController_providerStatement",
         "summary": "Every movement of your earnings balance.",
@@ -9325,7 +9447,7 @@
         ]
       }
     },
-    "/api/clients/me": {
+    "/api/v1/clients/me": {
       "get": {
         "operationId": "ClientsController_getMe",
         "summary": "Get the caller's client profile.",
@@ -9537,7 +9659,7 @@
         ]
       }
     },
-    "/api/clients/me/credibility": {
+    "/api/v1/clients/me/credibility": {
       "get": {
         "operationId": "ClientsController_getMyCredibility",
         "summary": "Your own booking-reliability record: tier, the deposit floor it carries, the counts behind it, and when the oldest strike ages out.",
@@ -9624,7 +9746,7 @@
         ]
       }
     },
-    "/api/clients/me/reservations": {
+    "/api/v1/clients/me/reservations": {
       "get": {
         "operationId": "ClientsController_listReservations",
         "summary": "Paginated reservation history for the caller, newest first.",
@@ -9796,7 +9918,7 @@
         ]
       }
     },
-    "/api/admin/providers/{id}": {
+    "/api/v1/admin/providers/{id}": {
       "get": {
         "operationId": "AdminController_getProvider",
         "summary": "One provider in full, with their portfolio.",
@@ -9923,7 +10045,7 @@
         ]
       }
     },
-    "/api/admin/clients": {
+    "/api/v1/admin/clients": {
       "get": {
         "operationId": "AdminController_listClients",
         "summary": "The client directory. Search by name or phone.",
@@ -10088,7 +10210,7 @@
         ]
       }
     },
-    "/api/admin/clients/{id}/credibility": {
+    "/api/v1/admin/clients/{id}/credibility": {
       "get": {
         "operationId": "AdminController_getCredibility",
         "summary": "A client’s credibility record, with the counts behind it.",
@@ -10380,7 +10502,7 @@
         ]
       }
     },
-    "/api/admin/settlement-requests": {
+    "/api/v1/admin/settlement-requests": {
       "get": {
         "operationId": "AdminController_listSettlementRequests",
         "summary": "Provider-raised pay links, newest first.",
@@ -10550,7 +10672,7 @@
         ]
       }
     },
-    "/api/admin/ledger/accounts": {
+    "/api/v1/admin/ledger/accounts": {
       "get": {
         "operationId": "AdminController_listLedgerAccounts",
         "summary": "Ledger accounts and their balances.",
@@ -10753,7 +10875,7 @@
         ]
       }
     },
-    "/api/admin/ledger/transactions": {
+    "/api/v1/admin/ledger/transactions": {
       "get": {
         "operationId": "AdminController_listLedgerTransactions",
         "summary": "Journal entries with both legs, newest first.",
@@ -10943,7 +11065,7 @@
         ]
       }
     },
-    "/api/admin/providers": {
+    "/api/v1/admin/providers": {
       "get": {
         "operationId": "AdminController_listProviders",
         "summary": "Provider review queue (default: pending), full profiles incl. photos.",
@@ -11112,7 +11234,7 @@
         ]
       }
     },
-    "/api/admin/providers/{id}/approve": {
+    "/api/v1/admin/providers/{id}/approve": {
       "patch": {
         "operationId": "AdminController_approveProvider",
         "summary": "Approve a pending provider; SMS + public cache invalidation.",
@@ -11268,7 +11390,7 @@
         ]
       }
     },
-    "/api/admin/providers/{id}/suspend": {
+    "/api/v1/admin/providers/{id}/suspend": {
       "patch": {
         "operationId": "AdminController_suspendProvider",
         "summary": "Suspend an approved provider; existing confirmed bookings stand.",
@@ -11424,7 +11546,7 @@
         ]
       }
     },
-    "/api/admin/disputes": {
+    "/api/v1/admin/disputes": {
       "get": {
         "operationId": "AdminController_listDisputes",
         "summary": "Disputes queue with full reservation/party/payment context.",
@@ -11593,7 +11715,7 @@
         ]
       }
     },
-    "/api/admin/disputes/{id}/resolve": {
+    "/api/v1/admin/disputes/{id}/resolve": {
       "patch": {
         "operationId": "AdminController_resolveDispute",
         "summary": "Resolve a dispute upheld/overturned; changes payout eligibility, not attendance.",
@@ -11789,7 +11911,7 @@
         ]
       }
     },
-    "/api/admin/reservations": {
+    "/api/v1/admin/reservations": {
       "get": {
         "operationId": "AdminController_listReservations",
         "summary": "Read-only reservation oversight list.",
@@ -11988,7 +12110,7 @@
         ]
       }
     },
-    "/api/admin/payments": {
+    "/api/v1/admin/payments": {
       "get": {
         "operationId": "AdminController_listPayments",
         "summary": "Read-only payment oversight list.",
@@ -12184,7 +12306,7 @@
         ]
       }
     },
-    "/api/admin/metrics": {
+    "/api/v1/admin/metrics": {
       "get": {
         "operationId": "AdminController_getMetrics",
         "summary": "Day-one KPI dashboard for an explicit date range.",
@@ -12320,7 +12442,7 @@
         ]
       }
     },
-    "/api/admin/payments/{id}/refund": {
+    "/api/v1/admin/payments/{id}/refund": {
       "post": {
         "operationId": "AdminController_refundPayment",
         "summary": "Send a captured payment back to the card it came from.",
@@ -12488,7 +12610,7 @@
         ]
       }
     },
-    "/api/public/providers/{username}": {
+    "/api/v1/public/providers/{username}": {
       "get": {
         "operationId": "PublicController_getProfile",
         "summary": "A provider's public booking-page profile (bio, category, photos, active services). No phone, status, or subscription fields ever appear here.",
@@ -12579,7 +12701,7 @@
         ]
       }
     },
-    "/api/public/providers/{username}/preview": {
+    "/api/v1/public/providers/{username}/preview": {
       "get": {
         "operationId": "PublicController_getPreview",
         "summary": "Pre-rendered HTML head for link-preview crawlers (Telegram, WhatsApp, Instagram). Not for browsers — nginx routes only crawler user-agents here.",
@@ -12670,7 +12792,7 @@
         ]
       }
     },
-    "/api/public/providers/{username}/reviews": {
+    "/api/v1/public/providers/{username}/reviews": {
       "get": {
         "operationId": "PublicController_listReviews",
         "summary": "A provider's reviews from completed visits, newest first. Hidden reviews never appear.",
@@ -12828,7 +12950,7 @@
         ]
       }
     },
-    "/api/public/providers/{username}/availability": {
+    "/api/v1/public/providers/{username}/availability": {
       "get": {
         "operationId": "PublicController_getAvailability",
         "summary": "Hour-by-hour open/busy/free breakdown for one calendar date. Never cached — a stale read here means a real booking collision.",
@@ -12989,7 +13111,7 @@
         ]
       }
     },
-    "/api/public/providers/{username}/quote": {
+    "/api/v1/public/providers/{username}/quote": {
       "get": {
         "operationId": "PublicController_getQuote",
         "summary": "Server-computed price breakdown for a basket: deposit band, ضمانت نوبت, payable-now and remainder. The single implementation of the money maths — a booking UI must never compute these itself.",
@@ -13169,7 +13291,7 @@
         ]
       }
     },
-    "/api/public/providers/{username}/next-available": {
+    "/api/v1/public/providers/{username}/next-available": {
       "get": {
         "operationId": "PublicController_getNextAvailable",
         "summary": "First slot with at least durationMin minutes free — the \"jump to next free slot\" button.",
@@ -13301,7 +13423,7 @@
         ]
       }
     },
-    "/api/public/config": {
+    "/api/v1/public/config": {
       "get": {
         "operationId": "PublicConfigController_get",
         "summary": "Whether online payment is available, and the deposit / guarantee-fee / cancellation policy every booking UI needs to render a price.",
@@ -13323,7 +13445,7 @@
         ]
       }
     },
-    "/api/public/search": {
+    "/api/v1/public/search": {
       "get": {
         "operationId": "PublicSearchController_find",
         "summary": "Find providers by text, city, vertical, or distance.",
@@ -13521,7 +13643,7 @@
         ]
       }
     },
-    "/api/public/verticals": {
+    "/api/v1/public/verticals": {
       "get": {
         "operationId": "PublicSearchController_verticals",
         "summary": "The service taxonomy — the values `?vertical=` accepts.",
@@ -13577,7 +13699,7 @@
         ]
       }
     },
-    "/api/reservations/{id}/review": {
+    "/api/v1/reservations/{id}/review": {
       "post": {
         "operationId": "ReviewsController_create",
         "summary": "Rate a completed visit. Once per reservation, and only by the client who was booked in.",
@@ -13775,7 +13897,7 @@
         ]
       }
     },
-    "/api/providers/me/subscription": {
+    "/api/v1/providers/me/subscription": {
       "get": {
         "operationId": "SubscriptionsController_current",
         "summary": "The provider’s current plan and period.",
@@ -13786,7 +13908,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubscriptionResponse"
                 }
               }
             }
@@ -13906,12 +14028,22 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscribeResponse"
+                }
+              }
+            }
+          },
           "201": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubscribeResponse"
                 }
               }
             }
@@ -14112,7 +14244,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Possible codes: UNAUTHORIZED",
@@ -14245,7 +14384,7 @@
         ]
       }
     },
-    "/api/providers/me/subscription/plans": {
+    "/api/v1/providers/me/subscription/plans": {
       "get": {
         "operationId": "SubscriptionsController_plans",
         "summary": "Plans available to subscribe to.",
@@ -14256,7 +14395,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/SubscriptionPlansResponse"
                 }
               }
             }
@@ -14362,14 +14501,21 @@
         ]
       }
     },
-    "/api/providers/me/credits": {
+    "/api/v1/providers/me/credits": {
       "get": {
         "operationId": "SubscriptionsController_balances",
         "summary": "SMS and visibility credit balances.",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditBalancesResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Possible codes: UNAUTHORIZED",
@@ -14442,7 +14588,7 @@
         ]
       }
     },
-    "/api/admin/finance/position": {
+    "/api/v1/admin/finance/position": {
       "get": {
         "operationId": "FinanceController_position",
         "summary": "What the platform is holding right now, and on whose behalf.",
@@ -14450,7 +14596,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinancePositionResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Possible codes: UNAUTHORIZED",
@@ -14523,7 +14676,7 @@
         ]
       }
     },
-    "/api/admin/finance/revenue": {
+    "/api/v1/admin/finance/revenue": {
       "get": {
         "operationId": "FinanceController_revenue",
         "summary": "Revenue and expense by line, for a period.",
@@ -14566,7 +14719,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/RevenueReportResponse"
                 }
               }
             }
@@ -14672,7 +14825,7 @@
         ]
       }
     },
-    "/api/admin/finance/gmv": {
+    "/api/v1/admin/finance/gmv": {
       "get": {
         "operationId": "FinanceController_gmv",
         "summary": "GMV by month, with the platform’s take alongside it.",
@@ -14716,7 +14869,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/GmvReportResponse"
                 }
               }
             }
@@ -14822,7 +14975,7 @@
         ]
       }
     },
-    "/api/admin/finance/reconciliations": {
+    "/api/v1/admin/finance/reconciliations": {
       "get": {
         "operationId": "FinanceController_reconciliations",
         "summary": "The last 30 nightly reconciliation verdicts.",
@@ -14833,7 +14986,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/ReconciliationRunsResponse"
                 }
               }
             }
@@ -14909,7 +15062,7 @@
         ]
       }
     },
-    "/api/admin/finance/reconcile": {
+    "/api/v1/admin/finance/reconcile": {
       "post": {
         "operationId": "FinanceController_reconcile",
         "summary": "Re-run today’s reconciliation now.",
@@ -14917,7 +15070,14 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileResultResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Possible codes: UNAUTHORIZED",
@@ -14990,7 +15150,7 @@
         ]
       }
     },
-    "/api/auth/otp/request": {
+    "/api/v1/auth/otp/request": {
       "post": {
         "operationId": "AuthController_requestOtp",
         "summary": "Send an OTP to a phone number for a given role.",
@@ -15083,7 +15243,7 @@
         ]
       }
     },
-    "/api/auth/otp/verify": {
+    "/api/v1/auth/otp/verify": {
       "post": {
         "operationId": "AuthController_verifyOtp",
         "summary": "Verify a code and issue tokens; creates the account on first use.",
@@ -15208,7 +15368,7 @@
         ]
       }
     },
-    "/api/auth/refresh": {
+    "/api/v1/auth/refresh": {
       "post": {
         "operationId": "AuthController_refresh",
         "summary": "Rotate a refresh token for a new token pair.",
@@ -15300,7 +15460,7 @@
         ]
       }
     },
-    "/api/auth/logout": {
+    "/api/v1/auth/logout": {
       "post": {
         "operationId": "AuthController_logout",
         "summary": "Revoke a refresh token (idempotent).",
@@ -15390,7 +15550,7 @@
         ]
       }
     },
-    "/api/calendar/{token}": {
+    "/api/v1/calendar/{token}": {
       "get": {
         "operationId": "CalendarFeedController_getFeed",
         "summary": "A provider's bookings as an iCalendar feed. Subscribe, do not download.",
@@ -15414,7 +15574,7 @@
         ]
       }
     },
-    "/api/providers/me/calendar-feed": {
+    "/api/v1/providers/me/calendar-feed": {
       "get": {
         "operationId": "CalendarFeedAdminController_get",
         "summary": "Current calendar-subscription URL, if enabled.",
@@ -15619,7 +15779,7 @@
         ]
       }
     },
-    "/api/health": {
+    "/api/v1/health": {
       "get": {
         "operationId": "HealthController_health",
         "summary": "Liveness — the process is up.",
@@ -15634,7 +15794,7 @@
         ]
       }
     },
-    "/api/health/ready": {
+    "/api/v1/health/ready": {
       "get": {
         "operationId": "HealthController_ready",
         "summary": "Readiness — Postgres, Redis, and every BullMQ queue are reachable.",
@@ -15748,6 +15908,14 @@
           },
           "description": {
             "type": "string"
+          },
+          "effectiveMin": {
+            "type": "number",
+            "description": "The lowest value this knob may take GIVEN what the others currently say — `min`, raised by any cross-key invariant that depends on it. Equal to `min` for the eight knobs that stand alone."
+          },
+          "effectiveMax": {
+            "type": "number",
+            "description": "The highest value this knob may take given the others. Editing another knob can move this one, which is why both bounds travel with every read rather than being cached by the client."
           }
         },
         "required": [
@@ -15757,7 +15925,9 @@
           "min",
           "max",
           "unit",
-          "description"
+          "description",
+          "effectiveMin",
+          "effectiveMax"
         ]
       },
       "PlatformSettingsSnapshotResponse": {
@@ -16797,10 +16967,12 @@
           },
           "bio": {
             "type": "string",
+            "nullable": true,
             "maxLength": 2000
           },
           "address": {
             "type": "string",
+            "nullable": true,
             "maxLength": 255
           },
           "preferredLang": {
@@ -17861,6 +18033,62 @@
           "marked"
         ]
       },
+      "CreateLeadDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60,
+            "example": "سارا احمدی"
+          },
+          "phone": {
+            "type": "string",
+            "example": "09123456789",
+            "description": "Iranian mobile number."
+          },
+          "topic": {
+            "enum": [
+              "investment",
+              "partnership",
+              "other"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "investors_page",
+              "landing"
+            ],
+            "type": "string",
+            "default": "investors_page"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "website": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "topic"
+        ]
+      },
+      "LeadAcceptedResponse": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      },
       "EarningsResponse": {
         "type": "object",
         "properties": {
@@ -17987,6 +18215,81 @@
           "status",
           "paidAt",
           "lineItems"
+        ]
+      },
+      "AdminPayoutResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "periodStart": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "type": "string"
+          },
+          "totalAmountRial": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid"
+            ]
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lineItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutLineItemResponse"
+            }
+          },
+          "providerDisplayName": {
+            "type": "string",
+            "description": "The business being paid. An operator holding a bank screen cannot act on a UUID."
+          },
+          "providerPhone": {
+            "type": "string",
+            "description": "E.164, for the call that follows a query."
+          },
+          "providerWalletBalanceRial": {
+            "type": "number",
+            "description": "Current provider wallet balance. Negative means money is owed TO the platform — the state that blocks a payout."
+          },
+          "payoutBlockedReason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "no_account",
+              "account_unverified",
+              "negative_balance",
+              null
+            ],
+            "description": "Why this payout must not be sent, or null when it may be. Server-decided, and the same vocabulary the provider sees on their own earnings screen."
+          }
+        },
+        "required": [
+          "id",
+          "providerId",
+          "periodStart",
+          "periodEnd",
+          "totalAmountRial",
+          "status",
+          "paidAt",
+          "lineItems",
+          "providerDisplayName",
+          "providerPhone",
+          "providerWalletBalanceRial",
+          "payoutBlockedReason"
         ]
       },
       "PayoutPeriodDto": {
@@ -18581,6 +18884,39 @@
           "accountId": {
             "type": "string"
           },
+          "accountKind": {
+            "type": "string",
+            "enum": [
+              "cash_vandar",
+              "cash_in_transit",
+              "client_wallet",
+              "provider_wallet",
+              "escrow",
+              "revenue_guarantee_fee",
+              "revenue_commission",
+              "revenue_instant_settlement",
+              "revenue_subscription",
+              "revenue_visibility",
+              "expense_gateway_wage",
+              "expense_settlement_wage",
+              "expense_compensation"
+            ],
+            "description": "Which account this leg moved. Served alongside the id because a leg identified only by a UUID tells an auditor that money moved and not where — and the account list is paginated, so the app cannot reliably resolve the id itself."
+          },
+          "accountOwnerType": {
+            "type": "string",
+            "enum": [
+              "client",
+              "provider",
+              "platform",
+              "reservation"
+            ]
+          },
+          "accountOwnerId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null for the platform singletons."
+          },
           "amountRial": {
             "type": "number",
             "description": "Accounting-signed, in Rial. The legs of one transaction sum to zero — a deferred constraint in the database enforces it, so a row here that does not balance cannot exist."
@@ -18589,6 +18925,9 @@
         "required": [
           "id",
           "accountId",
+          "accountKind",
+          "accountOwnerType",
+          "accountOwnerId",
           "amountRial"
         ]
       },
@@ -19611,6 +19950,105 @@
           "rating"
         ]
       },
+      "SubscriptionResponse": {
+        "type": "object",
+        "properties": {
+          "planCode": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro",
+              "chain"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "trialing",
+              "active",
+              "expired",
+              "suspended",
+              null
+            ],
+            "description": "Null for a provider who has never subscribed to anything."
+          },
+          "periodEnd": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the paid period ends. A cancelled subscription keeps this date — the period is honoured to its end, only auto-renewal stops."
+          },
+          "autoRenew": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "planCode",
+          "status",
+          "periodEnd",
+          "autoRenew"
+        ]
+      },
+      "SubscriptionPlanResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro",
+              "chain"
+            ]
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameFa": {
+            "type": "string",
+            "description": "The name actually rendered in the panel."
+          },
+          "monthlyPriceRial": {
+            "type": "number"
+          },
+          "smsCreditsPerPeriod": {
+            "type": "number",
+            "description": "SMS credits granted at the start of each period."
+          },
+          "visibilityCreditsPerPeriod": {
+            "type": "number",
+            "description": "Visibility credits granted each period."
+          },
+          "entitlements": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Per-plan feature switches and limits, as stored. Open-ended on purpose: a new entitlement is a row, not a migration."
+          }
+        },
+        "required": [
+          "code",
+          "nameEn",
+          "nameFa",
+          "monthlyPriceRial",
+          "smsCreditsPerPeriod",
+          "visibilityCreditsPerPeriod",
+          "entitlements"
+        ]
+      },
+      "SubscriptionPlansResponse": {
+        "type": "object",
+        "properties": {
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionPlanResponse"
+            }
+          }
+        },
+        "required": [
+          "plans"
+        ]
+      },
       "SubscribeDto": {
         "type": "object",
         "properties": {
@@ -19625,6 +20063,321 @@
         },
         "required": [
           "planCode"
+        ]
+      },
+      "SubscribeResponse": {
+        "type": "object",
+        "properties": {
+          "planCode": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro",
+              "chain"
+            ]
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the period just paid for."
+          }
+        },
+        "required": [
+          "planCode",
+          "periodEnd"
+        ]
+      },
+      "OkResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "CreditBalancesResponse": {
+        "type": "object",
+        "properties": {
+          "sms": {
+            "type": "number",
+            "description": "Remaining SMS credits."
+          },
+          "visibility": {
+            "type": "number",
+            "description": "Remaining visibility credits."
+          }
+        },
+        "required": [
+          "sms",
+          "visibility"
+        ]
+      },
+      "FinancePositionResponse": {
+        "type": "object",
+        "properties": {
+          "cashVandarRial": {
+            "type": "number",
+            "description": "What our ledger says sits in the Vandar pool."
+          },
+          "escrowOutstandingRial": {
+            "type": "number",
+            "description": "Deposits held against appointments not yet settled."
+          },
+          "clientLiabilityRial": {
+            "type": "number",
+            "description": "Client wallet credit — money we owe clients."
+          },
+          "providerLiabilityRial": {
+            "type": "number",
+            "description": "Positive provider wallets — money we owe providers."
+          },
+          "providerDebitRial": {
+            "type": "number",
+            "description": "Negative provider wallets, reported positive: money owed *to* us. Split from `providerLiabilityRial` rather than netted, because a net figure understates what we owe everyone else."
+          },
+          "totalLiabilityRial": {
+            "type": "number",
+            "description": "escrow + client + provider liabilities."
+          },
+          "platformSurplusRial": {
+            "type": "number",
+            "description": "cash − liabilities. Should be >= 0 at all times; negative means the platform has spent custodial money."
+          }
+        },
+        "required": [
+          "cashVandarRial",
+          "escrowOutstandingRial",
+          "clientLiabilityRial",
+          "providerLiabilityRial",
+          "providerDebitRial",
+          "totalLiabilityRial",
+          "platformSurplusRial"
+        ]
+      },
+      "RevenueLineResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cash_vandar",
+              "cash_in_transit",
+              "client_wallet",
+              "provider_wallet",
+              "escrow",
+              "revenue_guarantee_fee",
+              "revenue_commission",
+              "revenue_instant_settlement",
+              "revenue_subscription",
+              "revenue_visibility",
+              "expense_gateway_wage",
+              "expense_settlement_wage",
+              "expense_compensation"
+            ],
+            "description": "The ledger account kind the line came from — a revenue kind is income, an expense kind is cost. Enumerated so the admin app can key an exhaustive Persian label map off it."
+          },
+          "amountRial": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "amountRial"
+        ]
+      },
+      "RevenueReportResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueLineResponse"
+            }
+          },
+          "totalRial": {
+            "type": "number",
+            "description": "Sum of every line — revenue net of expense."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "lines",
+          "totalRial"
+        ]
+      },
+      "GmvRowResponse": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "example": "2026-08",
+            "description": "Tehran month, YYYY-MM."
+          },
+          "bookings": {
+            "type": "number"
+          },
+          "gmvRial": {
+            "type": "number",
+            "description": "Service value transacted, including remainders settled in cash — larger than what moved through the platform."
+          },
+          "capturedRial": {
+            "type": "number",
+            "description": "What actually moved through the gateway."
+          },
+          "commissionRial": {
+            "type": "number"
+          },
+          "guaranteeFeeRial": {
+            "type": "number"
+          },
+          "takeRateBp": {
+            "type": "number",
+            "description": "(commission + guarantee fee) ÷ GMV, in basis points. Computed here rather than in the client so every consumer reports the same take rate."
+          }
+        },
+        "required": [
+          "period",
+          "bookings",
+          "gmvRial",
+          "capturedRial",
+          "commissionRial",
+          "guaranteeFeeRial",
+          "takeRateBp"
+        ]
+      },
+      "GmvReportResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GmvRowResponse"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "rows"
+        ]
+      },
+      "ReconciliationRunResponse": {
+        "type": "object",
+        "properties": {
+          "runDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-08-23"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "matched",
+              "mismatch",
+              "unavailable"
+            ],
+            "description": "`unavailable` means Vandar could not be reached — an operational problem. `mismatch` means the two sides disagree — a money incident. They are deliberately different statuses."
+          },
+          "ledgerCashRial": {
+            "type": "number",
+            "nullable": true
+          },
+          "gatewayBalanceRial": {
+            "type": "number",
+            "nullable": true
+          },
+          "differenceRial": {
+            "type": "number",
+            "nullable": true,
+            "description": "gateway − ledger. Negative means the pool is short."
+          },
+          "invariantsHealthy": {
+            "type": "boolean",
+            "description": "Ledger self-consistency, independent of anything Vandar says."
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "runDate",
+          "status",
+          "ledgerCashRial",
+          "gatewayBalanceRial",
+          "differenceRial",
+          "invariantsHealthy",
+          "completedAt"
+        ]
+      },
+      "ReconciliationRunsResponse": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationRunResponse"
+            }
+          }
+        },
+        "required": [
+          "runs"
+        ]
+      },
+      "ReconcileResultResponse": {
+        "type": "object",
+        "properties": {
+          "runDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-08-23"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "matched",
+              "mismatch",
+              "unavailable"
+            ]
+          },
+          "differenceRial": {
+            "type": "number",
+            "nullable": true
+          },
+          "matched": {
+            "type": "boolean",
+            "description": "True only when the two sides agree. False covers both a real mismatch and an unreachable gateway — read `status` to tell them apart."
+          }
+        },
+        "required": [
+          "runDate",
+          "status",
+          "differenceRial",
+          "matched"
         ]
       },
       "RequestOtpDto": {

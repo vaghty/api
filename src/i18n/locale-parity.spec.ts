@@ -32,8 +32,14 @@ function placeholders(message: string): Set<string> {
 describe('i18n locale parity (en <-> fa)', () => {
   const namespaces = listNamespaces();
 
-  it('finds all four expected namespaces', () => {
-    expect(namespaces).toEqual(['common', 'errors', 'sms', 'validation']);
+  it('finds all five expected namespaces', () => {
+    expect(namespaces).toEqual([
+      'common',
+      'errors',
+      'leads',
+      'sms',
+      'validation',
+    ]);
   });
 
   it.each(namespaces)(

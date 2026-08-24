@@ -15,6 +15,7 @@ import { SmsProducer } from './producers/sms.producer';
 import { RemindersProducer } from './producers/reminders.producer';
 import { PaymentVerificationProducer } from './producers/payment-verification.producer';
 import { OutcomeDefaultProducer } from './producers/outcome-default.producer';
+import { LeadsProducer } from './producers/leads.producer';
 import { HoldExpiryProcessor } from './processors/hold-expiry.processor';
 import { SmsProcessor } from './processors/sms.processor';
 import { RemindersProcessor } from './processors/reminders.processor';
@@ -28,7 +29,9 @@ import { ReconciliationModule } from '../reconciliation/reconciliation.module';
 import { CredibilityModule } from '../credibility/credibility.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { VisibilityModule } from '../visibility/visibility.module';
+import { LeadsModule } from '../leads/leads.module';
 import { OutcomeDefaultProcessor } from './processors/outcome-default.processor';
+import { LeadsProcessor } from './processors/leads.processor';
 import { QueueHealthIndicator } from './queue-health.indicator';
 
 /**
@@ -122,6 +125,17 @@ import { QueueHealthIndicator } from './queue-health.indicator';
       { name: QUEUES.VANDAR_TOKEN },
       { name: QUEUES.RECONCILIATION },
       {
+        name: QUEUES.LEADS,
+        // Five attempts on a 30s exponential backoff, matching SMS: the same
+        // gateway, the same failure modes. A lead that never reaches the
+        // operator's phone is a lost conversation, and the submitter has
+        // already left the page and cannot be asked to try again.
+        defaultJobOptions: {
+          attempts: 5,
+          backoff: { type: 'exponential', delay: 30_000 },
+        },
+      },
+      {
         name: QUEUES.ESCROW_RELEASE,
         // Retry a failed release: the money is genuinely owed, so giving up
         // silently would strand it in escrow indefinitely.
@@ -133,6 +147,10 @@ import { QueueHealthIndicator } from './queue-health.indicator';
     ),
     forwardRef(() => ReservationsModule),
     forwardRef(() => NotificationsModule),
+    // LeadsProcessor needs LeadRepository. LeadsModule imports this one back
+    // for LeadsProducer, so forwardRef() on both sides — the same two-way edge
+    // as NotificationsModule directly above.
+    forwardRef(() => LeadsModule),
     forwardRef(() => PaymentsModule),
     forwardRef(() => PayoutsModule),
     forwardRef(() => ClientsModule),
@@ -151,6 +169,7 @@ import { QueueHealthIndicator } from './queue-health.indicator';
     RemindersProducer,
     PaymentVerificationProducer,
     OutcomeDefaultProducer,
+    LeadsProducer,
     EscrowReleaseProducer,
     HoldExpiryProcessor,
     SmsProcessor,
@@ -161,6 +180,7 @@ import { QueueHealthIndicator } from './queue-health.indicator';
     VandarTokenProcessor,
     EscrowReleaseProcessor,
     ReconciliationProcessor,
+    LeadsProcessor,
     QueueHealthIndicator,
   ],
   exports: [
@@ -170,6 +190,7 @@ import { QueueHealthIndicator } from './queue-health.indicator';
     RemindersProducer,
     PaymentVerificationProducer,
     OutcomeDefaultProducer,
+    LeadsProducer,
     // Phase 16: HealthModule injects this for GET /health/ready's Redis +
     // per-queue reachability checks (docs/roadmap.md §10's own note names
     // this exact class for that purpose).

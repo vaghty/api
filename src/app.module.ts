@@ -39,6 +39,7 @@ import { ReconciliationModule } from './modules/reconciliation/reconciliation.mo
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { VerticalsModule } from './modules/verticals/verticals.module';
 import { VisibilityModule } from './modules/visibility/visibility.module';
+import { LeadsModule } from './modules/leads/leads.module';
 
 @Module({
   imports: [
@@ -182,6 +183,10 @@ import { VisibilityModule } from './modules/visibility/visibility.module';
     // Phase 9: the unauthenticated /public/providers/:username/* surface
     // that powers vaghty.com/:username.
     PublicModule,
+    // Inbound leads from the marketing site. The one WRITE endpoint on the
+    // unauthenticated surface, and the only thing here that spends money on a
+    // stranger's input — see LeadsController. Dark until LEADS_ENABLED.
+    LeadsModule,
     CalendarModule,
     // Phase 10: BullMQ queues (hold expiry, SMS, reminders, payment
     // verification, payouts, outcome defaults) — every module above that

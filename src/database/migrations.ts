@@ -17,6 +17,7 @@ import { AddRevenueLines1784600800000 } from './migrations/1784600800000-AddReve
 import { AddSettlementRequestedNotificationTemplate1787250100000 } from './migrations/1787250100000-AddSettlementRequestedNotificationTemplate';
 import { AddPhotoVariantsAndCrmIndex1787336000000 } from './migrations/1787336000000-AddPhotoVariantsAndCrmIndex';
 import { AddWalletAppliedToReservations1787400000000 } from './migrations/1787400000000-AddWalletAppliedToReservations';
+import { AddLeads1787600000000 } from './migrations/1787600000000-AddLeads';
 import { AddDiscoveryAndVerticals1787500000000 } from './migrations/1787500000000-AddDiscoveryAndVerticals';
 import { AddReviews1787400100000 } from './migrations/1787400100000-AddReviews';
 
@@ -55,4 +56,5 @@ export const orderedMigrations = [
   AddWalletAppliedToReservations1787400000000,
   AddReviews1787400100000,
   AddDiscoveryAndVerticals1787500000000,
+  AddLeads1787600000000,
 ];

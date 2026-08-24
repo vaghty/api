@@ -178,6 +178,12 @@ export interface Config {
     visibility: boolean;
     smsPackages: boolean;
   };
+  leads: {
+    enabled: boolean;
+    notifyPhone: string;
+    maxPerIpPerDay: number;
+    maxPerPhonePerDay: number;
+  };
   throttle: {
     otpPerPhonePerHour: number;
     otpPerIpPerHour: number;
@@ -363,6 +369,17 @@ export default (): Config => ({
   },
   payout: {
     cron: process.env.PAYOUT_CRON || '0 3 1,15 * *',
+  },
+  leads: {
+    enabled: process.env.LEADS_ENABLED === 'true',
+    // E.164. Kept as-is here; KavenegarSmsProvider converts to the local 09…
+    // form its API wants via toLocalIranFormat().
+    notifyPhone: process.env.LEADS_NOTIFY_PHONE || '',
+    maxPerIpPerDay: parseInt(process.env.LEADS_MAX_PER_IP_PER_DAY || '5', 10),
+    maxPerPhonePerDay: parseInt(
+      process.env.LEADS_MAX_PER_PHONE_PER_DAY || '2',
+      10,
+    ),
   },
   throttle: {
     otpPerPhonePerHour: parseInt(

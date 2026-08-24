@@ -126,6 +126,23 @@ export enum NotificationTemplate {
   SETTLEMENT_REQUESTED = 'settlement_requested',
 }
 
+/**
+ * What an inbound lead wants. Deliberately NOT a free-text field: the topic is
+ * the one part of a lead the operator triages on, and it arrives by SMS where
+ * there is no room to read a paragraph before deciding whether to call back.
+ */
+export enum LeadTopic {
+  INVESTMENT = 'investment',
+  PARTNERSHIP = 'partnership',
+  OTHER = 'other',
+}
+
+/** Which form a lead came from. One table, more than one entry point. */
+export enum LeadSource {
+  INVESTORS_PAGE = 'investors_page',
+  LANDING = 'landing',
+}
+
 export enum NotificationStatus {
   PENDING = 'pending',
   SENT = 'sent',

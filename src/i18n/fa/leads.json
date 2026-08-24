@@ -1,0 +1,7 @@
+{
+  "lead_received": "سرنخ جدید وقتی\n{name} — {phone}\nموضوع: {topic}\n{message}",
+  "topic_investment": "سرمایه‌گذاری",
+  "topic_partnership": "همکاری راهبردی",
+  "topic_other": "سایر",
+  "no_message": "بدون توضیحات"
+}

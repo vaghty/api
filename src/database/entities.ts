@@ -34,6 +34,7 @@ import { ProviderSubscription } from '../modules/subscriptions/entities/provider
 import { ProviderCreditEntry } from '../modules/subscriptions/entities/provider-credit-entry.entity';
 import { ProviderCreditBalance } from '../modules/subscriptions/entities/provider-credit-balance.entity';
 import { VisibilityPlacement } from '../modules/visibility/entities/visibility-placement.entity';
+import { Lead } from '../modules/leads/entities/lead.entity';
 import { Vertical } from '../modules/verticals/entities/vertical.entity';
 import { Review } from '../modules/reviews/entities/review.entity';
 
@@ -83,4 +84,5 @@ export const entities = [
   VisibilityPlacement,
   Review,
   Vertical,
+  Lead,
 ];

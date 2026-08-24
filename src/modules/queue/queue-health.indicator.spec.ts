@@ -29,6 +29,7 @@ function makeIndicator(
     queues[QUEUES.VANDAR_TOKEN] as never,
     queues[QUEUES.ESCROW_RELEASE] as never,
     queues[QUEUES.RECONCILIATION] as never,
+    queues[QUEUES.LEADS] as never,
     queues[QUEUES.OUTCOME_DEFAULT] as never,
   );
 }
@@ -45,6 +46,7 @@ function makeAllQueues(
     [QUEUES.VANDAR_TOKEN]: makeQueue(),
     [QUEUES.ESCROW_RELEASE]: makeQueue(),
     [QUEUES.RECONCILIATION]: makeQueue(),
+    [QUEUES.LEADS]: makeQueue(),
     [QUEUES.OUTCOME_DEFAULT]: makeQueue(),
     ...overrides,
   };

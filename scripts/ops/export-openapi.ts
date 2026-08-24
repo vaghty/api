@@ -34,6 +34,7 @@
 import 'reflect-metadata';
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { SwaggerModule } from '@nestjs/swagger';
@@ -209,6 +210,12 @@ async function main(): Promise<void> {
     logger: false,
   });
   app.setGlobalPrefix('api');
+  // Mirrors main.ts, and this line is why it must. Without it every path in
+  // the emitted document was `/api/…` while the running service answers only
+  // on `/api/v1/…` — 101 paths, all of them wrong, in the file people read to
+  // find out what the API looks like. Verified against the live service:
+  // GET /api/health -> 404, GET /api/v1/health -> 200.
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 
   const document = SwaggerModule.createDocument(app, buildSwaggerConfig());
   await app.close();
