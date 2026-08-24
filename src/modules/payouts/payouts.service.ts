@@ -7,6 +7,10 @@ import { Reservation } from '../reservations/entities/reservation.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayoutPeriod, toPayoutPeriod } from './payout-period.util';
 import { PayoutResponse } from './dto/payout.response';
+import {
+  AdminPayoutResponse,
+  PayoutProviderContext,
+} from './dto/admin-payout.response';
 import { Paginated } from '../../common/dto/paginated.response';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import {
@@ -130,27 +134,52 @@ export class PayoutsService {
     periodStart: string,
     periodEnd: string,
     status?: PayoutStatus,
-  ): Promise<PayoutResponse[]> {
+  ): Promise<AdminPayoutResponse[]> {
     const rows = await this.payoutRepository.listByPeriod(
       periodStart,
       periodEnd,
       status,
     );
-    return rows.map((r) => PayoutResponse.fromEntity(r));
+    return this.withProviderContext(rows);
   }
 
   /** Admin ad hoc trigger: POST /admin/payouts/run. */
   async runAdHoc(
     periodStart: string,
     periodEnd: string,
-  ): Promise<PayoutResponse[]> {
+  ): Promise<AdminPayoutResponse[]> {
     if (periodStart >= periodEnd) {
       throw new DomainException('VALIDATION_ERROR');
     }
     const result = await this.runAggregation(
       toPayoutPeriod(periodStart, periodEnd),
     );
-    return result.payouts.map((p) => PayoutResponse.fromEntity(p));
+    return this.withProviderContext(result.payouts);
+  }
+
+  /**
+   * Attach who each payout is for, and whether it may be sent.
+   *
+   * One query for the whole batch, keyed by provider id — the console renders
+   * a period at a time and a per-row lookup would be an N+1 on the screen
+   * where an operator is moving fastest.
+   *
+   * A provider whose context is missing entirely cannot happen through a
+   * foreign key, but if it ever did the row would be rendered blocked rather
+   * than silently payable: an unknown provider is not a payable one.
+   */
+  private async withProviderContext(
+    payouts: Payout[],
+  ): Promise<AdminPayoutResponse[]> {
+    const contexts = await this.payoutRepository.findProviderContexts([
+      ...new Set(payouts.map((payout) => payout.providerId)),
+    ]);
+    return payouts.map((payout) =>
+      AdminPayoutResponse.fromEntity(
+        payout,
+        contexts.get(payout.providerId) ?? UNKNOWN_PROVIDER,
+      ),
+    );
   }
 
   /**
@@ -159,13 +188,13 @@ export class PayoutsService {
    * unchanged and does NOT re-send the SMS — a retried admin click must
    * never double-notify a provider that the money already arrived.
    */
-  async markPaid(payoutId: string): Promise<PayoutResponse> {
+  async markPaid(payoutId: string): Promise<AdminPayoutResponse> {
     const payout = await this.payoutRepository.findByIdWithLineItems(payoutId);
     if (!payout) {
       throw new DomainException('NOT_FOUND');
     }
     if (payout.status === PayoutStatus.PAID) {
-      return PayoutResponse.fromEntity(payout);
+      return (await this.withProviderContext([payout]))[0];
     }
 
     const updated = await this.payoutRepository.markPaid(payoutId);
@@ -185,6 +214,21 @@ export class PayoutsService {
       },
     });
 
-    return PayoutResponse.fromEntity(payout);
+    return (await this.withProviderContext([payout]))[0];
   }
 }
+
+/**
+ * The fallback for a payout whose provider row cannot be read.
+ *
+ * Unreachable through the foreign key, and deliberately not an exception: one
+ * unreadable row must not blank the whole batch an operator is working. It
+ * reads as blocked, because the safe reading of «we cannot tell you who this
+ * is» is not «send them money».
+ */
+const UNKNOWN_PROVIDER: PayoutProviderContext = {
+  displayName: '—',
+  phone: '',
+  walletBalanceRial: 0,
+  blockedReason: 'no_account',
+};

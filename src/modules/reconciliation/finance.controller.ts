@@ -1,11 +1,25 @@
 import { Controller, Get, Post, Query, Res, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { FastifyReply } from 'fastify';
 import { DateTime } from 'luxon';
 import { ReconciliationService } from './reconciliation.service';
 import { FinanceReportRepository } from './repositories/finance-report.repository';
 import { FinanceQueryDto } from './dto/finance-query.dto';
+import { FinancePositionResponse } from './dto/finance-position.response';
+import { RevenueReportResponse } from './dto/revenue-report.response';
+import { GmvReportResponse, takeRateBp } from './dto/gmv-report.response';
+import {
+  ReconciliationRunResponse,
+  ReconciliationRunsResponse,
+} from './dto/reconciliation-runs.response';
+import { ReconcileResultResponse } from './dto/reconcile-result.response';
 import { toCsv } from './csv.util';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -46,39 +60,23 @@ export class FinanceController {
       'in our custody that belongs to someone else. Only the difference ' +
       'between cash and those liabilities is actually the platform’s.',
   })
+  @ApiOkResponse({ type: FinancePositionResponse })
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
-  async position(): Promise<{
-    cashVandarRial: number;
-    escrowOutstandingRial: number;
-    clientLiabilityRial: number;
-    providerLiabilityRial: number;
-    providerDebitRial: number;
-    totalLiabilityRial: number;
-    platformSurplusRial: number;
-  }> {
-    const snapshot = await this.reconciliation.liabilities();
-    const totalLiabilityRial =
-      snapshot.escrowOutstandingRial +
-      snapshot.clientLiabilityRial +
-      snapshot.providerLiabilityRial;
-    return {
-      ...snapshot,
-      totalLiabilityRial,
-      // Should be >= 0 at all times. Negative means the platform has spent
-      // custodial money, which is the single worst state this system can be
-      // in, and is why this number is surfaced rather than derived ad hoc.
-      platformSurplusRial: snapshot.cashVandarRial - totalLiabilityRial,
-    };
+  async position(): Promise<FinancePositionResponse> {
+    return FinancePositionResponse.fromSnapshot(
+      await this.reconciliation.liabilities(),
+    );
   }
 
   @Get('revenue')
   @Roles('admin')
   @ApiOperation({ summary: 'Revenue and expense by line, for a period.' })
+  @ApiOkResponse({ type: RevenueReportResponse })
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   async revenue(
     @Query() query: FinanceQueryDto,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<unknown> {
+  ): Promise<RevenueReportResponse | string> {
     const { from, to } = resolvePeriod(query);
     const lines = await this.reports.revenueByLine(from, to);
     if (query.format === 'csv') {
@@ -89,12 +87,7 @@ export class FinanceController {
         lines.map((line) => ({ ...line })),
       );
     }
-    return {
-      from: from.toISOString(),
-      to: to.toISOString(),
-      lines,
-      totalRial: lines.reduce((sum, line) => sum + line.amountRial, 0),
-    };
+    return RevenueReportResponse.of(from, to, lines);
   }
 
   @Get('gmv')
@@ -106,23 +99,14 @@ export class FinanceController {
       'through the platform whenever a client pays a deposit online and the ' +
       'remainder in cash. Both figures are reported.',
   })
+  @ApiOkResponse({ type: GmvReportResponse })
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   async gmv(
     @Query() query: FinanceQueryDto,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<unknown> {
+  ): Promise<GmvReportResponse | string> {
     const { from, to } = resolvePeriod(query);
     const rows = await this.reports.gmvByMonth(from, to);
-    const withTakeRate = rows.map((row) => ({
-      ...row,
-      takeRateBp:
-        row.gmvRial === 0
-          ? 0
-          : Math.round(
-              ((row.commissionRial + row.guaranteeFeeRial) * 10_000) /
-                row.gmvRial,
-            ),
-    }));
     if (query.format === 'csv') {
       return sendCsv(
         reply,
@@ -136,33 +120,22 @@ export class FinanceController {
           'guaranteeFeeRial',
           'takeRateBp',
         ],
-        withTakeRate,
+        // The same helper the JSON path uses, so a spreadsheet and the
+        // dashboard can never report different take rates.
+        rows.map((row) => ({ ...row, takeRateBp: takeRateBp(row) })),
       );
     }
-    return {
-      from: from.toISOString(),
-      to: to.toISOString(),
-      rows: withTakeRate,
-    };
+    return GmvReportResponse.of(from, to, rows);
   }
 
   @Get('reconciliations')
   @Roles('admin')
   @ApiOperation({ summary: 'The last 30 nightly reconciliation verdicts.' })
+  @ApiOkResponse({ type: ReconciliationRunsResponse })
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
-  async reconciliations(): Promise<unknown> {
+  async reconciliations(): Promise<ReconciliationRunsResponse> {
     const runs = await this.reconciliation.listRecent(30);
-    return {
-      runs: runs.map((run) => ({
-        runDate: run.runDate,
-        status: run.status,
-        ledgerCashRial: run.ledgerCashRial,
-        gatewayBalanceRial: run.gatewayBalanceRial,
-        differenceRial: run.differenceRial,
-        invariantsHealthy: run.invariantsHealthy,
-        completedAt: run.completedAt?.toISOString() ?? null,
-      })),
-    };
+    return { runs: runs.map((run) => ReconciliationRunResponse.fromEntity(run)) };
   }
 
   @Post('reconcile')
@@ -173,13 +146,11 @@ export class FinanceController {
       'Writes only a verdict. Nothing is ever auto-corrected — which side ' +
       'of a mismatch is wrong decides the fix.',
   })
+  // 201, not 200: this appends a verdict row. Annotated as Created so the
+  // generated client types the status it will actually receive.
+  @ApiCreatedResponse({ type: ReconcileResultResponse })
   @ApiErrorResponses('UNAUTHORIZED', 'FORBIDDEN')
-  async reconcile(): Promise<{
-    runDate: string;
-    status: string;
-    differenceRial: number | null;
-    matched: boolean;
-  }> {
+  async reconcile(): Promise<ReconcileResultResponse> {
     const outcome = await this.reconciliation.reconcile();
     return {
       runDate: outcome.run.runDate,

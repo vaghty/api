@@ -25,6 +25,12 @@ function makeDeps() {
     insertWithLineItems: jest.fn(),
     findByIdWithLineItems: jest.fn(),
     markPaid: jest.fn(),
+    listByPeriod: jest.fn().mockResolvedValue([]),
+    // The admin-facing methods enrich every row with who the provider is and
+    // whether they may be paid. Defaulted to an empty map so a test that does
+    // not care about the enrichment still exercises the fallback path rather
+    // than an undefined method.
+    findProviderContexts: jest.fn().mockResolvedValue(new Map()),
   };
   const reservationRepository = {
     findPayableInPeriod: jest.fn().mockResolvedValue([]),

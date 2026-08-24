@@ -19,6 +19,7 @@ import { PayoutsService } from './payouts.service';
 import { PayoutPeriodDto } from './dto/payout-period.dto';
 import { ListAdminPayoutsQueryDto } from './dto/list-admin-payouts.query';
 import { PayoutResponse } from './dto/payout.response';
+import { AdminPayoutResponse } from './dto/admin-payout.response';
 import { EarningsResponse } from './dto/earnings.response';
 import { EarningsService } from './earnings.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -93,10 +94,11 @@ export class PayoutsController {
   @ApiOperation({
     summary: "Preview a period's payouts, optionally filtered by status.",
   })
+  @ApiOkResponse({ type: [AdminPayoutResponse] })
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
   previewByPeriod(
     @Query() query: ListAdminPayoutsQueryDto,
-  ): Promise<PayoutResponse[]> {
+  ): Promise<AdminPayoutResponse[]> {
     return this.payoutsService.previewByPeriod(
       query.periodStart,
       query.periodEnd,
@@ -110,8 +112,9 @@ export class PayoutsController {
   @ApiOperation({
     summary: 'Run the payout aggregation for an explicit period on demand.',
   })
+  @ApiOkResponse({ type: [AdminPayoutResponse] })
   @ApiErrorResponses('VALIDATION_ERROR', 'UNAUTHORIZED', 'FORBIDDEN')
-  runAdHoc(@Body() dto: PayoutPeriodDto): Promise<PayoutResponse[]> {
+  runAdHoc(@Body() dto: PayoutPeriodDto): Promise<AdminPayoutResponse[]> {
     return this.payoutsService.runAdHoc(dto.periodStart, dto.periodEnd);
   }
 
@@ -122,8 +125,9 @@ export class PayoutsController {
     summary:
       'Record a payout as paid after the manual bank transfer; notifies the provider.',
   })
+  @ApiOkResponse({ type: AdminPayoutResponse })
   @ApiErrorResponses('NOT_FOUND', 'UNAUTHORIZED', 'FORBIDDEN')
-  markPaid(@Param('id') id: string): Promise<PayoutResponse> {
+  markPaid(@Param('id') id: string): Promise<AdminPayoutResponse> {
     return this.payoutsService.markPaid(id);
   }
 }

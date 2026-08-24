@@ -6,6 +6,10 @@ import {
   PLATFORM_SETTING_DEFINITIONS,
 } from './platform-setting-definitions';
 import { PlatformSetting } from './entities/platform-setting.entity';
+import {
+  CROSS_KEY_CONSTRAINED_KEYS,
+  effectiveBounds,
+} from './platform-setting-bounds';
 import { PlatformSettingKey } from '../../common/enums';
 import { DomainException } from '../../common/exceptions/domain.exception';
 import { Paginated } from '../../common/dto/paginated.response';
@@ -129,36 +133,22 @@ export class PlatformSettingsService {
     }
   }
 
-  /** Cross-key rules that no single-value range check can express. */
+  /**
+   * Cross-key rules that no single-value range check can express.
+   *
+   * The rules themselves live in `effectiveBounds`, which is also what the
+   * admin UI renders — one expression, enforced and displayed. This method is
+   * the enforcement half: it asks whether the snapshot the write WOULD
+   * produce leaves every dependent key inside the bounds its partners imply.
+   */
   private assertCoherent(snapshot: PlatformSettingsSnapshot): void {
-    const far = snapshot[PlatformSettingKey.CANCEL_FAR_HOURS];
-    const near = snapshot[PlatformSettingKey.CANCEL_NEAR_HOURS];
-    if (far <= near) {
-      throw new DomainException('INVALID_FEE_CONFIG', {
-        key: PlatformSettingKey.CANCEL_FAR_HOURS,
-        min: near + 1,
-        max: PLATFORM_SETTING_DEFINITIONS[PlatformSettingKey.CANCEL_FAR_HOURS]
-          .max,
-      });
-    }
-
-    // Escrow must always be able to cover the commission taken out of it.
-    // Commission is charged on the full service price but is paid from what
-    // the client actually deposited, so a floor below the commission rate
-    // would let a minimum-deposit booking owe more commission than it holds —
-    // the settlement would silently under-charge (the calculator clamps) and
-    // the provider would be paid nothing. Keeping floor >= commission makes
-    // that state unreachable rather than merely handled.
-    const floor = snapshot[PlatformSettingKey.MIN_DEPOSIT_FLOOR_BP];
-    const commission = snapshot[PlatformSettingKey.COMMISSION_RATE_BP];
-    if (floor < commission) {
-      throw new DomainException('INVALID_FEE_CONFIG', {
-        key: PlatformSettingKey.MIN_DEPOSIT_FLOOR_BP,
-        min: commission,
-        max: PLATFORM_SETTING_DEFINITIONS[
-          PlatformSettingKey.MIN_DEPOSIT_FLOOR_BP
-        ].max,
-      });
+    const bounds = effectiveBounds(snapshot);
+    for (const key of CROSS_KEY_CONSTRAINED_KEYS) {
+      const { min, max } = bounds[key];
+      const value = snapshot[key];
+      if (value < min || value > max) {
+        throw new DomainException('INVALID_FEE_CONFIG', { key, min, max });
+      }
     }
   }
 

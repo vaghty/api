@@ -69,6 +69,25 @@ export class LedgerPostingResponse {
   @ApiProperty() accountId: string;
 
   @ApiProperty({
+    enum: LedgerAccountKind,
+    description:
+      'Which account this leg moved. Served alongside the id because a leg ' +
+      'identified only by a UUID tells an auditor that money moved and not ' +
+      'where — and the account list is paginated, so the app cannot reliably ' +
+      'resolve the id itself.',
+  })
+  accountKind: LedgerAccountKind;
+
+  @ApiProperty({ enum: LedgerOwnerType }) accountOwnerType: LedgerOwnerType;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null for the platform singletons.',
+  })
+  accountOwnerId: string | null;
+
+  @ApiProperty({
     description:
       'Accounting-signed, in Rial. The legs of one transaction sum to zero — ' +
       'a deferred constraint in the database enforces it, so a row here that ' +
@@ -108,7 +127,13 @@ export class LedgerTransactionResponse {
   })
   postings: LedgerPostingResponse[];
 
-  /** Requires the `postings` relation to be loaded. */
+  /**
+   * Requires `postings` AND each posting's `account` to be loaded — the
+   * nested relation `listPagedForAdmin` asks for. Not defensive about a
+   * missing account: a DTO whose fields are populated only by some of its
+   * producers is the defect Day 7 found on the disputes endpoint, and the
+   * fix there was to make every producer able to emit the whole shape.
+   */
   static fromEntity(
     transaction: LedgerTransaction,
   ): LedgerTransactionResponse {
@@ -122,6 +147,9 @@ export class LedgerTransactionResponse {
       postings: (transaction.postings ?? []).map((posting) => ({
         id: posting.id,
         accountId: posting.accountId,
+        accountKind: posting.account.kind,
+        accountOwnerType: posting.account.ownerType,
+        accountOwnerId: posting.account.ownerId,
         amountRial: posting.amountRial,
       })),
     };

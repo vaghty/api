@@ -102,6 +102,10 @@ export class LedgerTransactionRepository {
    * legs, summing to zero. A transaction list without its postings shows an
    * operator that something happened and not what moved, which is the one
    * question they opened the ledger to answer.
+   *
+   * And each posting's `account`, for the same reason one step further in: a
+   * leg identified only by `accountId` is a UUID, and «this moved 500,000 to
+   * a UUID» is not an audit trail. One nested join, not a per-row lookup.
    */
   listPagedForAdmin(opts: {
     kind?: LedgerTransactionKind;
@@ -118,7 +122,7 @@ export class LedgerTransactionRepository {
     }
     return this.repo.findAndCount({
       where,
-      relations: { postings: true },
+      relations: { postings: { account: true } },
       order: { occurredAt: 'DESC', id: 'ASC' },
       skip: (opts.page - 1) * opts.limit,
       take: opts.limit,

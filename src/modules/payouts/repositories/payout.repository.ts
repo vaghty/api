@@ -3,7 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Payout } from '../entities/payout.entity';
 import { PayoutLineItem } from '../entities/payout-line-item.entity';
-import { PayoutStatus } from '../../../common/enums';
+import { PayoutProviderContext } from '../dto/admin-payout.response';
+import { LedgerAccountKind, PayoutStatus } from '../../../common/enums';
+import { returnedRows } from '../../../common/utils/raw-result.util';
 
 type PayoutInsertData = Pick<
   Payout,
@@ -72,6 +74,77 @@ export class PayoutRepository {
       where: { periodStart, periodEnd, ...(status ? { status } : {}) },
       relations: { lineItems: { reservation: true } },
     });
+  }
+
+  /**
+   * Everything the admin payouts console needs about the providers in a
+   * batch, in ONE query rather than three per row.
+   *
+   * The three facts it joins — who the provider is, whether they have a
+   * verified account, and whether their wallet is negative — live in three
+   * tables, and the console renders a whole period at once. Fetching them per
+   * row is the N+1 that turns a fifty-provider batch into a hundred and fifty
+   * round trips on the screen an operator is trying to work quickly.
+   *
+   * `blockedReason` is decided here, in the same precedence
+   * `EarningsService` uses for the provider's own view: no account, then
+   * unverified account, then negative balance. A provider with neither an
+   * account nor a positive balance is told about the account first, because
+   * that is the thing they can act on.
+   *
+   * A provider with no wallet account row at all reads as a zero balance, not
+   * as blocked: the account is created lazily on the first posting, so its
+   * absence means «nothing has settled yet», which is not a debt.
+   */
+  async findProviderContexts(
+    providerIds: readonly string[],
+  ): Promise<Map<string, PayoutProviderContext>> {
+    if (providerIds.length === 0) return new Map();
+
+    const rows = returnedRows<{
+      provider_id: string;
+      display_name: string;
+      phone: string;
+      balance_rial: string | null;
+      has_account: boolean;
+      verified: boolean;
+    }>(
+      await this.repo.manager.query(
+        `SELECT p.id                                   AS provider_id,
+                p.display_name                         AS display_name,
+                p.phone                                AS phone,
+                la.balance_rial                        AS balance_rial,
+                (ppa.id IS NOT NULL)                   AS has_account,
+                (ppa.verified_at IS NOT NULL)          AS verified
+           FROM providers p
+           LEFT JOIN provider_payout_accounts ppa ON ppa.provider_id = p.id
+           LEFT JOIN ledger_accounts la
+                  ON la.owner_id = p.id AND la.kind = $2
+          WHERE p.id = ANY($1::uuid[])`,
+        [[...providerIds], LedgerAccountKind.PROVIDER_WALLET],
+      ),
+    );
+
+    return new Map(
+      rows.map((row) => {
+        const walletBalanceRial = Number(row.balance_rial ?? 0);
+        return [
+          row.provider_id,
+          {
+            displayName: row.display_name,
+            phone: row.phone,
+            walletBalanceRial,
+            blockedReason: !row.has_account
+              ? ('no_account' as const)
+              : !row.verified
+                ? ('account_unverified' as const)
+                : walletBalanceRial < 0
+                  ? ('negative_balance' as const)
+                  : null,
+          },
+        ];
+      }),
+    );
   }
 
   /**
