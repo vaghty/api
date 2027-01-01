@@ -4,7 +4,7 @@
   "description": "Vaghty reservation platform backend",
   "author": "Vaghty Team",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "packageManager": "yarn@4.17.0",
   "scripts": {
     "build": "nest build",
